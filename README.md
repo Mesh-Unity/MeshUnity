@@ -1,41 +1,153 @@
-# Mesh Unity
+<p align="center"><img src="docs/images/banner.png" alt="Mesh Unity: Meshtastic + MeshCore in one Android app" width="860"></p>
 
-Cliente Android experimental para quem usa rádios **Meshtastic** e **MeshCore Companion**. Permite operar os dois protocolos na mesma sessão, conversar, enviar voz, visualizar nós no mapa e consultar o estado dos contatos. O telefone se conecta aos rádios por BLE, USB ou TCP. Os rádios e seus firmwares fazem a transmissão LoRa.
+<p align="center">
+  <a href="https://github.com/Mesh-Unity/MeshUnity/releases/latest"><b>Download the APK / Baixar o APK</b></a> ·
+  <a href="#english">English</a> ·
+  <a href="#português">Português</a>
+</p>
 
-**Versão do código** · Build 93 (`versionCode 93`, pacote `org.meshunity.app`). O APK disponível é uma compilação de depuração. A presença é estimada por atividade recente. O alcance, a entrega de voz e a recuperação após perdas ainda precisam ser confirmados em campo.
+---
 
-## Comece aqui
+## English
 
-- **Instalar** · Baixe o APK original ou extraia-o do ZIP Android da entrega. Abra-o no Android e autorize o instalador da origem quando o sistema solicitar. Para atualizar uma instalação existente, o Android exige o mesmo identificador e certificado de assinatura.
-- **Compilar** · Use Android Studio ou JDK 17+, Android SDK 35 e Build Tools 35.0.0. Na raiz, execute `./gradlew :app:assembleDebug`. No Windows, use `gradlew.bat :app:assembleDebug`. O APK fica em `app/build/outputs/apk/debug/`. O [guia de continuidade](docs/CONTINUIDADE.md) descreve também a compilação pelo SDK e os testes de protocolo.
+**Mesh Unity** is a free, open-source Android app for people who use **LoRa** mesh radios. It talks to **Meshtastic** and **MeshCore** radios **at the same time**, in one session, with both networks side by side: text, voice, pictures, groups, contacts, map and settings, all without internet, SIM card or cell towers.
 
-## Requisitos e operação
+### Why Mesh Unity
 
-- **Android 8.0 ou superior** (API 26). O SDK de destino é 34. O mapa e o histórico local podem ser abertos sem rádio.
-- **Radiofrequência** · Rádio Meshtastic ou MeshCore com firmware Companion e configuração LoRa compatível com a rede. Voz em canal MeshCore requer Companion protocolo 14+. Os grupos fechados por convite dependem do rádio administrador para distribuir texto.
-- **Conexão** · BLE com permissões de busca e conexão nas versões recentes do Android. Em versões até 30, a busca usa permissão de localização. USB requer Android Host/OTG e interface CDC-ACM ou CP210x. TCP exige um rádio ou ponte serial acessível com enquadramento compatível.
-- **Permissões** · Microfone para voz, localização para a posição do telefone, acesso concedido pelo seletor Android para importar/exportar e notificações para indicar a sessão de rádio conforme a versão do sistema. Downloads de mapas exigem internet na preparação. Os codecs AudioDec e Lyra exigem o pacote do modelo importado nos aparelhos participantes.
+**LoRa** is a long-range, low-power radio technology. With a small radio, a simple antenna and a little battery, a message can travel for kilometres, with no internet and no carrier. On top of LoRa two big mesh networks grew:
 
-## Telas
+- **Meshtastic**, the most popular one, where every radio repeats messages to its neighbours.
+- **MeshCore**, which uses dedicated repeaters and routes to reach farther with less traffic.
 
-| Conversas privadas | Mapa e localização |
+The two networks do not talk to each other, and each one has its own app. Mesh Unity connects a Meshtastic radio and a MeshCore radio at the same time and brings both networks into a single screen. It can even bridge messages between them.
+
+### What makes it different
+
+| | |
 | --- | --- |
-| <img src="docs/screenshots/0.2.2-conversas.png" alt="Conversas de demonstração" width="220"> | <img src="docs/screenshots/0.2.2-mapa.png" alt="Mapa com nó simulado" width="220"> |
+| **Two networks, one app** | A Meshtastic radio and a MeshCore radio connected together. The header shows a card for each radio, with battery, voltage and activity. |
+| **Hybrid tab** | Direct messages and groups from both networks in one list, besides one tab per network. |
+| **Voice over LoRa** | Hold to record, review, send. **Codec2** (1300 and 700C, built in) and optional **Lyra v2**. Voice travels in Voicetastic v3 fragments with parity and selective resend, and is confirmed only after the whole clip arrives. Works on both networks. |
+| **Pictures over LoRa** | Photos are shrunk to 1–3.4 KB (WebP, grayscale by default), sent in fragments with a blurred preview first, and **enlarged 4× on the receiving phone by on-device AI** (Real-ESRGAN, no internet). |
+| **Delivery you can see** | Every message shows signal (RSSI/SNR), hops and delivery receipts. Voice and pictures show a progress bar with steps, time left and retries. Tap a message to see its path on the map. |
+| **Closed groups by invite** | One-time link or QR code (valid for 24 h), owner, admins and members, and each message encrypted for each member (AES-CTR + HMAC). |
+| **Map with 40,000+ nodes** | Your radios' nodes plus the public Meshtastic (meshmap.net) and MeshCore (map.meshcore.dev) maps, clustered. Five styles, filters, routes, and **offline areas** you can download, export and import. |
+| **Location sharing** | Send your location in any chat, or let the radio announce your position to the mesh (phone GPS or radio GPS). |
+| **Network bridge** | Optional: links a Meshtastic channel to a MeshCore channel, both ways, with loop protection. |
+| **Contacts** | Nodes heard on the mesh show up on their own. Add people by public key, link or QR code, keep favourites, see estimated presence and last signal. |
+| **Settings per radio** | One tab per radio and one for the app: LoRa, power profiles, radio and phone battery, LED/buzzer alerts, security, detected hardware. One search finds any option in all tabs. |
+| **Connect your way** | Each radio by Bluetooth (BLE), USB (OTG) or Wi-Fi/TCP, independently. |
+| **More** | ATAK (CoT XML and UDP multicast), backup and restore, light and dark themes, notifications per radio. |
 
-Veja também as [capturas de rádios e ajustes](docs/screenshots/README.md).
+### Screenshots
 
-## Estrutura do projeto
+| Hybrid chats | Voice and AI-enlarged picture | Hybrid groups |
+| :---: | :---: | :---: |
+| <img src="docs/images/hybrid-chats-dark.png" width="240" alt="Hybrid chat list, dark theme"> | <img src="docs/images/voice-and-image-dark.png" width="240" alt="Codec2 and Lyra voice messages and a picture enlarged by AI"> | <img src="docs/images/hybrid-groups.png" width="240" alt="Groups from both networks in one list"> |
+| **Message actions** | **Closed group** | **Contacts** |
+| <img src="docs/images/message-menu.png" width="240" alt="Reactions, reply, pin, forward"> | <img src="docs/images/closed-group.png" width="240" alt="Closed group details with invite link and roles"> | <img src="docs/images/contacts.png" width="240" alt="Discovered contacts and add contact"> |
+| **Map** | **Share location** | **Connections** |
+| <img src="docs/images/map.png" width="240" alt="Map with local and online nodes"> | <img src="docs/images/share-location-dark.png" width="240" alt="Share location dialog"> | <img src="docs/images/connections.png" width="240" alt="Bluetooth, Wi-Fi or USB for each radio"> |
+| **Settings** | **Network bridge** | **About** |
+| <img src="docs/images/settings.png" width="240" alt="Settings per radio"> | <img src="docs/images/bridge.png" width="240" alt="Bridge between a Meshtastic and a MeshCore channel"> | <img src="docs/images/about.png" width="240" alt="About screen"> |
 
-| Pasta | Função |
+The app is in Brazilian Portuguese. Radio names in the screenshots are blurred.
+
+### Install
+
+1. Download the latest APK from [Releases](https://github.com/Mesh-Unity/MeshUnity/releases/latest).
+2. Open it on the phone and allow installing from that source when Android asks.
+3. Each build is a debug-signed APK. To update, install the new APK over the old one. If Android reports a signature conflict, export a backup, then uninstall the old version first.
+
+### Requirements
+
+- **Android 8.0 or newer** (API 26). The map and local history work without a radio.
+- **Radios:** a Meshtastic radio and/or a MeshCore radio with **Companion** firmware, with LoRa settings that match your local network. Voice in MeshCore channels needs Companion protocol 14+.
+- **Permissions:** Bluetooth, microphone (voice), location (your position and, on old Android, BLE scanning), notifications.
+- **Optional models**, imported in Settings: Lyra v2 (voice at 3.2 kbps) and Real-ESRGAN General x4v3 (AI picture enlargement). See the [usage guide](docs/USO.md) (Portuguese).
+
+### Build from source
+
+Use Android Studio, or JDK 17+, Android SDK 35 and Build Tools 35.0.0. From the project root run `./gradlew :app:assembleDebug` (Windows: `gradlew.bat :app:assembleDebug`). The APK is written to `app/build/outputs/apk/debug/`. Protocol tests: `tools/test-protocol.sh` or `tools/test-protocol.ps1`.
+
+### Status
+
+Mesh Unity is experimental and under active development, tested with real Meshtastic and MeshCore radios. Range, voice delivery and recovery after losses still need more field testing. See the [changelog](CHANGELOG.md) and the [roadmap](ROADMAP.md).
+
+---
+
+## Português
+
+O **Mesh Unity** é um app Android gratuito e de código aberto para quem usa rádios mesh **LoRa**. Ele fala com rádios **Meshtastic** e **MeshCore** **ao mesmo tempo**, numa sessão só, com as duas redes lado a lado: texto, voz, fotos, grupos, contatos, mapa e ajustes, tudo sem internet, sem chip e sem torre de celular.
+
+### Por que o Mesh Unity
+
+O **LoRa** é uma tecnologia de rádio de longo alcance e baixíssimo consumo. Com um rádio pequeno, uma antena simples e uma bateria pequena, a mensagem viaja quilômetros, sem internet e sem operadora. Sobre o LoRa nasceram duas grandes redes mesh:
+
+- O **Meshtastic**, a mais popular, onde cada rádio repete as mensagens para os vizinhos.
+- O **MeshCore**, que usa repetidores dedicados e rotas para ir mais longe com menos tráfego.
+
+As duas redes não se falam, e cada uma tem o seu próprio aplicativo. O Mesh Unity conecta um rádio Meshtastic e um rádio MeshCore ao mesmo tempo e junta as duas redes numa tela só. Ele ainda pode fazer a ponte de mensagens entre elas.
+
+### O que ele tem de único
+
+| | |
 | --- | --- |
-| `app/src/main/java/org/meshunity/app/` | Interface, serviço de rádio, protocolos, voz, mapas e armazenamento. |
-| `app/src/main/res/` | Recursos Android, ícones e temas. |
-| `app/libs/` e `app/src/main/resources/` | Biblioteca local ZXing e avisos de terceiros. |
-| `gradle/wrapper/` | Gradle Wrapper para compilar a partir da raiz. |
-| `tools/` | Compilação por SDK e testes JVM. |
-| `tests/` | Testes de protocolo e simuladores de rádios TCP. |
-| `docs/` | Guia de uso, arquitetura, procedência e transferência do projeto. |
+| **Duas redes, um app** | Um rádio Meshtastic e um rádio MeshCore conectados juntos. O topo mostra um cartão por rádio, com bateria, tensão e atividade. |
+| **Aba Híbrido** | Mensagens diretas e grupos das duas redes numa lista só, além de uma aba para cada rede. |
+| **Voz pelo LoRa** | Segure para gravar, revise e envie. **Codec2** (1300 e 700C, embutido) e **Lyra v2** opcional. A voz vai em fragmentos Voicetastic v3 com paridade e reenvio seletivo, e só é confirmada quando o áudio inteiro chega. Funciona nas duas redes. |
+| **Fotos pelo LoRa** | A foto é reduzida para 1 a 3,4 KB (WebP, tons de cinza por padrão), vai em fragmentos com uma prévia borrada primeiro e é **ampliada 4 vezes no celular que recebe, por IA no próprio aparelho** (Real-ESRGAN, sem internet). |
+| **Entrega à vista** | Toda mensagem mostra sinal (RSSI/SNR), saltos e confirmação de entrega. Voz e fotos têm barra de progresso com etapas, tempo restante e tentativas. Toque na mensagem para ver o trajeto no mapa. |
+| **Grupos fechados por convite** | Link ou QR code de uso único (válido por 24 h), dono, administradores e membros, e cada mensagem cifrada para cada membro (AES-CTR + HMAC). |
+| **Mapa com mais de 40 mil nós** | Os nós dos seus rádios junto com os mapas públicos do Meshtastic (meshmap.net) e do MeshCore (map.meshcore.dev), agrupados. Cinco estilos, filtros, rotas e **áreas off-line** para baixar, exportar e importar. |
+| **Compartilhar localização** | Envie sua localização em qualquer conversa, ou deixe o rádio anunciar sua posição na malha (GPS do celular ou do rádio). |
+| **Ponte entre redes** | Opcional: liga um canal Meshtastic a um canal MeshCore, nos dois sentidos, sem criar ciclos. |
+| **Contatos** | Os nós ouvidos na malha aparecem sozinhos. Adicione alguém por chave pública, link ou QR code, guarde favoritos e veja a presença estimada e o último sinal. |
+| **Ajustes por rádio** | Uma aba para cada rádio e uma para o app: LoRa, perfis de energia, bateria do rádio e do celular, avisos por LED e buzzer, segurança, hardware detectado. Uma busca encontra qualquer opção nas três abas. |
+| **Conexão do seu jeito** | Cada rádio por Bluetooth (BLE), USB (OTG) ou Wi-Fi/TCP, de forma independente. |
+| **E mais** | ATAK (XML CoT e multicast UDP), backup e restauração, temas claro e escuro, notificações por rádio. |
 
-[Guia de uso](docs/USO.md) · [Arquitetura](docs/ARQUITETURA.md) · [Fontes e licenças](docs/FONTES.md) · [Histórico](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Continuidade](docs/CONTINUIDADE.md)
+### Telas
 
-O código está licenciado sob [GPL-3.0-only](LICENSE). O Codec2, compilado junto do app, segue LGPL-2.1; os modelos Lyra v2 são um arquivo separado sob Apache 2.0.
+As capturas estão na [seção em inglês](#screenshots). O app é em português do Brasil, e os nomes dos rádios estão desfocados.
+
+### Instalar
+
+1. Baixe o APK mais recente em [Releases](https://github.com/Mesh-Unity/MeshUnity/releases/latest).
+2. Abra no celular e autorize a instalação dessa origem quando o Android pedir.
+3. Cada build é um APK assinado com chave de depuração. Para atualizar, instale o APK novo por cima do antigo. Se o Android acusar conflito de assinatura, exporte um backup e desinstale a versão antiga antes.
+
+### Requisitos
+
+- **Android 8.0 ou superior** (API 26). O mapa e o histórico local funcionam sem rádio.
+- **Rádios:** um rádio Meshtastic e/ou um rádio MeshCore com firmware **Companion**, com a configuração LoRa da sua rede. Voz em canal MeshCore exige Companion protocolo 14+.
+- **Permissões:** Bluetooth, microfone (voz), localização (sua posição e, em Androids antigos, a busca BLE) e notificações.
+- **Modelos opcionais**, importados em Ajustes: Lyra v2 (voz a 3,2 kbps) e Real-ESRGAN General x4v3 (ampliação de imagens por IA). Veja o [guia de uso](docs/USO.md).
+
+### Compilar
+
+Use o Android Studio, ou JDK 17+, Android SDK 35 e Build Tools 35.0.0. Na raiz, execute `./gradlew :app:assembleDebug` (no Windows, `gradlew.bat :app:assembleDebug`). O APK fica em `app/build/outputs/apk/debug/`. Testes de protocolo: `tools/test-protocol.sh` ou `tools/test-protocol.ps1`.
+
+### Situação
+
+O Mesh Unity é experimental e está em desenvolvimento ativo, testado com rádios Meshtastic e MeshCore reais. O alcance, a entrega de voz e a recuperação após perdas ainda precisam de mais testes em campo. Veja o [histórico de mudanças](CHANGELOG.md) e o [roadmap](ROADMAP.md).
+
+---
+
+## Project structure / Estrutura do projeto
+
+| Folder / Pasta | Content / Conteúdo |
+| --- | --- |
+| `app/src/main/java/org/meshunity/app/` | UI, radio service, protocols, voice, pictures, maps and storage / Interface, serviço de rádio, protocolos, voz, imagens, mapas e armazenamento. |
+| `app/src/main/jni/codec2/` | Codec2 source, built by the NDK / Código do Codec2, compilado pelo NDK. |
+| `app/src/main/res/` | Android resources, icons and themes / Recursos Android, ícones e temas. |
+| `tests/`, `tools/` | Protocol tests, radio simulators and build scripts / Testes de protocolo, simuladores de rádio e scripts de compilação. |
+| `docs/` | Usage guide, architecture, sources and licenses / Guia de uso, arquitetura, fontes e licenças. |
+
+[Usage guide / Guia de uso](docs/USO.md) · [Architecture / Arquitetura](docs/ARQUITETURA.md) · [Sources and licenses / Fontes e licenças](docs/FONTES.md) · [Changelog / Histórico](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+
+## License / Licença
+
+Mesh Unity is licensed under [GPL-3.0-only](LICENSE). Codec2, built with the app, is LGPL-2.1. The Lyra v2 and Real-ESRGAN models are separate files under their own licenses (Apache 2.0 and BSD-3-Clause). Meshtastic and MeshCore are projects of their own authors; Mesh Unity is an independent client.
+
+O Mesh Unity está licenciado sob [GPL-3.0-only](LICENSE). O Codec2, compilado junto do app, segue LGPL-2.1. Os modelos Lyra v2 e Real-ESRGAN são arquivos separados, sob as próprias licenças (Apache 2.0 e BSD-3-Clause). Meshtastic e MeshCore são projetos dos seus autores; o Mesh Unity é um cliente independente.

@@ -68,6 +68,28 @@ final class HostSessionTest {
         mc.received(new byte[]{15});
         check(keys[1] == null, "disabled key export does not reuse a previous reply");
 
+        // Path hash mode: DEVICE_INFO byte 81 (protocol 10+), set with CMD_SET_PATH_HASH_MODE [61, 0, mode].
+        check(mc.mcPathHashMode == -1 && !mc.mcPathHashKnown(), "short DEVICE_INFO leaves the path hash unknown");
+        byte[] deviceInfo = new byte[82];
+        deviceInfo[0] = 13; deviceInfo[1] = 9; deviceInfo[81] = 1;
+        mc.received(deviceInfo);
+        check(mc.mcPathHashMode == -1, "protocol 9 has no path hash mode");
+        boolean[] hashed = {false};
+        mc.setMeshCorePathHash(1, ok -> hashed[0] = ok);
+        check(!hashed[0] && mcLink.frames.isEmpty(), "path hash not sent to a firmware that does not report it");
+        deviceInfo[1] = 14; deviceInfo[81] = 0;
+        mc.received(deviceInfo);
+        check(mc.mcPathHashMode == 0 && mc.mcPathHashKnown(), "DEVICE_INFO reports a 1-byte path hash");
+        mc.setMeshCorePathHash(1, ok -> hashed[0] = ok);
+        check(Arrays.equals(mcLink.take(), new byte[]{61, 0, 1}), "CMD_SET_PATH_HASH_MODE for 2 bytes");
+        mc.received(new byte[]{0});
+        check(hashed[0] && mc.mcPathHashMode == 1, "path hash of 2 bytes kept after OK");
+        hashed[0] = false;
+        mc.setMeshCorePathHash(3, ok -> hashed[0] = ok);
+        check(!hashed[0] && mcLink.frames.isEmpty(), "path hash mode above 2 refused before sending");
+        String[] commands = LoraPlans.repeaterCommands(2.0);
+        check(commands.length == 10 && "set txdelay 2.0".equals(commands[3]) && "set path.hash.mode 1".equals(commands[0]), "repeater reference commands");
+
         // Power-off: CLI "poweroff" through CMD_RUN_CLI_COMMAND (firmware 14+); a CLI reply means the board kept running.
         int[] powerOff = {-1};
         check(mc.meshCoreCli(), "Companion protocol 14 offers the CLI command");

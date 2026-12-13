@@ -2,6 +2,16 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 107
+
+- **Padrão Brasil no MeshCore:** a tela de LoRa do MeshCore ganhou, no topo, um cartão que compara o rádio com os valores de referência do meshcore.com.br (página de 10/08/2026) e aplica tudo com um toque.
+  - Itens comparados: frequência 923,125 MHz, largura 62,5 kHz, SF 8, CR 4/8, potência de 22 dBm (o limite da ANATEL; uma placa que alcança menos usa o máximo dela), hash de caminho de 2 bytes e múltiplos ACKs ligados.
+  - Cada item mostra ✓ quando já está certo ou "valor atual → referência", e um selo conta as diferenças.
+- **Hash de caminho:** novo campo nos parâmetros de rádio do MeshCore, com 1, 2 ou 3 bytes (até 64, 32 ou 21 saltos). O app lê o valor do rádio ao conectar e grava com o comando do firmware, que guarda o valor depois de reiniciar.
+  - Escolher o plano Brasil sugere 2 bytes. Um aviso lembra que repetidores com firmware anterior ao 1.14 descartam hashes de 2 e 3 bytes.
+  - Firmwares antigos, que não informam o hash, mostram um aviso no lugar do campo.
+- **Comandos para repetidores:** a mesma tela lista os comandos da referência (hash, anúncios, atrasos, detecção de loop, múltiplos ACKs, AGC e regiões), com botão para copiar e colar no gerenciamento remoto. O atraso de transmissão muda conforme o local escolhido: telhado 0,5, prédio 1,0 ou pico 2,0.
+
 ## Build 106
 
 - **Saltos nas mensagens privadas recebidas pelo MeshCore:** uma mensagem que chega por um caminho já conhecido não informa os saltos. Antes, a linha abaixo dela mostrava "saltos —"; agora mostra "Direta" ou o número de saltos do caminho que o rádio guarda para aquele contato. O sinal (dBm e SNR) já aparecia e continua igual.

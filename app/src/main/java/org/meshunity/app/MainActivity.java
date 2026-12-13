@@ -11629,9 +11629,11 @@ public final class MainActivity extends Activity {
         radio.addView(coding);
         // A preset fills the four fields; typing different values shows "Personalizado" (or the preset they match).
         boolean[] filling = {false};
+        java.util.function.IntConsumer[] presetPicked = {position -> { }};
         onPick(regionPreset, () -> {
             int position = regionPreset.getSelectedItemPosition();
             if (filling[0] || position == 0) return;
+            presetPicked[0].accept(position);
             LoraPlans.McPreset plan = LoraPlans.MC_PRESETS[position - 1];
             filling[0] = true;
             frequency.setText(String.format(Locale.ROOT, "%.3f", plan.frequency));
@@ -11661,6 +11663,19 @@ public final class MainActivity extends Activity {
         EditText power = number(getString(R.string.cfg_power_dbm), shownPower);
         power.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
         radio.addView(power);
+        // Path hash size of the flood messages this radio sends (firmware protocol 10+); absent on older firmware.
+        caption(radio, getString(R.string.cfg_path_hash));
+        final android.widget.Spinner pathHash = device.mcPathHashKnown() ? spinner(getString(R.string.cfg_path_hash), new String[]{
+                getString(R.string.cfg_path_hash_1), getString(R.string.cfg_path_hash_2), getString(R.string.cfg_path_hash_3)}, device.mcPathHashMode) : null;
+        if (pathHash != null) {
+            radio.addView(pathHash);
+            for (int id : new int[]{R.string.cfg_path_hash_info_1, R.string.cfg_path_hash_info_2, R.string.cfg_path_hash_info_3}) {
+                radio.addView(oneLine("\u2022  " + getString(id), id == R.string.cfg_path_hash_info_2 ? TEXT : DIM));
+            }
+            radio.addView(oneLine("\u26a0  " + getString(R.string.cfg_path_hash_old), warning()));
+        } else radio.addView(label(getString(R.string.cfg_path_hash_unknown), 12, DIM, false));
+        // Picking Brazil also suggests its path hash of 2 bytes.
+        if (pathHash != null) presetPicked[0] = position -> { if (position - 1 == LoraPlans.MC_BRAZIL) pathHash.setSelection(LoraPlans.BR_PATH_HASH_MODE); };
         Sync sync = new Sync(device)
                 .bind(() -> {
                     String text = frequency.getText().toString().trim().replace(',', '.');
@@ -11670,7 +11685,8 @@ public final class MainActivity extends Activity {
                 .pick(spreading, r -> r.mcSpreading() - 5)
                 .pick(coding, r -> r.mcCoding() - 5)
                 .num(power, r -> r.mcTxPower == RadioSession.MC_POWER_UNKNOWN ? maximum : r.mcTxPower);
-        applyButton(radio, screen, sync::inSync, apply -> {
+        if (pathHash != null) sync.pick(pathHash, r -> r.mcPathHashMode);
+        ApplyButton formApply = applyButton(radio, screen, sync::inSync, apply -> {
             try {
                 double mhz = Double.parseDouble(frequency.getText().toString().trim().replace(',', '.'));
                 // Same check as the firmware (CMD_SET_RADIO_PARAMS): 150 to 2500 MHz.
@@ -11681,13 +11697,208 @@ public final class MainActivity extends Activity {
                 // MeshCore applies the radio parameters at once, without restarting.
                 confirmMeshCore(getString(R.string.cfg_apply_lora_q), () -> {
                     if (!stillReady(device)) return;
+                    Consumer<Boolean> done = apply.track(result(getString(R.string.cfg_radio_params_applied), getString(R.string.cfg_firmware_refused_params)));
+                    int hashMode = pathHash == null ? -1 : pathHash.getSelectedItemPosition();
                     device.setMeshCoreRadio((int) Math.round(mhz * 1000), (int) Math.round(MC_BANDWIDTHS[bandwidth.getSelectedItemPosition()] * 1000),
-                            spreading.getSelectedItemPosition() + 5, coding.getSelectedItemPosition() + 5, dbm,
-                            apply.track(result(getString(R.string.cfg_radio_params_applied), getString(R.string.cfg_firmware_refused_params))));
+                            spreading.getSelectedItemPosition() + 5, coding.getSelectedItemPosition() + 5, dbm, ok -> {
+                                if (!ok || hashMode < 0) done.accept(ok); else device.setMeshCorePathHash(hashMode, done);
+                            });
                 });
             } catch (NumberFormatException e) { say(getString(R.string.cfg_enter_frequency)); }
             catch (IllegalArgumentException e) { say(e.getMessage()); }
         });
+        // The Brazil standard on top: fills this form with the reference and applies it at once.
+        Runnable fillBrazil = () -> {
+            filling[0] = true;
+            regionPreset.setSelection(LoraPlans.MC_BRAZIL + 1);
+            LoraPlans.McPreset plan = LoraPlans.MC_PRESETS[LoraPlans.MC_BRAZIL];
+            frequency.setText(String.format(Locale.ROOT, "%.3f", plan.frequency));
+            bandwidth.setSelection(mcBandwidthIndex(plan.bandwidth));
+            spreading.setSelection(plan.sf - 5);
+            coding.setSelection(plan.cr - 5);
+            power.setText(String.valueOf(Math.min(LoraPlans.BR_POWER, maximum)));
+            if (pathHash != null) pathHash.setSelection(LoraPlans.BR_PATH_HASH_MODE);
+            frequency.post(() -> filling[0] = false);
+        };
+        screen.body.addView(brazilCard(screen, device, Math.min(LoraPlans.BR_POWER, maximum), fillBrazil, formApply), 0, spaced(-2));
+        screen.body.addView(repeaterCard(), spaced(-2));
+    }
+
+    /** A line of small text kept on one line: it shrinks instead of wrapping. */
+    private TextView oneLine(String text, int color) {
+        TextView line = label(text, 12, color, false);
+        line.setPadding(0, dp(1), 0, dp(1));
+        line.setSingleLine(true);
+        shrinkToFit(line, 9);
+        return line;
+    }
+
+    /** Amber of the warnings, readable on the light and the dark theme. */
+    private int warning() { return lightTheme ? 0xffb26a00 : 0xfffbc94a; }
+
+    private int success() { return lightTheme ? 0xff1f9a52 : 0xff67ea94; }
+
+    /** A row of the Brazil card: the item on the left, its value (or "now → reference") on the right. */
+    private TextView[] brazilRow(LinearLayout card, String name) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+        TextView left = label(name, 13, DIM, false), right = label("", 13, TEXT, false);
+        left.setSingleLine(true);
+        right.setSingleLine(true);
+        right.setGravity(Gravity.END);
+        row.addView(left, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, -2, 1);
+        rightLp.setMarginStart(dp(10));
+        row.addView(right, rightLp);
+        shrinkToFit(right, 9);
+        View rule = new View(this);
+        rule.setBackgroundColor(LINE);
+        card.addView(rule, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1) / 2)));
+        card.addView(row);
+        return new TextView[]{left, right};
+    }
+
+    /**
+     * "Padrão Brasil": compares the radio with the Brazilian reference (radio, power, path hash and multiple ACKs) and
+     * applies what differs in one go. Redrawn twice a second while the screen is open, so it follows the radio.
+     */
+    private LinearLayout brazilCard(Screen screen, RadioSession device, int power, Runnable fillForm, ApplyButton formApply) {
+        LinearLayout card = card();
+        card.setBackground(shape(PANEL, withAlpha(ACCENT, .55f), 17));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = label(getString(R.string.cfg_br_title), 17, TEXT, true);
+        title.setSingleLine(true);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView badge = chip("", warning());
+        head.addView(badge);
+        card.addView(head);
+        TextView source = label(getString(R.string.cfg_br_source), 12, DIM, false);
+        source.setSingleLine(true);
+        shrinkToFit(source, 9);
+        card.addView(source);
+        TextView[] frequency = brazilRow(card, getString(R.string.cfg_br_row_frequency));
+        TextView[] modem = brazilRow(card, getString(R.string.cfg_br_row_modem));
+        TextView[] txPower = brazilRow(card, getString(R.string.cfg_br_row_power));
+        TextView[] hash = brazilRow(card, getString(R.string.cfg_br_row_hash));
+        TextView[] acks = brazilRow(card, getString(R.string.cfg_br_row_acks));
+        LoraPlans.McPreset plan = LoraPlans.MC_PRESETS[LoraPlans.MC_BRAZIL];
+        Button apply = action(getString(R.string.cfg_br_apply), true, () -> confirmMeshCore(getString(R.string.cfg_br_apply_q), () -> {
+            if (!stillReady(device)) return;
+            fillForm.run();
+            Consumer<Boolean> done = formApply.track(result(getString(R.string.cfg_br_applied), getString(R.string.cfg_br_failed)));
+            Runnable multiAcks = () -> {
+                if (device.mcMultiAcks == LoraPlans.BR_MULTI_ACKS) done.accept(true);
+                else device.setMeshCoreOptions(device.mcManualAdd, device.mcTelemetry, device.mcLocationPolicy, LoraPlans.BR_MULTI_ACKS, done);
+            };
+            device.setMeshCoreRadio((int) Math.round(plan.frequency * 1000), (int) Math.round(plan.bandwidth * 1000), plan.sf, plan.cr, power, ok -> {
+                if (!ok) { done.accept(false); return; }
+                if (!device.mcPathHashKnown()) { multiAcks.run(); return; }
+                device.setMeshCorePathHash(LoraPlans.BR_PATH_HASH_MODE, hashed -> { if (hashed) multiAcks.run(); else done.accept(false); });
+            });
+        }));
+        addOption(card, apply);
+        TextView note = label(getString(R.string.cfg_br_power_note), 11, DIM, false);
+        card.addView(note);
+        Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (!screen.dialog.isShowing()) return;
+            RadioSession live = radio(device.network);
+            RadioSession r = live != null && live.ready ? live : device;
+            int differences = 0;
+            double mhz = r.mcFrequency / 1000d;
+            differences += brazilValue(frequency[1], Math.abs(mhz - plan.frequency) < 0.0006,
+                    r.mcFrequency > 0 ? LoraPlans.mhz(mhz) + " MHz" : getString(R.string.cfg_br_unknown), LoraPlans.mhz(plan.frequency) + " MHz");
+            String wantModem = LoraPlans.mhz(plan.bandwidth) + " kHz · " + plan.sf + " · 4/" + plan.cr;
+            differences += brazilValue(modem[1], Math.abs(r.mcBandwidth() - plan.bandwidth) < 0.2 && r.mcSpreading() == plan.sf && r.mcCoding() == plan.cr,
+                    LoraPlans.mhz(r.mcBandwidth()) + " kHz · " + r.mcSpreading() + " · 4/" + r.mcCoding(), wantModem);
+            differences += brazilValue(txPower[1], r.mcTxPower == power,
+                    r.mcTxPower == RadioSession.MC_POWER_UNKNOWN ? getString(R.string.cfg_br_unknown) : r.mcTxPower + " dBm", power + " dBm");
+            if (r.mcPathHashKnown()) {
+                differences += brazilValue(hash[1], r.mcPathHashMode == LoraPlans.BR_PATH_HASH_MODE, bytes(r.mcPathHashMode + 1), bytes(LoraPlans.BR_PATH_HASH_MODE + 1));
+            } else { hash[1].setText(getString(R.string.cfg_br_unknown)); hash[1].setTextColor(DIM); }
+            differences += brazilValue(acks[1], r.mcMultiAcks == LoraPlans.BR_MULTI_ACKS,
+                    getString(r.mcMultiAcks == 1 ? R.string.cfg_br_on : R.string.cfg_br_off), getString(R.string.cfg_br_on));
+            int ink = differences == 0 ? success() : warning();
+            badge.setText(differences == 0 ? getString(R.string.cfg_br_ok) : getResources().getQuantityString(R.plurals.cfg_br_diffs, differences, differences));
+            badge.setTextColor(ink);
+            badge.setBackground(shape(withAlpha(ink, lightTheme ? .10f : .14f), withAlpha(ink, lightTheme ? .10f : .14f), 10));
+            boolean on = differences > 0 && !formApply.busy;
+            apply.setEnabled(on);
+            apply.setAlpha(on ? 1f : 0.45f);
+            apply.postDelayed(tick[0], 500);
+        };
+        apply.post(tick[0]);
+        return card;
+    }
+
+    /** Sets a Brazil row: the value with a check when it matches, otherwise "now → reference"; 1 when it differs. */
+    private int brazilValue(TextView view, boolean same, String now, String wanted) {
+        view.setText(same ? now + "  \u2713" : now + " \u2192 " + wanted);
+        view.setTextColor(same ? success() : warning());
+        return same ? 0 : 1;
+    }
+
+    private static String bytes(int count) { return count + (count == 1 ? " byte" : " bytes"); }
+
+    /**
+     * "Para repetidores": the reference's CLI commands for a repeater, to paste in its remote management (the app
+     * talks to the radio connected to it, not to repeaters); the transmit delay follows the repeater's site.
+     */
+    private LinearLayout repeaterCard() {
+        LinearLayout card = card();
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = label(getString(R.string.cfg_rep_title), 17, TEXT, true);
+        title.setSingleLine(true);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView copy = label(getString(R.string.cfg_rep_copy), 14, ACCENT, true);
+        copy.setPadding(dp(12), dp(8), 0, dp(8));
+        head.addView(copy);
+        card.addView(head);
+        card.addView(label(getString(R.string.cfg_rep_intro), 12, DIM, false));
+        int[] notes = {R.string.cfg_rep_note_hash, R.string.cfg_rep_note_zero, R.string.cfg_rep_note_hours, R.string.cfg_rep_note_site,
+                R.string.cfg_rep_note_test, 0, 0, R.string.cfg_rep_note_agc, R.string.cfg_rep_note_region, 0};
+        LinearLayout list = column();
+        card.addView(list);
+        caption(card, getString(R.string.cfg_rep_site));
+        LinearLayout sites = row();
+        card.addView(sites);
+        int[] site = {1};
+        Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            list.removeAllViews();
+            String[] commands = LoraPlans.repeaterCommands(LoraPlans.BR_TX_DELAYS[site[0]]);
+            for (int i = 0; i < commands.length; i++) {
+                LinearLayout line = new LinearLayout(this);
+                line.setGravity(Gravity.CENTER_VERTICAL);
+                TextView command = label(commands[i], 12, TEXT, false);
+                command.setTypeface(Typeface.MONOSPACE);
+                command.setSingleLine(true);
+                shrinkToFit(command, 8);
+                line.addView(command, new LinearLayout.LayoutParams(0, -2, 1));
+                if (notes[i] != 0) {
+                    TextView note = label(getString(notes[i]), 11, DIM, false);
+                    note.setSingleLine(true);
+                    note.setPadding(dp(8), 0, 0, 0);
+                    line.addView(note);
+                }
+                View rule = new View(this);
+                rule.setBackgroundColor(LINE);
+                list.addView(rule, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1) / 2)));
+                list.addView(line);
+            }
+            sites.removeAllViews();
+            int[] names = {R.string.cfg_rep_roof, R.string.cfg_rep_building, R.string.cfg_rep_peak};
+            for (int i = 0; i < names.length; i++) {
+                int chosen = i;
+                weight(sites, action(getString(names[i]), i == site[0], () -> { site[0] = chosen; draw[0].run(); }));
+            }
+        };
+        draw[0].run();
+        copy.setOnClickListener(v -> copy(getString(R.string.cfg_rep_clip), String.join("\n", LoraPlans.repeaterCommands(LoraPlans.BR_TX_DELAYS[site[0]]))));
+        return card;
     }
 
     /** use_preset as the radio keeps it: proto3 leaves a false value out, so an absent field means manual parameters. */

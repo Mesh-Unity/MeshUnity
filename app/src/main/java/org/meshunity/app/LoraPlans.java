@@ -263,6 +263,25 @@ final class LoraPlans {
             new McPreset(R.string.plan_mc_vietnam_obsolete, 920.250, 11, 250, 5),
     };
 
+    /** Position of Brazil in MC_PRESETS. */
+    static final int MC_BRAZIL = 0;
+
+    /**
+     * Brazilian reference for every MeshCore node (meshcore.com.br/valores-de-referencia, 2026-08-10): radio of the
+     * Brazil preset, 22 dBm (the ANATEL limit for the band), path hash of 2 bytes (mode 1) and multiple ACKs on.
+     */
+    static final int BR_POWER = 22, BR_PATH_HASH_MODE = 1, BR_MULTI_ACKS = 1;
+
+    /** Transmit delay factors of the reference for a repeater by its site: rooftop or pole, building or hill, peak or tall tower. */
+    static final double[] BR_TX_DELAYS = {0.5, 1.0, 2.0};
+
+    /** The reference's repeater CLI commands, with the transmit delay of the repeater's site. */
+    static String[] repeaterCommands(double txDelay) {
+        return new String[]{"set path.hash.mode 1", "set advert.interval 0", "set flood.advert.interval 23",
+                String.format(java.util.Locale.ROOT, "set txdelay %.1f", txDelay), "set rxdelay 3", "set loop.detect moderate",
+                "set multi.acks 1", "set agc.reset.interval 300", "region def br br-sp br-sp-15", "region save"};
+    }
+
     /** Position in MC_PRESETS of the first preset with these parameters, or -1. */
     static int mcPreset(double mhz, double bwKhz, int spreading, int coding) {
         for (int i = 0; i < MC_PRESETS.length; i++) if (MC_PRESETS[i].matches(mhz, bwKhz, spreading, coding)) return i;

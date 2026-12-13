@@ -191,6 +191,8 @@ final class RadioSession implements RadioLink.Listener {
     /** MeshCore BLE PIN (DEVICE_INFO), tuning in thousandths (TUNING_PARAMS) and auto-add filter (AUTOADD_CONFIG); -1 = not read. */
     long mcBlePin = -1;
     int mcRxDelay = -1, mcAirtime = -1, mcAutoAdd = -1, mcAutoAddHops = -1;
+    /** MeshCore path hash mode (DEVICE_INFO byte 81, firmware protocol 10+): 0 = 1 byte, 1 = 2 bytes, 2 = 3 bytes; -1 = not reported. */
+    int mcPathHashMode = -1;
     int mcTxPower = MC_POWER_UNKNOWN, mcMaxTxPower = -1, mcFrequency, mcLocationPolicy, mcTelemetry, mcManualAdd, mcMultiAcks;
     double mcLat = Double.NaN, mcLon = Double.NaN;
     private double meshCoreBandwidth = 125;
@@ -1416,6 +1418,19 @@ final class RadioSession implements RadioLink.Listener {
         });
     }
 
+    /** True when the firmware reports its path hash mode and so takes CMD_SET_PATH_HASH_MODE. */
+    boolean mcPathHashKnown() { return network == Wire.Network.MESHCORE && mcPathHashMode >= 0; }
+
+    /** CMD_SET_PATH_HASH_MODE (61): [61, 0, mode], mode 0 to 2 (hash of 1 to 3 bytes); the firmware saves it. */
+    void setMeshCorePathHash(int mode, Consumer<Boolean> result) {
+        if (!ready || !mcPathHashKnown() || mode < 0 || mode > 2) { result.accept(false); return; }
+        if (mode == mcPathHashMode) { result.accept(true); return; }
+        enqueue(new byte[]{61, 0, (byte) mode}, 0, (ok, token, delay) -> {
+            if (ok) mcPathHashMode = mode;
+            result.accept(ok);
+        });
+    }
+
     /** CMD_SET_DEVICE_PIN: 0 or six digits (100000 to 999999), the only values the firmware accepts. */
     void setMeshCorePin(long pin, Consumer<Boolean> result) {
         if (!ready || network != Wire.Network.MESHCORE || !(pin == 0 || pin >= 100000 && pin <= 999999)) { result.accept(false); return; }
@@ -1697,6 +1712,8 @@ final class RadioSession implements RadioLink.Listener {
                         firmware = Wire.stringAt(bytes, 60, 80);
                         model = Wire.stringAt(bytes, 20, 60);
                     }
+                    // [80] client repeat (v9+), [81] path hash mode (v10+).
+                    mcPathHashMode = version >= 10 && bytes.length >= 82 && Wire.u(bytes[81]) < 3 ? Wire.u(bytes[81]) : -1;
                 }
                 break;
             case 5:

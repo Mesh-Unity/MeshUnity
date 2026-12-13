@@ -116,6 +116,8 @@ final class RadioSession implements RadioLink.Listener {
     private int mcRxHops = -1;
     /** MeshCore: out_path of each contact (route from this radio to it), as path tokens. */
     final Map<String, String> mcPaths = new HashMap<>();
+    /** MeshCore: hops of each contact's known path (out_path_len), for messages that arrive along it without a count. */
+    private final Map<String, Integer> mcPathLengths = new java.util.HashMap<>();
     private final Map<String, Consumer<java.util.List<String>>> traces = new HashMap<>();
     private long lastBatteryPoll;
     private Consumer<Boolean> adminResult;
@@ -1203,7 +1205,7 @@ final class RadioSession implements RadioLink.Listener {
     void resetPath(byte[] key, Consumer<Boolean> result) {
         if (!ready || network != Wire.Network.MESHCORE || key == null || key.length != 32) { result.accept(false); return; }
         enqueue(Wire.join(new byte[]{13}, key), 0, (ok, token, delay) -> {
-            if (ok) mcPaths.remove(Wire.hex(key, 0, 6));
+            if (ok) { mcPaths.remove(Wire.hex(key, 0, 6)); mcPathLengths.remove(Wire.hex(key, 0, 6)); }
             result.accept(ok);
         });
     }
@@ -1812,6 +1814,7 @@ final class RadioSession implements RadioLink.Listener {
                     int pathLength = Wire.u(bytes[35]);
                     String path = mcPathTokens(bytes, 35);
                     if (path.isEmpty()) mcPaths.remove(contact); else mcPaths.put(contact, path);
+                    if (pathLength == 0xff) mcPathLengths.remove(contact); else mcPathLengths.put(contact, pathLength & 0x3f);
                     sink.topology(this, contact, mcKind(Wire.u(bytes[33])), pathLength == 0xff ? null : pathLength & 0x3f);
                 }
                 if (code == 3 && pending != null && pending.expected == 4) {
@@ -1942,6 +1945,8 @@ final class RadioSession implements RadioLink.Listener {
         }
         packetHops = mcHops(Wire.u(bytes[start + (group ? 1 : 6)]));
         mcApplyRawPacket();
+        // A direct message sent along a known path reports no hop count: the contact's path length is it.
+        if (!group && packetHops < 0 && mcPathLengths.containsKey(sender)) packetHops = mcPathLengths.get(sender);
         if (packetSnr == null && code >= 16) packetSnr = bytes[1] / 4f;
         if (!group && packetHops >= 0) sink.topology(this, sender, null, packetHops);
         heardActivity();

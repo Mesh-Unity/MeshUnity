@@ -2,6 +2,11 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 106
+
+- **Saltos nas mensagens privadas recebidas pelo MeshCore:** uma mensagem que chega por um caminho já conhecido não informa os saltos. Antes, a linha abaixo dela mostrava "saltos —"; agora mostra "Direta" ou o número de saltos do caminho que o rádio guarda para aquele contato. O sinal (dBm e SNR) já aparecia e continua igual.
+  - Quando o caminho do contato é apagado, a contagem guardada também é apagada.
+
 ## Build 105
 
 - **Dados de envio nas mensagens privadas do MeshCore:** abaixo de cada mensagem privada confirmada aparecem os saltos, o sinal (dBm) e o SNR, como já acontecia no Meshtastic.

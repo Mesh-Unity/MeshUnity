@@ -143,6 +143,13 @@ final class HostSessionTest {
         mc.received(Wire.join(Wire.join(inbound, new byte[]{2, 0, 3, 0, 0, 0}), Wire.utf("oi")));
         check(mc.packetRssi == null && mc.packetRoute.isEmpty() && Float.valueOf(-8f).equals(mc.packetSnr),
                 "a raw packet with another hop count is not attributed to the message");
+        // A direct DM (path_len 0xff) from a contact whose known path has 2 hops: the message shows those 2 hops.
+        byte[] listed = new byte[148];
+        System.arraycopy(Wire.fromHex("a1a2a3a4a5a6"), 0, listed, 1, 6);
+        listed[0] = 3; listed[33] = 1; listed[35] = 2; listed[36] = (byte) 0xc1; listed[37] = (byte) 0xc2;
+        mc.received(listed);
+        mc.received(Wire.join(Wire.join(inbound, new byte[]{(byte) 0xff, 0, 2, 0, 0, 0}), Wire.utf("oi")));
+        check(mc.packetHops == 2, "MeshCore direct DM takes the hop count of the contact's known path: " + mc.packetHops);
         // ACK packet logged (0x88, flood, 1 relay) right before PUSH_CODE_SEND_CONFIRMED: the delivery keeps its signal and path.
         mc.received(new byte[]{(byte) 0x88, 24, -80, 13, 1, (byte) 0xb7, 9, 8, 7, 6});
         mc.received(new byte[]{(byte) 0x82, 1, 0, 0, 0, 0, 0, 0, 0});

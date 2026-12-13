@@ -2,6 +2,12 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 110
+
+- **Sinal (dBm) de volta nas mensagens do MeshCore:** depois do Padrão Brasil, as mensagens deixaram de mostrar o dBm por dois motivos, agora corrigidos.
+  - Com 22 dBm, dois rádios próximos recebem um sinal tão forte que o rádio mede 0 dBm (ou um pouco acima). O app tratava 0 como "sem medição" e escondia o valor. Agora mostra "0 dBm" ou "+N dBm". No Meshtastic, 0 continua significando que o sinal não foi medido.
+  - Com múltiplos ACKs ligados, a confirmação de entrega chega primeiro num pacote MULTIPART, que o app não lia. Agora o sinal e os saltos da confirmação vêm desse pacote também.
+
 ## Build 109
 
 - **Aviso de mensagens não lidas, como em outros mensageiros:** um círculo vermelho com o número de mensagens não lidas aparece no canto do ícone da aba Conversas.

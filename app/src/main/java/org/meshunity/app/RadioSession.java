@@ -878,8 +878,10 @@ final class RadioSession implements RadioLink.Listener {
         if (bytes.length < 5) return;
         int header = Wire.u(bytes[3]);
         int routeType = header & 3, payloadType = header >> 2 & 15;
-        if (payloadType == 3 || payloadType == 8) {
-            // 3 = ACK, 8 = PATH (a flood message's reply carries the ACK): kept for PUSH_CODE_SEND_CONFIRMED.
+        if (payloadType == 3 || payloadType == 8 || payloadType == 10) {
+            // 3 = ACK, 8 = PATH (a flood message's reply carries the ACK), 10 = MULTIPART (the first copies of an ACK
+            // when the sender has multiple ACKs on, which confirm the delivery before the last plain ACK arrives):
+            // kept for PUSH_CODE_SEND_CONFIRMED.
             int ackPathAt = 4 + (routeType == 0 || routeType == 3 ? 4 : 0);
             if (ackPathAt >= bytes.length) return;
             boolean ackFlood = routeType == 0 || routeType == 1;

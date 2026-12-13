@@ -180,6 +180,11 @@ final class HostSessionTest {
         mc.received(new byte[]{(byte) 0x82, 2, 0, 0, 0, 0, 0, 0, 0});
         check(mc.packetHops == -1 && mc.packetRssi == null && mc.packetSnr == null,
                 "a confirmation without its ACK packet shows no stale signal");
+        // Multiple ACKs: the first copy is a MULTIPART packet (type 10, here direct), heard at 0 dBm by a radio close by.
+        mc.received(new byte[]{(byte) 0x88, 52, 0, 0x2a, 0, 0x13, (byte) 0x84, 0x29, 0x2c});
+        mc.received(new byte[]{(byte) 0x82, 3, 0, 0, 0, 0, 0, 0, 0});
+        check(Integer.valueOf(0).equals(mc.packetRssi) && Float.valueOf(13f).equals(mc.packetSnr),
+                "MeshCore delivery confirmed by a MULTIPART ACK keeps its signal, 0 dBm included");
 
         mc.send(RadioPackets.BROADCAST, 0, RadioPackets.VOICE, clip, false, (ok, ack, delay) -> check(ok, "MeshCore broadcast accepted"));
         byte[] broadcast = mcLink.take();

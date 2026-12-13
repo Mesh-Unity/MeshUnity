@@ -3803,7 +3803,7 @@ public final class MainActivity extends Activity {
     /** "−48 dBm · SNR 9,5", or "—" when the radio did not report the signal. */
     private static String signalText(Integer rssi, Float snr) {
         List<String> parts = new ArrayList<>();
-        if (rssi != null && rssi < 0) parts.add("−" + -rssi + " dBm");
+        if (signalKnown(rssi)) parts.add(dbm(rssi));
         if (snr != null && Float.isFinite(snr)) {
             String value = snr == Math.rint(snr) ? Integer.toString(Math.round(Math.abs(snr)))
                     : String.format(PT_BR, "%.1f", Math.abs(snr));
@@ -3816,7 +3816,7 @@ public final class MainActivity extends Activity {
     private int signalInk(Integer rssi, Float snr) {
         int grade = -1;
         if (snr != null && Float.isFinite(snr)) grade = snr >= 0 ? 2 : snr >= -10 ? 1 : 0;
-        else if (rssi != null && rssi < 0) grade = rssi >= -90 ? 2 : rssi >= -115 ? 1 : 0;
+        else if (signalKnown(rssi)) grade = rssi >= -90 ? 2 : rssi >= -115 ? 1 : 0;
         if (grade == 2) return lightTheme ? 0xff1f9a52 : 0xff4ade80;
         if (grade == 1) return lightTheme ? 0xffd97706 : 0xfff59e0b;
         if (grade == 0) return lightTheme ? 0xffc62f45 : 0xffff6b7a;
@@ -4133,7 +4133,7 @@ public final class MainActivity extends Activity {
                 : getResources().getQuantityString(R.plurals.chat_hops_count, chat.hops, chat.hops);
         fields.addView(label(getString(chat.outgoing ? R.string.chat_ack_hops : R.string.chat_hops, hops), 14, TEXT, false));
         if (!chat.outgoing) {
-            String signal = (chat.rssi != null && chat.rssi < 0 ? "RSSI " + chat.rssi + " dBm" : "RSSI —")
+            String signal = (signalKnown(chat.rssi) ? "RSSI " + chat.rssi + " dBm" : "RSSI —")
                     + "   ·   " + (chat.snr != null ? String.format(Locale.getDefault(), "SNR %.1f dB", chat.snr) : "SNR —");
             fields.addView(label(getString(R.string.chat_last_hop_signal, signal), 14, TEXT, false));
         }
@@ -5019,7 +5019,7 @@ public final class MainActivity extends Activity {
             Store.Node node = contact(net, id);
             if (!isOnline(node)) continue;
             online++;
-            if (node.rssi != null && node.rssi < 0) {
+            if (signalKnown(node.rssi)) {
                 weakest = weakest == null ? node.rssi : Math.min(weakest, node.rssi);
                 strongest = strongest == null ? node.rssi : Math.max(strongest, node.rssi);
             }
@@ -5089,7 +5089,7 @@ public final class MainActivity extends Activity {
     /** "(−84 dBm)", "(SNR 5,5 dB)" or "". */
     private String signalNote(Store.Node node) {
         if (node == null) return "";
-        if (node.rssi != null && node.rssi < 0) return "(" + node.rssi + " dBm)";
+        if (signalKnown(node.rssi)) return "(" + node.rssi + " dBm)";
         if (node.snr != null) return String.format(Locale.getDefault(), "(SNR %.1f dB)", node.snr);
         return "";
     }
@@ -5116,7 +5116,7 @@ public final class MainActivity extends Activity {
     }
 
     private String lastSignal(Store.Node node) {
-        if (node != null && node.rssi != null && node.rssi < 0) return "Último sinal · RSSI " + node.rssi + " dBm"; // chave interna
+        if (node != null && signalKnown(node.rssi)) return "Último sinal · RSSI " + node.rssi + " dBm"; // chave interna
         if (node != null && node.snr != null) return String.format(Locale.getDefault(), "Último sinal · SNR %.1f dB", node.snr); // chave interna
         return "Sinal ainda sem medição"; // chave interna
     }
@@ -5768,7 +5768,7 @@ public final class MainActivity extends Activity {
         }
         copy.addView(platformChips(node));
         if (discovered) {
-            String signal = node.rssi != null && node.rssi < 0 ? node.rssi + " dBm"
+            String signal = signalKnown(node.rssi) ? node.rssi + " dBm"
                     : node.snr != null ? String.format(Locale.getDefault(), "SNR %.1f dB", node.snr) : "";
             copy.addView(label(node.id + (signal.isEmpty() ? "" : " · " + signal), 11, DIM, false));
         }
@@ -6482,7 +6482,7 @@ public final class MainActivity extends Activity {
         LinearLayout signal = propertyCard(into, getString(R.string.contact_card_signal));
         LinearLayout grid = propertyGrid(signal);
         String bars = node.rssi == null ? "" : node.rssi > -80 ? "▂▄▆█" : node.rssi > -95 ? "▂▄▆" : node.rssi > -105 ? "▂▄" : node.rssi > -115 ? "▂" : "·";
-        propertyTile(grid, "RSSI", node.rssi == null || node.rssi >= 0 ? null : node.rssi + " dBm", bars);
+        propertyTile(grid, "RSSI", !signalKnown(node.rssi) ? null : node.rssi + " dBm", bars);
         String margin = null;
         if (node.snr != null && lora.spreading != null) {
             double floor = -2.5 * (lora.spreading - 4);
@@ -9245,7 +9245,7 @@ public final class MainActivity extends Activity {
                 : estimate >= 0 ? "≈" + estimate + " %" : node.battery != null ? node.battery + " %" : "—";
         String volts = node.voltage == null ? getString(R.string.map_no_voltage) : String.format(Locale.getDefault(), "%.2f V", node.voltage);
         mapStat(stats, getString(R.string.map_stat_battery), battery, volts);
-        String rssi = node.rssi != null && node.rssi < 0 ? node.rssi + " dBm" : "—";
+        String rssi = signalKnown(node.rssi) ? node.rssi + " dBm" : "—";
         String snr = node.snr != null ? String.format(Locale.getDefault(), "SNR %.1f dB", node.snr) : "SNR —";
         mapStat(stats, getString(R.string.map_stat_last_packet), rssi, snr);
         String hops = self ? getString(R.string.map_this_radio) : node.hops == 0 ? getString(R.string.map_direct) : node.hops > 0 ? getResources().getQuantityString(R.plurals.map_hops, node.hops, node.hops) : "—";
@@ -9613,7 +9613,7 @@ public final class MainActivity extends Activity {
         double total = 0;
         boolean measured = false;
         for (int i = 1; i < stops.size(); i++) if (stops.get(i).placed() && stops.get(i - 1).placed()) { total += km(stops.get(i - 1).node, stops.get(i).node); measured = true; }
-        String signal = chat.rssi != null && chat.rssi < 0 ? chat.rssi + " dBm" + (chat.snr != null ? String.format(Locale.getDefault(), " · SNR %.1f", chat.snr) : "")
+        String signal = signalKnown(chat.rssi) ? chat.rssi + " dBm" + (chat.snr != null ? String.format(Locale.getDefault(), " · SNR %.1f", chat.snr) : "")
                 : chat.snr != null ? String.format(Locale.getDefault(), "SNR %.1f", chat.snr) : getString(R.string.map_not_informed);
         if (chat.outgoing) {
             int[] tries = mesh == null ? null : mesh.store.tries(chat.id);
@@ -11886,6 +11886,15 @@ public final class MainActivity extends Activity {
     private int success() { return lightTheme ? 0xff1f9a52 : 0xff67ea94; }
 
     /** A row of the Brazil card: the item on the left, its value (or "now → reference") on the right. */
+    /**
+     * A received signal strength worth showing. Meshtastic leaves 0 for "not measured" and is filtered where it is read;
+     * MeshCore measures every packet, and two radios close together at full power read 0 dBm or a little above.
+     */
+    static boolean signalKnown(Integer rssi) { return rssi != null && rssi >= -150 && rssi <= 20; }
+
+    /** "−8 dBm", "0 dBm", "+3 dBm". */
+    static String dbm(int rssi) { return (rssi < 0 ? "\u2212" + -rssi : rssi > 0 ? "+" + rssi : "0") + " dBm"; }
+
     private TextView[] brazilRow(LinearLayout card, String name) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);

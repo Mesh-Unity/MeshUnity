@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 src=app/src/main/java/org/meshunity/app
-sources=("$src"/{BleProfile,ContactLink,GroupInvite,GroupPacket,Wire,AudioDecClip,LyraClip,Codec2Clip,ImageClip,Voice,ReedSolomon,RadioPackets,Reliable,RadioSession,HardwareNames,PowerPolicy,Gateway,OpenDirect,LoraPlans,AirtimeBudget,BridgeText}.java
+sources=("$src"/{BleProfile,ContactLink,GroupInvite,GroupPacket,Wire,AudioDecClip,LyraClip,Codec2Clip,ImageClip,Voice,ReedSolomon,RadioPackets,Reliable,RadioSession,HardwareNames,PowerPolicy,Gateway,OpenDirect,LoraPlans,AirtimeBudget,BridgeText,UsageHistory}.java
     tests/ProtocolTest.java tests/HostSessionTest.java
     tests/host/android/os/*.java tests/host/android/content/*.java tests/host/org/meshunity/app/*.java)
 compile() {

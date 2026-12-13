@@ -410,6 +410,15 @@
     <string name="chat_audiodec_unsupported">AudioDec: formato antigo · não suportado</string>
     <string name="chat_plugged_in">Na tomada</string>
     <string name="chat_card_battery_desc">%1$s, bateria %2$s, %3$s</string>
+    <string name="conn_chart_charge">Carga nas últimas 24 h</string>
+    <string name="conn_chart_usage">Picos de uso por hora</string>
+    <string name="conn_chart_peak_hour">Hora de pico</string>
+    <string name="conn_chart_hour">%1$dh</string>
+    <string name="conn_chart_empty">Os gráficos se preenchem enquanto o rádio fica conectado.</string>
+    <plurals name="conn_chart_peak">
+        <item quantity="one">pico %1$s · %2$d pacote</item>
+        <item quantity="other">pico %1$s · %2$d pacotes</item>
+    </plurals>
     <string name="chat_group_online">%1$d de %2$d online estimado</string>
     <string name="chat_group_online_signal">%1$d de %2$d online estimado · sinal %3$d dBm</string>
     <string name="chat_group_online_range">%1$d de %2$d online estimado · sinal de %3$d a %4$d dBm</string>

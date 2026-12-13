@@ -25,8 +25,40 @@ final class ProtocolTest {
         radioSettingsAndEnergy();
         airtimeAndConformance();
         bridgeAcrossNetworks();
+        usageHistory();
         HostSessionTest.run();
-        System.out.println("16 suites OK: contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, network bridge, message paths and telemetry");
+        System.out.println("17 suites OK: contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, network bridge, usage history, message paths and telemetry");
+    }
+
+    /** Charge samples and packets per hour for the charts in Conexões, and their saved form. */
+    private static void usageHistory() {
+        long hour = UsageHistory.HOUR, base = 1_700_000_000_000L - Math.floorMod(1_700_000_000_000L, hour);
+        UsageHistory history = new UsageHistory();
+        check(history.battery(base, 90, false), "first charge sample kept");
+        check(!history.battery(base + 60_000L, 89, false), "sample within five minutes skipped");
+        check(history.battery(base + 60_000L, 80, false), "large change kept at once");
+        check(history.battery(base + 2 * 60_000L, 80, true), "plugging in kept at once");
+        check(!history.battery(base + 3 * 60_000L, 101, true), "percent above 100 ignored");
+        for (int i = 0; i < 5; i++) history.packet(base + 10 * 60_000L);
+        history.packet(base + 2 * hour + 1);
+        int[] hours = history.hourly(base + 2 * hour + 5);
+        check(hours[23] == 1 && hours[21] == 5 && hours[22] == 0, "packets counted in their hour: " + Arrays.toString(hours));
+        check(history.hourly(base + 30 * hour)[23] == 0, "a day later the old hour is gone");
+
+        UsageHistory drain = new UsageHistory();
+        drain.battery(base, 50, true);
+        drain.battery(base + 10 * 60_000L, 80, false);
+        drain.battery(base + 2 * hour + 10 * 60_000L, 76, false);
+        check(Math.abs(drain.dropPerHour(base + 3 * hour) - 2.0) < 1e-9, "charge lost per hour on battery");
+        check(Double.isNaN(new UsageHistory().dropPerHour(base)), "no rate without an hour on battery");
+
+        check(history.takeDirty() && !history.takeDirty(), "dirty flag taken once");
+        UsageHistory loaded = UsageHistory.load(history.save(), base + 2 * hour + 5);
+        check(loaded.samples(base + 2 * hour + 5).size() == 3, "samples survive saving");
+        check(Arrays.equals(loaded.hourly(base + 2 * hour + 5), hours), "hourly counts survive saving");
+        check(loaded.samples(base + 2 * hour + 5).get(2).plugged, "plug state survives saving");
+        check(UsageHistory.load(history.save(), base + 25 * hour).samples(base + 25 * hour).isEmpty(), "samples older than a day dropped on load");
+        check(UsageHistory.load("1;x,y|", base).samples(base).isEmpty(), "damaged history starts empty");
     }
 
     /** Meshtastic ⇄ MeshCore bridge: the carried line, the same content seen by two bridges and the echo of an own message. */

@@ -7,7 +7,7 @@ New-Item -ItemType Directory $work | Out-Null
 try {
     $src = Join-Path $root 'app\src\main\java\org\meshunity\app'
     $names = 'BleProfile','ContactLink','GroupInvite','GroupPacket','Wire','AudioDecClip','LyraClip','Codec2Clip','ImageClip','Voice','ReedSolomon',
-             'RadioPackets','Reliable','RadioSession','HardwareNames','PowerPolicy','Gateway','OpenDirect','LoraPlans','AirtimeBudget','BridgeText'
+             'RadioPackets','Reliable','RadioSession','HardwareNames','PowerPolicy','Gateway','OpenDirect','LoraPlans','AirtimeBudget','BridgeText','UsageHistory'
     $sources = @($names | ForEach-Object { Join-Path $src "$_.java" })
     $sources += Join-Path $root 'tests\ProtocolTest.java'
     $sources += Join-Path $root 'tests\HostSessionTest.java'

@@ -95,6 +95,8 @@ final class RadioSession implements RadioLink.Listener {
     /** Meshtastic: the firmware reports external power (battery level above 100, on the charger or USB). */
     boolean externalPower;
     long lastActivity;
+    /** The last 24 hours of this radio for the charts in Conexões (set by MeshService; null in tests). */
+    UsageHistory usage;
     int packetHops = -1;
     /** Signal and relays of the packet being handled (see Store.Chat.route), like {@link #packetHops}. */
     Integer packetRssi;
@@ -279,6 +281,13 @@ final class RadioSession implements RadioLink.Listener {
 
     private void spent(AirtimeBudget.Kind kind, int payloadBytes) {
         airtime.record(kind, airtimeMs(payloadBytes), SystemClock.elapsedRealtime());
+        if (usage != null) usage.packet(System.currentTimeMillis());
+    }
+
+    /** A packet heard on the air: the header's activity bar and the hourly chart. */
+    private void heardActivity() {
+        lastActivity = System.currentTimeMillis();
+        if (usage != null) usage.packet(lastActivity);
     }
 
 
@@ -574,7 +583,7 @@ final class RadioSession implements RadioLink.Listener {
                 sink.metrics(this, sender, rssi, snr, null, null, heard);
             }
             if (packetHops >= 0 && !sender.equals(self) && !sender.equals("00000000")) sink.topology(this, sender, null, packetHops);
-            if (onAir) lastActivity = System.currentTimeMillis();
+            if (onAir) heardActivity();
             // The firmware adds every node it hears to its database.
             if (onAir && ready && contactsComplete && !sender.equals(self) && !sender.equals("00000000")
                     && radioContacts.add(sender)) sink.contactOnRadio(this, sender, true);
@@ -1813,7 +1822,7 @@ final class RadioSession implements RadioLink.Listener {
             case 27:
                 byte[] open = mcReadOpen(bytes);
                 if (open != null) {
-                    lastActivity = System.currentTimeMillis();
+                    heardActivity();
                     sink.openDatagram(this, Wire.u(bytes[4]), open);
                     break;
                 }
@@ -1822,7 +1831,7 @@ final class RadioSession implements RadioLink.Listener {
                     packetHops = mcHops(Wire.u(bytes[5]));
                     mcApplyRawPacket();
                     if (packetSnr == null) packetSnr = bytes[1] / 4f;
-                    lastActivity = System.currentTimeMillis();
+                    heardActivity();
                     sink.metrics(this, dg.sender, null, bytes[1] / 4f, null, null, lastActivity);
                     sink.payload(this, dg.sender, BROADCAST, dg.channel, VOICE, 0, false, dg.frame);
                 }
@@ -1908,7 +1917,7 @@ final class RadioSession implements RadioLink.Listener {
         mcApplyRawPacket();
         if (packetSnr == null && code >= 16) packetSnr = bytes[1] / 4f;
         if (!group && packetHops >= 0) sink.topology(this, sender, null, packetHops);
-        lastActivity = System.currentTimeMillis();
+        heardActivity();
         if (!group) sink.metrics(this, sender, packetRssi, packetSnr, null, null,
                 Integer.toUnsignedLong(timestamp) * 1000);
         sink.payload(this, sender, group ? BROADCAST : self, channel, port, timestamp, !group && textType == 0, body);

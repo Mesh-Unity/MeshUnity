@@ -43,6 +43,8 @@ final class BackupJson {
         }
         // Gateway answers waiting for a reply and the relayed count belong to this phone only.
         if (key.startsWith("gwreply:") || key.equals("gw-relayed")) return null;
+        // The charts' history in Conexões describes this phone's radios over the last day only.
+        if (key.startsWith("usage-history:")) return null;
         if (key.startsWith("asked-") || key.equals("energy-per-radio") || key.equals("permissions-quiet") || key.equals("settings-tab")) return null;
         return SETTINGS;
     }

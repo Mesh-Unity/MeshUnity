@@ -2,6 +2,14 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 104
+
+- **Gráficos de cada rádio na aba Conexões:** abaixo do indicador de bateria, cada rádio conectado mostra dois gráficos das últimas 24 horas.
+  - **Carga nas últimas 24 h:** a porcentagem da bateria ao longo do dia, com fundo azul quando o rádio estava na tomada e uma linha tracejada vermelha em 20%. No canto aparece quanto a bateria cai por hora, medido no último trecho de pelo menos uma hora fora da tomada.
+  - **Picos de uso por hora:** uma barra por hora com os pacotes que o rádio enviou e ouviu. A hora de pico fica destacada e aparece no canto com o número de pacotes.
+  - Os gráficos começam vazios e se preenchem enquanto o rádio fica conectado. A carga é anotada a cada 5 minutos, ou na hora se ela mudar 3 pontos ou o rádio entrar ou sair da tomada. Quando o rádio fica mais de meia hora sem leituras, a linha da carga é interrompida.
+  - O histórico fica só no celular: não entra no backup nem na cópia automática.
+
 ## Build 103
 
 - **Bateria na aba Conexões:** cada rádio conectado mostra a carga ao lado do nome, no lugar do botão "Mostrar no topo" / "No topo". O botão saiu porque, com dois rádios conectados, o topo da tela já mostra os dois.

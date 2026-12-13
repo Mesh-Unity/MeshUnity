@@ -86,7 +86,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     private final ExecutorService mirrorWriter = Executors.newSingleThreadExecutor();
     private volatile int prefsVersion;
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsWatcher = (shared, key) -> {
-        if (key == null || !key.startsWith("mirror-")) prefsVersion++;
+        if (key == null || !key.startsWith("mirror-") && !key.startsWith("usage-history:")) prefsVersion++;
     };
     private String mirrorSaved = "", mirrorPending = "";
     private long mirrorChangedAt;
@@ -217,6 +217,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         for (Wire.Network network : Wire.Network.values()) stopWatch(network);
         voiceEncoder.shutdownNow();
         for (RadioSession session : sessions.values()) session.close();
+        saveUsage();
         handler.removeCallbacksAndMessages(null);
         prefs.unregisterOnSharedPreferenceChangeListener(prefsWatcher);
         if (prefs.getBoolean(Mirror.DECIDED, false) && Mirror.canAccess(this) && !mirrorSignature().equals(mirrorSaved)) {
@@ -1311,10 +1312,36 @@ public final class MeshService extends Service implements RadioSession.Sink {
     }
     RadioSession session(Wire.Network network) { return sessions.get(network); }
 
+    private final java.util.EnumMap<Wire.Network, UsageHistory> usage = new java.util.EnumMap<>(Wire.Network.class);
+
+    /** The last 24 hours of a radio (charge and packets per hour), kept across restarts. */
+    synchronized UsageHistory usage(Wire.Network network) {
+        UsageHistory history = usage.get(network);
+        if (history == null) {
+            history = UsageHistory.load(prefs.getString("usage-history:" + network.name(), null), System.currentTimeMillis());
+            usage.put(network, history);
+        }
+        return history;
+    }
+
+    private void saveUsage() {
+        android.content.SharedPreferences.Editor editor = prefs.edit();
+        boolean any = false;
+        synchronized (this) {
+            for (java.util.Map.Entry<Wire.Network, UsageHistory> entry : usage.entrySet()) {
+                if (!entry.getValue().takeDirty()) continue;
+                editor.putString("usage-history:" + entry.getKey().name(), entry.getValue().save());
+                any = true;
+            }
+        }
+        if (any) editor.apply();
+    }
+
     private RadioSession newSession(Wire.Network network) {
         drop(network);
         RadioSession session = new RadioSession(handler, network, this);
         session.hopLimit = peer -> hopLimit(network, peer);
+        session.usage = usage(network);
         sessions.put(network, session);
         return session;
     }
@@ -1753,6 +1780,8 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (battery != null) values.put("battery", battery);
         if (volts != null) values.put("voltage", volts);
         if (values.size() > 0) store.contact(radio.network, id, values);
+        if (id.equals(radio.self) && (battery != null || volts != null)
+                && usage(radio.network).battery(System.currentTimeMillis(), batteryPercent(radio.network), radio.externalPower)) saveUsage();
         // A packet heard on the air (it carries signal readings): counted for the properties page.
         if ((rssi != null || snr != null) && !id.equals(radio.self)) store.countPacket(radio.network, id, System.currentTimeMillis());
         update();

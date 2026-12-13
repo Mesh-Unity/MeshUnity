@@ -4535,6 +4535,173 @@ public final class MainActivity extends Activity {
         return estimate < 0 ? "—%" : "≈" + estimate + "%";
     }
 
+    /** Charts under a connected radio in Conexões: charge over the last 24 hours and packets per hour. */
+    private void usageCharts(LinearLayout card, RadioSession radio, int networkColor) {
+        long now = System.currentTimeMillis();
+        UsageHistory history = mesh.usage(radio.network);
+        List<UsageHistory.Sample> samples = history.samples(now);
+        int[] hourly = history.hourly(now);
+        int peak = 0;
+        for (int i = 1; i < hourly.length; i++) if (hourly[i] > hourly[peak]) peak = i;
+        long firstHour = now - Math.floorMod(now, UsageHistory.HOUR) - 23 * UsageHistory.HOUR;
+
+        double drop = history.dropPerHour(now);
+        card.addView(chartHeading(getString(R.string.conn_chart_charge),
+                Double.isNaN(drop) ? "" : String.format(Locale.getDefault(), drop >= 0 ? "−%.1f%%/h" : "+%.1f%%/h", Math.abs(drop))), chartTop(10));
+        UsageChart charge = new UsageChart(true, samples, hourly, peak, firstHour, now, networkColor);
+        charge.setContentDescription(getString(R.string.conn_chart_charge));
+        card.addView(charge, new LinearLayout.LayoutParams(-1, dp(96)));
+
+        int packets = hourly[peak];
+        card.addView(chartHeading(getString(R.string.conn_chart_usage), packets == 0 ? ""
+                : getResources().getQuantityString(R.plurals.conn_chart_peak, packets, hourLabel(firstHour + peak * UsageHistory.HOUR), packets)), chartTop(8));
+        UsageChart usage = new UsageChart(false, samples, hourly, peak, firstHour, now, networkColor);
+        usage.setContentDescription(getString(R.string.conn_chart_usage));
+        card.addView(usage, new LinearLayout.LayoutParams(-1, dp(72)));
+        boolean plugged = false;
+        for (UsageHistory.Sample sample : samples) plugged |= sample.plugged;
+        if (packets > 0 || plugged) {
+            android.text.SpannableStringBuilder legend = new android.text.SpannableStringBuilder();
+            if (packets > 0) legendItem(legend, networkColor, getString(R.string.conn_chart_peak_hour));
+            if (plugged) legendItem(legend, withAlpha(BLUE, .6f), getString(R.string.chat_plugged_in));
+            TextView key = label(legend, 11, DIM, false);
+            key.setSingleLine(true);
+            key.setPadding(0, dp(2), 0, 0);
+            card.addView(key);
+        }
+        if (samples.size() < 2 && packets == 0) {
+            TextView empty = label(getString(R.string.conn_chart_empty), 12, DIM, false);
+            empty.setPadding(0, dp(4), 0, dp(2));
+            card.addView(empty);
+        }
+    }
+
+    private static void legendItem(android.text.SpannableStringBuilder legend, int color, String name) {
+        if (legend.length() > 0) legend.append("     ");
+        int at = legend.length();
+        legend.append("■ ");
+        legend.setSpan(new android.text.style.ForegroundColorSpan(color), at, at + 1, 0);
+        legend.append(name);
+    }
+
+    private LinearLayout.LayoutParams chartTop(int top) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(top);
+        return params;
+    }
+
+    /** Chart title on the left and its summary on the right, on one line. */
+    private LinearLayout chartHeading(String title, String summary) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = label(title, 13, TEXT, true);
+        name.setSingleLine(true);
+        line.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!summary.isEmpty()) {
+            TextView detail = label(summary, 11, DIM, false);
+            detail.setSingleLine(true);
+            detail.setPadding(dp(8), 0, 0, 0);
+            line.addView(detail);
+        }
+        return line;
+    }
+
+    /** Hour of the day for the charts: "13h", or "13:00" in English. */
+    private String hourLabel(long time) {
+        java.util.Calendar calendar = java.util.Calendar.getInstance();
+        calendar.setTimeInMillis(time);
+        return getString(R.string.conn_chart_hour, calendar.get(java.util.Calendar.HOUR_OF_DAY));
+    }
+
+    /** One of the two charts in Conexões, drawn with the app's colours. */
+    private final class UsageChart extends View {
+        private final boolean chargeChart;
+        private final List<UsageHistory.Sample> samples;
+        private final int[] hourly;
+        private final int peak, color;
+        private final long start, now;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        UsageChart(boolean chargeChart, List<UsageHistory.Sample> samples, int[] hourly, int peak, long start, long now, int color) {
+            super(MainActivity.this);
+            this.chargeChart = chargeChart; this.samples = samples; this.hourly = hourly;
+            this.peak = peak; this.start = start; this.now = now; this.color = color;
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas canvas) {
+            float w = getWidth(), h = getHeight(), text = dp(10), left = chargeChart ? dp(24) : 0, bottom = h - text - dp(5);
+            float top = dp(4), span = 24f * UsageHistory.HOUR;
+            paint.setTextSize(text);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(DIM);
+            for (int i = 0; i < 24; i += 6) canvas.drawText(hourLabel(start + i * UsageHistory.HOUR), left + (w - left) * i / 24f, h - dp(2), paint);
+            if (chargeChart) drawCharge(canvas, w, left, top, bottom, span);
+            else drawBars(canvas, w, top, bottom);
+        }
+
+        private float x(long time, float w, float left, float span) { return left + (w - left) * Math.max(0f, Math.min(1f, (time - start) / span)); }
+
+        private void drawCharge(android.graphics.Canvas canvas, float w, float left, float top, float bottom, float span) {
+            float height = bottom - top;
+            for (int level : new int[]{100, 50, 0}) {
+                float y = top + height * (100 - level) / 100f;
+                paint.setColor(LINE);
+                paint.setStrokeWidth(dp(1));
+                canvas.drawLine(left, y, w, y, paint);
+                paint.setColor(DIM);
+                canvas.drawText(String.valueOf(level), 0, y + dp(3.5f), paint);
+            }
+            for (int i = 0; i < samples.size(); i++) {
+                UsageHistory.Sample s = samples.get(i);
+                if (!s.plugged) continue;
+                long end = i + 1 < samples.size() ? samples.get(i + 1).time : now;
+                if (end - s.time > 30 * 60_000L) end = s.time + 30 * 60_000L;
+                paint.setColor(withAlpha(BLUE, .16f));
+                canvas.drawRect(x(s.time, w, left, span), top, Math.max(x(end, w, left, span), x(s.time, w, left, span) + dp(2)), bottom, paint);
+            }
+            boolean light = android.graphics.Color.red(BG) > 0x80;
+            int low = light ? 0xffc62f45 : 0xffff8a8f;
+            paint.setColor(low);
+            paint.setStrokeWidth(dp(1));
+            paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(3), dp(3)}, 0));
+            float y20 = top + height * .8f;
+            canvas.drawLine(left, y20, w, y20, paint);
+            paint.setPathEffect(null);
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2));
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            paint.setColor(color);
+            android.graphics.Path line = new android.graphics.Path();
+            UsageHistory.Sample previous = null;
+            for (UsageHistory.Sample s : samples) {
+                float px = x(s.time, w, left, span), py = top + height * (100 - s.percent) / 100f;
+                // More than half an hour without readings (radio away): the line breaks there.
+                if (previous == null || s.time - previous.time > 30 * 60_000L) line.moveTo(px, py);
+                else line.lineTo(px, py);
+                previous = s;
+            }
+            canvas.drawPath(line, paint);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            if (previous != null) canvas.drawCircle(x(previous.time, w, left, span), top + height * (100 - previous.percent) / 100f, dp(2.5f), paint);
+        }
+
+        private void drawBars(android.graphics.Canvas canvas, float w, float top, float bottom) {
+            paint.setColor(LINE);
+            paint.setStrokeWidth(dp(1));
+            canvas.drawLine(0, bottom, w, bottom, paint);
+            int most = 0;
+            for (int count : hourly) most = Math.max(most, count);
+            if (most == 0) return;
+            float slot = w / 24f, gap = Math.max(dp(1), slot * .18f);
+            for (int i = 0; i < 24; i++) {
+                if (hourly[i] == 0) continue;
+                float barTop = bottom - Math.max(dp(2), (bottom - top) * hourly[i] / (float) most);
+                paint.setColor(i == peak ? color : withAlpha(color, .45f));
+                canvas.drawRect(i * slot + gap / 2, barTop, (i + 1) * slot - gap / 2, bottom, paint);
+            }
+        }
+    }
+
     /** Charge 0-100 of a radio (reported, else estimated from the voltage), or -1 when unknown. */
     private int chargeLevel(RadioSession radio) {
         boolean appCalc = mesh != null && mesh.batteryProfile(radio.network).appCalc;
@@ -7884,6 +8051,12 @@ public final class MainActivity extends Activity {
             RadioSession radio = radio(net);
             if (radio != null) signature.append(net).append(radio.status).append(radio.deviceName).append(radio.channels).append(radio.firmware)
                     .append(radio.ready ? radioCharge(radio) + chargeLevel(radio) + (radio.voltage == null ? "" : String.format(Locale.ROOT, "%.2f", radio.voltage)) : "");
+            if (radio != null && radio.ready && mesh != null) {
+                // The charts change with each charge sample and each hour's packet count.
+                long now = System.currentTimeMillis();
+                UsageHistory history = mesh.usage(net);
+                signature.append(history.samples(now).size()).append(java.util.Arrays.toString(history.hourly(now)));
+            }
             if (mesh != null) signature.append(mesh.reconnectStatus(net));
         }
         if (signature.toString().equals(lastDevices)) return;
@@ -7916,6 +8089,7 @@ public final class MainActivity extends Activity {
             if (connected != null && !connected.firmware.isEmpty()) text += " · " + connected.firmware;
             card.addView(label(text, 14, connected == null ? DIM : connected.stopped ? RECORDING : networkColor, false));
             if (connected != null && connected.link != null && !connected.stopped) card.addView(label(connected.link.label, 13, DIM, false));
+            if (connected != null && connected.ready && mesh != null) usageCharts(card, connected, networkColor);
             MeshService.PinFailure pinFailure = mesh == null ? null : mesh.pinFailure(net);
             if (pinFailure != null) {
                 card.addView(label(pinFailure.handedToSystem

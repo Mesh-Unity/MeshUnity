@@ -30,7 +30,7 @@ Cada parte vira uma build com release, como de costume. O português precisa fic
 - Verificação `tools/check-strings`: lista os textos em português que ainda estão no código fora dos trechos de protocolo. Ela mede o avanço e, ao fim da etapa 1, passa a barrar textos novos fora do `strings.xml`.
 - Teste de consistência: todo `values-xx` tem as mesmas chaves e os mesmos marcadores (`%1$s`, `%2$d`) que o inglês.
 
-### 1b · Telas principais (1 build)
+### 1b · Telas principais (Build 100, feita)
 Conversas (lista, conversa, rodapés, menus, reações, seleção), Contatos e Mapa, com a tabela `StateText` que traduz na tela os estados de mensagem gravados no banco.
 
 ### 1c · Ajustes, Conexões e avisos (1 a 2 builds)

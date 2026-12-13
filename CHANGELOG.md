@@ -2,6 +2,17 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 100
+
+- **Aviso de nova versão e atualização pelo próprio app.** O app confere no GitHub, no máximo a cada 12 horas e só com internet, se saiu uma build nova. Quando sai, uma faixa fina aparece no topo da tela inicial: "⬇ Nova versão: Build N · Atualizar".
+  - Tocar em **Atualizar** mostra o que mudou e o tamanho do download, com três escolhas: **Atualizar**, **Agora não** e **Pular esta**.
+  - **Atualizar** baixa o APK do GitHub com uma barra de progresso, que pode ser cancelada. O app confere se o arquivo é mesmo uma versão mais nova do Mesh Unity e entrega a instalação ao Android, que pede para confirmar.
+  - Na primeira vez, o Android pede para permitir que o Mesh Unity instale apps. Depois de ativar e voltar, a instalação continua sozinha.
+  - Em Ajustes › Aplicativo › Sobre, **Atualizações** procura na hora, e **Aviso de nova versão** liga ou desliga a faixa. Só a lista pública de versões é consultada; nada sobre o celular ou sobre você é enviado.
+- **Tradução, etapa 1b:** os textos de Conversas, Contatos, Mapa, imagens, voz e grupos saíram do código e já têm inglês e espanhol. Quem escolher English ou Español em Idioma do app vê essas telas traduzidas; o resto continua em português até as próximas etapas.
+  - Os estados das mensagens (na fila, entregue, recebendo imagem…) continuam gravados como antes e só a tela os mostra traduzidos, então nada muda nas conversas antigas nem entre celulares.
+  - As datas entre as mensagens seguem o idioma escolhido.
+
 ## Build 99
 
 - **Primeiro passo para o Mesh Unity em vários idiomas** (plano em `docs/plano-traducao.md`).

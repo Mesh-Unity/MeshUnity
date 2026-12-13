@@ -395,6 +395,12 @@ public final class MainActivity extends Activity {
             nextStartupStep();
             if (page == 3) drawPage();
         }
+        // Back from Android's "install unknown apps" setting: the downloaded version continues to the installer.
+        if (pendingUpdate != null && getPackageManager().canRequestPackageInstalls()) {
+            File apk = pendingUpdate;
+            pendingUpdate = null;
+            installUpdate(apk);
+        }
     }
 
     @Override protected void onStop() {
@@ -499,7 +505,8 @@ public final class MainActivity extends Activity {
         body.removeAllViews();
         nav.removeAllViews();
         // Page numbers stay stable (saved state); the bar shows Conexões last.
-        String[] titles = {"Conversas", "Contatos", "Mapa", "Ajustes", "Conexões"};
+        String[] titles = {getString(R.string.tab_chats), getString(R.string.tab_contacts), getString(R.string.tab_map),
+                getString(R.string.tab_settings), getString(R.string.tab_connections)};
         int[] icons = {R.drawable.ic_tab_chat, R.drawable.ic_tab_contacts, R.drawable.ic_tab_map,
                 R.drawable.ic_tab_settings, R.drawable.ic_tab_radios};
         if (page < 0 || page >= titles.length) page = 0;
@@ -579,6 +586,7 @@ public final class MainActivity extends Activity {
         if (nav.getVisibility() != tabs) nav.setVisibility(tabs);
         // The support strip belongs to the home screen only: leaving it, or typing, closes the strip.
         if (supportStrip != null && (compact || page != 0 || threadOpen)) hideSupportStrip();
+        if (updateStrip != null && (compact || page != 0 || threadOpen)) hideUpdateStrip();
         if (keyboardOpen && page == 0 && threadOpen && chatScroll != null)
             chatScroll.post(() -> { if (chatScroll != null) chatScroll.fullScroll(View.FOCUS_DOWN); });
     }
@@ -597,6 +605,7 @@ public final class MainActivity extends Activity {
         pinPrompt();
         setupPrompt();
         supportPrompt();
+        updatePrompt();
         renderRadioActivity();
         if (page == 0) {
             if (listPaneWidth > 0) refreshThreads();
@@ -716,6 +725,204 @@ public final class MainActivity extends Activity {
         if (strip == null) return;
         supportStrip = null;
         strip.animate().alpha(0f).setDuration(200).withEndAction(() -> root.removeView(strip)).start();
+    }
+
+    // ---- New versions: GitHub Releases of the project (tag build-N), checked at most every 12 hours ----
+
+    private static final long UPDATE_GAP = 12L * 60 * 60 * 1000;
+    private View updateStrip;
+    private boolean updateChecked;
+    private Updater.Release updateFound;
+    private File pendingUpdate;
+
+    private long installedBuild() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode(); }
+        catch (PackageManager.NameNotFoundException unknown) { return 0; }
+    }
+
+    /** Once each time the app opens, when the notice is on and the last check is 12 hours old or more. */
+    private void updatePrompt() {
+        if (updateChecked || mesh == null || !started || isFinishing()) return;
+        updateChecked = true;
+        if (!prefs.getBoolean("update-check", true)) return;
+        long now = System.currentTimeMillis();
+        if (now < prefs.getLong("update-next", 0)) return;
+        prefs.edit().putLong("update-next", now + UPDATE_GAP).apply();
+        checkForUpdate(false);
+    }
+
+    /** {@code asked}: the person tapped "Atualizações", so every answer is shown; otherwise only a newer version is. */
+    private void checkForUpdate(boolean asked) {
+        if (asked) say(getString(R.string.update_checking));
+        new Thread(() -> {
+            Updater.Release release;
+            try { release = Updater.latest(); }
+            catch (IOException failed) {
+                if (asked) runOnUiThread(() -> say(getString(R.string.update_check_failed)));
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (release == null || release.build <= installedBuild()) {
+                    updateFound = null;
+                    prefs.edit().remove("update-build").apply();
+                    File[] old = new File(getCacheDir(), "updates").listFiles();
+                    if (old != null) for (File file : old) file.delete();
+                    if (asked) say(getString(R.string.update_latest, appVersion()));
+                } else {
+                    updateFound = release;
+                    prefs.edit().putInt("update-build", release.build).apply();
+                    if (asked) updateDialog(release);
+                    else if (prefs.getInt("update-skip", 0) != release.build && page == 0 && !threadOpen && !keyboardOpen)
+                        showUpdateStrip(release);
+                }
+                if (page == 3) drawPage();
+            });
+        }).start();
+    }
+
+    /** The same thin strip as the support reminder, which gives way to it. Stays until closed or the home screen is left. */
+    private void showUpdateStrip(Updater.Release release) {
+        if (updateStrip != null) return;
+        hideSupportStrip();
+        LinearLayout strip = row();
+        strip.setGravity(Gravity.CENTER_VERTICAL);
+        strip.setPadding(dp(12), 0, 0, 0);
+        GradientDrawable look = new GradientDrawable();
+        look.setColor(blend(PANEL, ACCENT, .12f));
+        look.setStroke(dp(1), (0x73 << 24) | (ACCENT & 0xffffff));
+        look.setCornerRadius(dp(17));
+        strip.setBackground(look);
+        String build = "Build " + release.build;
+        android.text.SpannableStringBuilder words = new android.text.SpannableStringBuilder("⬇  ");
+        words.setSpan(new android.text.style.ForegroundColorSpan(ACCENT), 0, 1, 0);
+        words.append(getString(R.string.update_strip, build));
+        int start = words.length();
+        words.append(getString(R.string.update_strip_action));
+        words.setSpan(new android.text.style.ForegroundColorSpan(ACCENT), start, words.length(), 0);
+        words.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, words.length(), 0);
+        TextView text = label("", 13, TEXT, false);
+        text.setText(words);
+        text.setSingleLine(true);
+        text.setGravity(Gravity.CENTER_VERTICAL);
+        shrinkToFit(text, 9);
+        text.setContentDescription(getString(R.string.update_strip_description, build));
+        text.setOnClickListener(v -> {
+            hideUpdateStrip();
+            updateDialog(release);
+        });
+        strip.addView(text, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView close = label("✕", 13, DIM, false);
+        close.setGravity(Gravity.CENTER);
+        close.setContentDescription(getString(R.string.update_strip_close));
+        close.setOnClickListener(v -> hideUpdateStrip());
+        strip.addView(close, new LinearLayout.LayoutParams(dp(40), -1));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(34));
+        size.setMargins(dp(12), dp(6), dp(12), 0);
+        strip.setAlpha(0f);
+        root.addView(strip, 0, size);
+        strip.animate().alpha(1f).setDuration(250).start();
+        updateStrip = strip;
+    }
+
+    private void hideUpdateStrip() {
+        View strip = updateStrip;
+        if (strip == null) return;
+        updateStrip = null;
+        strip.animate().alpha(0f).setDuration(200).withEndAction(() -> root.removeView(strip)).start();
+    }
+
+    /** What is new, the download size, and the choice: update now, not now, or skip this version. */
+    private void updateDialog(Updater.Release release) {
+        String build = "Build " + release.build;
+        String notes = Updater.notes(release.notes, getResources().getConfiguration().getLocales().get(0).getLanguage());
+        String size = release.apkSize > 0 ? android.text.format.Formatter.formatShortFileSize(this, release.apkSize) : "APK";
+        new FitDialog(this).setTitle(getString(R.string.update_title, build))
+                .setMessage(getString(R.string.update_message, appVersion(), size, notes).trim())
+                .setPositiveButton(getString(R.string.update_strip_action), (d, w) -> startUpdate(release))
+                .setNegativeButton(getString(R.string.action_not_now), null)
+                .setNeutralButton(getString(R.string.update_skip), (d, w) -> {
+                    prefs.edit().putInt("update-skip", release.build).apply();
+                    hideUpdateStrip();
+                })
+                .show();
+    }
+
+    /** Downloads the APK with a progress dialog that can cancel it, then hands it to the installer. */
+    private void startUpdate(Updater.Release release) {
+        File ready = Updater.apkFile(this, release.build);
+        if (ready.exists() && Updater.newer(this, ready)) {
+            installUpdate(ready);
+            return;
+        }
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);
+        bar.setIndeterminate(true);
+        box.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        TextView status = label(getString(R.string.update_progress_start), 14, DIM, false);
+        status.setSingleLine(true);
+        status.setPadding(0, dp(8), 0, 0);
+        box.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        boolean[] stop = {false};
+        AlertDialog dialog = new FitDialog(this).setTitle(getString(R.string.update_downloading, "Build " + release.build))
+                .setView(box).setCancelable(false)
+                .setNegativeButton(getString(R.string.action_cancel), (d, w) -> stop[0] = true)
+                .show();
+        long[] shown = {0};
+        new Thread(() -> {
+            File apk;
+            try {
+                apk = Updater.download(this, release, (done, total) -> {
+                    long now = SystemClock.uptimeMillis();
+                    if (now - shown[0] >= 250 || done == total) {
+                        shown[0] = now;
+                        runOnUiThread(() -> {
+                            if (total <= 0) return;
+                            bar.setIndeterminate(false);
+                            bar.setProgress((int) (done * 1000 / total));
+                            status.setText(getString(R.string.update_progress, (int) (done * 100 / total),
+                                    android.text.format.Formatter.formatShortFileSize(this, done),
+                                    android.text.format.Formatter.formatShortFileSize(this, total)));
+                        });
+                    }
+                    return !stop[0];
+                });
+            } catch (IOException failed) {
+                runOnUiThread(() -> {
+                    dialog.dismiss();
+                    if (!stop[0]) say(getString(R.string.update_download_failed));
+                });
+                return;
+            }
+            runOnUiThread(() -> {
+                dialog.dismiss();
+                if (apk == null || isFinishing()) return;
+                if (!Updater.newer(this, apk)) {
+                    apk.delete();
+                    say(getString(R.string.update_bad_file));
+                    return;
+                }
+                installUpdate(apk);
+            });
+        }).start();
+    }
+
+    /** Android asks once for "install unknown apps" for Mesh Unity; after that its own installer confirms the update. */
+    private void installUpdate(File apk) {
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            pendingUpdate = apk;
+            new FitDialog(this).setTitle(getString(R.string.update_allow_title))
+                    .setMessage(getString(R.string.update_allow_message))
+                    .setNegativeButton(getString(R.string.action_cancel), (d, w) -> pendingUpdate = null)
+                    .setPositiveButton(getString(R.string.update_allow_open), (d, w) -> startActivity(new Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))))
+                    .show();
+            return;
+        }
+        try { Updater.install(this, apk); }
+        catch (IOException failed) { say(getString(R.string.update_install_failed)); }
     }
 
     private AlertDialog pinDialog;
@@ -1144,10 +1351,10 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams iconSize = new LinearLayout.LayoutParams(dp(56), dp(56));
         iconSize.gravity = Gravity.CENTER_HORIZONTAL;
         pane.addView(icon, iconSize);
-        TextView title = label("Escolha uma conversa", 18, TEXT, true);
+        TextView title = label(getString(R.string.conv_empty_title), 18, TEXT, true);
         title.setGravity(Gravity.CENTER);
         pane.addView(title, new LinearLayout.LayoutParams(-1, -2));
-        TextView hint = label("As mensagens abrem aqui, ao lado da lista. Toque num contato ou grupo à esquerda.", 14, DIM, false);
+        TextView hint = label(getString(R.string.conv_empty_hint), 14, DIM, false);
         hint.setGravity(Gravity.CENTER);
         pane.addView(hint, new LinearLayout.LayoutParams(-1, -2));
     }
@@ -1163,18 +1370,18 @@ public final class MainActivity extends Activity {
             top.addView(new View(this), new LinearLayout.LayoutParams(-1, dp(16)));
             networkArea = top;
             LinearLayout kind = row();
-            chatTab(kind, "Mensagens Diretas", false);
-            chatTab(kind, "Grupos", true);
+            chatTab(kind, getString(R.string.conv_tab_direct), false);
+            chatTab(kind, getString(R.string.conv_tab_groups), true);
             top.addView(kind);
             LinearLayout searchRow = row();
             searchRow.setGravity(Gravity.CENTER_VERTICAL);
-            EditText search = field(groupThreads ? "Buscar grupos" : "Buscar conversas ou contatos", threadSearch);
+            EditText search = field(groupThreads ? getString(R.string.conv_search_groups) : getString(R.string.conv_search_threads), threadSearch);
             search.setBackground(shape(PANEL, LINE, 13));
             search.setSingleLine(true);
             searchRow.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
             if (groupThreads) {
                 // Create a group: same stroke and color as "Adicionar contato" in Contatos.
-                ImageButton newGroup = iconAction(R.drawable.ic_group_add, "Novo grupo", ACCENT, PANEL, this::createGroup);
+                ImageButton newGroup = iconAction(R.drawable.ic_group_add, getString(R.string.conv_new_group), ACCENT, PANEL, this::createGroup);
                 newGroup.setBackground(ripple(shape(PANEL, LINE, 13)));
                 newGroup.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 newGroup.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -1206,7 +1413,7 @@ public final class MainActivity extends Activity {
         top.setPadding(dp(4), dp(2), dp(4), 0);
         LinearLayout destination = row();
         destination.setGravity(Gravity.CENTER_VERTICAL);
-        destination.addView(iconAction(R.drawable.ic_back, "Voltar às conversas", TEXT, BG, this::closeThread),
+        destination.addView(iconAction(R.drawable.ic_back, getString(R.string.conv_back_to_threads), TEXT, BG, this::closeThread),
                 new LinearLayout.LayoutParams(dp(42), dp(42)));
         ImageView mark = new ImageView(this);
         mark.setImageResource(networkLogo(network));
@@ -1236,7 +1443,7 @@ public final class MainActivity extends Activity {
         destination.addView(identification, new LinearLayout.LayoutParams(0, -2, 1));
         TextView more = label("⋯", 22, TEXT, true);
         more.setGravity(Gravity.CENTER);
-        more.setContentDescription("Opções da conversa");
+        more.setContentDescription(getString(R.string.conv_options));
         more.setBackground(ripple(shape(BG, BG, 20)));
         more.setOnClickListener(v -> conversationOptions());
         destination.addView(more, new LinearLayout.LayoutParams(dp(42), dp(42)));
@@ -1280,26 +1487,26 @@ public final class MainActivity extends Activity {
         editor.setGravity(Gravity.BOTTOM);
         editor.setPadding(dp(14), dp(9), dp(14), dp(10));
         editor.setBackgroundColor(PANEL);
-        composer = field("Mensagem", "");
+        composer = field(getString(R.string.conv_message_hint), "");
         composer.setSingleLine(false);
         composer.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         composer.setMaxLines(4);
         composer.setMinHeight(dp(50));
         composer.setPadding(dp(16), dp(12), dp(16), dp(12));
         composer.setBackground(shape(BG, LINE, 24));
-        emojiButton = iconAction(R.drawable.ic_emoji, "Emojis", DIM, PANEL, () -> { });
+        emojiButton = iconAction(R.drawable.ic_emoji, getString(R.string.conv_emojis), DIM, PANEL, () -> { });
         emojiButton.setPadding(dp(9), dp(12), dp(9), dp(12));
         emojiButton.setOnClickListener(this::showEmojis);
         editor.addView(emojiButton, new LinearLayout.LayoutParams(dp(42), dp(50)));
         editor.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
-        locationButton = iconAction(R.drawable.ic_location, "Compartilhar localização", DIM, PANEL, this::locationSource);
+        locationButton = iconAction(R.drawable.ic_location, getString(R.string.conv_share_location), DIM, PANEL, this::locationSource);
         locationButton.setPadding(dp(9), dp(12), dp(9), dp(12));
         editor.addView(locationButton, new LinearLayout.LayoutParams(dp(42), dp(50)));
-        imageButton = iconAction(R.drawable.ic_image, "Enviar imagem", DIM, PANEL, this::imageSource);
+        imageButton = iconAction(R.drawable.ic_image, getString(R.string.conv_send_image), DIM, PANEL, this::imageSource);
         imageButton.setPadding(dp(9), dp(12), dp(9), dp(12));
         editor.addView(imageButton, new LinearLayout.LayoutParams(dp(42), dp(50)));
         editorRow = composerEditor(editor);
-        composeButton = iconAction(R.drawable.ic_mic, "Gravar áudio", ON_ACCENT, ACCENT, this::compose);
+        composeButton = iconAction(R.drawable.ic_mic, getString(R.string.conv_record_audio), ON_ACCENT, ACCENT, this::compose);
         composeButton.setTooltipText(null);
         composeButton.setOnLongClickListener(view -> holdToRecord());
         composeButton.setOnTouchListener((view, event) -> {
@@ -1327,7 +1534,7 @@ public final class MainActivity extends Activity {
         replyText = label("", 12, ACCENT, true);
         replyText.setMaxLines(2);
         replyBar.addView(replyText, new LinearLayout.LayoutParams(0, -2, 1));
-        replyBar.addView(iconAction(R.drawable.ic_cancel, "Cancelar resposta", DIM, RAISED, () -> {
+        replyBar.addView(iconAction(R.drawable.ic_cancel, getString(R.string.conv_cancel_reply), DIM, RAISED, () -> {
             replying = null;
             refreshReply();
         }), new LinearLayout.LayoutParams(dp(48), dp(48)));
@@ -1384,13 +1591,14 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams logoSize = new LinearLayout.LayoutParams(dp(16), dp(16));
                 logoSize.setMarginEnd(dp(8));
                 line.addView(logo, logoSize);
-                String title = "Rádio " + network.title + (connecting ? " reconectando…" : " desconectado");
-                TextView text = label(queueAnyway ? title + " · o que você enviar fica na fila e sai ao reconectar"
-                        : title + " · envio indisponível", 13, queueAnyway ? DIM : TEXT, !queueAnyway);
+                String title = connecting ? getString(R.string.conv_radio_reconnecting, network.title)
+                        : getString(R.string.conv_radio_disconnected, network.title);
+                TextView text = label(queueAnyway ? getString(R.string.conv_offline_queued, title)
+                        : getString(R.string.conv_offline_unavailable, title), 13, queueAnyway ? DIM : TEXT, !queueAnyway);
                 text.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 line.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
                 if (queueAnyway) {
-                    TextView again = label(configured ? "Reconectar" : "Conectar", 13, ACCENT, true);
+                    TextView again = label(configured ? getString(R.string.conv_reconnect) : getString(R.string.conv_connect), 13, ACCENT, true);
                     again.setPadding(dp(10), dp(8), dp(4), dp(8));
                     again.setBackground(ripple(shape(PANEL, PANEL, 10)));
                     again.setOnClickListener(v -> reconnectRadio(network));
@@ -1398,13 +1606,12 @@ public final class MainActivity extends Activity {
                 }
                 offlineBar.addView(line);
                 if (!queueAnyway) {
-                    TextView why = label("Mensagens para contatos " + network.title + " só saem pelo rádio " + network.title
-                            + ". Reconecte, ou escreva agora e a mensagem fica na fila até o rádio voltar.", 12, DIM, false);
+                    TextView why = label(getString(R.string.conv_offline_why, network.title), 12, DIM, false);
                     why.setPadding(0, dp(4), 0, dp(8));
                     offlineBar.addView(why);
                     LinearLayout buttons = row();
-                    Button again = action(configured ? "Reconectar" : "Conectar rádio", true, () -> reconnectRadio(network));
-                    Button queue = action("Escrever para a fila", false, () -> {
+                    Button again = action(configured ? getString(R.string.conv_reconnect) : getString(R.string.conv_connect_radio), true, () -> reconnectRadio(network));
+                    Button queue = action(getString(R.string.conv_write_to_queue), false, () -> {
                         queueAnyway = true;
                         renderSendState();
                         if (composer != null) composer.requestFocus();
@@ -1449,26 +1656,23 @@ public final class MainActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         String title, detail;
         if (kind.equals("ask")) {
-            title = name + " quer conversar: salvar no rádio?";
-            detail = name + " usa o Mesh Unity e escreveu pelo canal " + OpenDirect.CHANNEL + ", cifrado pelo app. "
-                    + "Salvo no rádio, a conversa fica direta, com confirmação do rádio. Ocupa uma vaga na memória do rádio.";
+            title = getString(R.string.conv_open_ask_title, name);
+            detail = getString(R.string.conv_open_ask_detail, name, OpenDirect.CHANNEL);
         } else if (kind.equals("note")) {
-            title = name + " salvou você no rádio";
-            detail = "A conversa agora é direta, pelo rádio MeshCore.";
+            title = getString(R.string.conv_open_note_title, name);
+            detail = getString(R.string.conv_open_note_detail);
         } else if (kind.startsWith("open:")) {
             String problem = kind.substring(5);
-            title = "Pelo canal Mesh Unity";
-            detail = "Os rádios ainda não têm um ao outro salvo. Como " + name + " também usa o Mesh Unity, as mensagens vão pelo canal "
-                    + OpenDirect.CHANNEL + ", cifradas pelo app só para " + name + "."
-                    + ("null".equals(problem) ? "" : " Agora indisponível: " + problem + ".");
+            title = getString(R.string.conv_open_route_title);
+            String through = getString(R.string.conv_open_route_detail, name, OpenDirect.CHANNEL);
+            detail = "null".equals(problem) ? through : getString(R.string.conv_open_route_unavailable, through, problem);
         } else {
-            title = name + " precisa salvar você nos contatos";
-            detail = "No MeshCore, uma mensagem direta só chega quando os dois rádios têm um ao outro salvo. Se " + name
-                    + " usa outro app, peça para salvar seu rádio: envie seu anúncio ou mostre seu QR code.";
+            title = getString(R.string.conv_open_other_title, name);
+            detail = getString(R.string.conv_open_other_detail, name);
         }
         head.addView(label(title, 14, kind.equals("other") ? RECORDING : TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
         if (!kind.equals("ask")) {
-            head.addView(iconAction(R.drawable.ic_cancel, "Ocultar aviso", DIM, RAISED, () -> {
+            head.addView(iconAction(R.drawable.ic_cancel, getString(R.string.conv_hide_notice), DIM, RAISED, () -> {
                 prefs.edit().putBoolean("open-hide:" + peer, true).apply();
                 renderOpenBanner();
             }), new LinearLayout.LayoutParams(dp(36), dp(36)));
@@ -1479,11 +1683,11 @@ public final class MainActivity extends Activity {
         box.addView(text);
         LinearLayout buttons = row();
         if (kind.equals("ask")) {
-            weight(buttons, action("Salvar no rádio", true, () -> openAction(network, peer, "save")));
-            weight(buttons, action("Agora não", false, () -> openAction(network, peer, "decline")));
+            weight(buttons, action(getString(R.string.conv_save_on_radio), true, () -> openAction(network, peer, "save")));
+            weight(buttons, action(getString(R.string.action_not_now), false, () -> openAction(network, peer, "decline")));
         } else if (kind.equals("other")) {
-            weight(buttons, action("Enviar anúncio", false, () -> openAction(network, peer, "advert")));
-            weight(buttons, action("Meu QR code", false, () -> openAction(network, peer, "qr")));
+            weight(buttons, action(getString(R.string.conv_send_advert), false, () -> openAction(network, peer, "advert")));
+            weight(buttons, action(getString(R.string.conv_my_qr), false, () -> openAction(network, peer, "qr")));
         }
         if (buttons.getChildCount() > 0) box.addView(buttons);
         LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, -2);
@@ -1497,14 +1701,14 @@ public final class MainActivity extends Activity {
         switch (act) {
             case "save":
                 mesh.acceptOpen(net, target);
-                say("Salvando " + nodeName(net, target) + " no rádio " + net.title + "…");
+                say(getString(R.string.conv_saving_on_radio, nodeName(net, target), net.title));
                 break;
             case "decline":
                 mesh.declineOpen(net, target);
                 break;
             case "advert":
-                mesh.sendAdvert(net, ok -> runOnUiThread(() -> say(ok ? "Anúncio enviado · o rádio que ouvir pode salvar você"
-                        : "Conecte o rádio " + net.title + " para enviar o anúncio")));
+                mesh.sendAdvert(net, ok -> runOnUiThread(() -> say(ok ? getString(R.string.conv_advert_sent)
+                        : getString(R.string.conv_advert_connect, net.title))));
                 break;
             case "qr":
                 radioIdentity(net);
@@ -1581,7 +1785,7 @@ public final class MainActivity extends Activity {
             weight(networks, view);
         }
         // Both protocols in one list: the two marks side by side.
-        Button both = action("Híbrido", false, this::switchHybrid);
+        Button both = action(getString(R.string.conv_hybrid), false, this::switchHybrid);
         both.setSelected(hybrid);
         both.setBackground(ripple(shape(hybrid ? RAISED : PANEL, hybrid ? LINE : PANEL, 12)));
         both.setTextColor(hybrid ? TEXT : DIM);
@@ -1596,7 +1800,7 @@ public final class MainActivity extends Activity {
         both.setCompoundDrawablesRelative(marks, null, null, null);
         both.setCompoundDrawablePadding(dp(6));
         both.setGravity(Gravity.CENTER);
-        both.setContentDescription("Híbrido: Meshtastic e MeshCore juntos");
+        both.setContentDescription(getString(R.string.conv_hybrid_desc));
         fitSegment(both);
         weight(networks, both);
         return networks;
@@ -1640,7 +1844,7 @@ public final class MainActivity extends Activity {
         recordingRow = row();
         recordingRow.setMinimumHeight(dp(50));
         recordingRow.setPadding(dp(6), 0, dp(4), 0);
-        ImageButton discard = iconAction(R.drawable.ic_delete, "Descartar gravação", RECORDING, PANEL, this::discardVoice);
+        ImageButton discard = iconAction(R.drawable.ic_delete, getString(R.string.conv_discard_recording), RECORDING, PANEL, this::discardVoice);
         recordingRow.addView(discard, new LinearLayout.LayoutParams(dp(44), dp(44)));
         recordingTimer = label("", 15, RECORDING, true);
         recordingTimer.setPadding(dp(8), 0, dp(8), 0);
@@ -1666,10 +1870,10 @@ public final class MainActivity extends Activity {
         previewInfo.setOnClickListener(view -> chooseDraftCodec());
         panel.addView(previewInfo);
         LinearLayout playback = row();
-        previewPlay = iconAction(R.drawable.ic_play_voice, "Reproduzir prévia", TEXT, PANEL, this::togglePreview);
+        previewPlay = iconAction(R.drawable.ic_play_voice, getString(R.string.conv_play_preview), TEXT, PANEL, this::togglePreview);
         playback.addView(previewPlay, new LinearLayout.LayoutParams(dp(48), dp(48)));
         previewSeek = new VoiceWave(this, ACCENT, withAlpha(TEXT, 0.35f));
-        previewSeek.setContentDescription("Posição da prévia");
+        previewSeek.setContentDescription(getString(R.string.conv_preview_position));
         previewSeek.onSeek(fraction -> {
             int value = (int) (fraction * draftMillis());
             if (previewPlayer != null) previewPlayer.seekTo(value);
@@ -1684,16 +1888,16 @@ public final class MainActivity extends Activity {
         panel.addView(playback);
         LinearLayout actions = row();
         actions.setPadding(0, dp(8), 0, 0);
-        ImageButton delete = iconAction(R.drawable.ic_delete, "Excluir gravação", RECORDING, RAISED, this::discardVoice);
+        ImageButton delete = iconAction(R.drawable.ic_delete, getString(R.string.conv_delete_recording), RECORDING, RAISED, this::discardVoice);
         actions.addView(delete, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        Button resume = action("Continuar", false, this::continueRecording);
+        Button resume = action(getString(R.string.action_continue), false, this::continueRecording);
         resume.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_mic, 0, 0, 0);
         resume.setCompoundDrawableTintList(ColorStateList.valueOf(ACCENT));
-        resume.setContentDescription("Continuar gravação");
+        resume.setContentDescription(getString(R.string.conv_continue_recording));
         LinearLayout.LayoutParams middle = new LinearLayout.LayoutParams(0, dp(52), 1);
         middle.setMargins(dp(10), 0, dp(10), 0);
         actions.addView(resume, middle);
-        ImageButton send = iconAction(R.drawable.ic_send, "Enviar áudio", ON_ACCENT, ACCENT, this::sendDraft);
+        ImageButton send = iconAction(R.drawable.ic_send, getString(R.string.conv_send_audio), ON_ACCENT, ACCENT, this::sendDraft);
         actions.addView(send, new LinearLayout.LayoutParams(dp(52), dp(52)));
         panel.addView(actions);
         return panel;
@@ -1755,7 +1959,7 @@ public final class MainActivity extends Activity {
     private void openCodecMenu() {
         if (codecMenu == null) return;
         RadioSession active = radio(network);
-        if (mesh == null || active == null || !active.ready) { say("Conecte um rádio antes de gravar"); return; }
+        if (mesh == null || active == null || !active.ready) { say(getString(R.string.conv_connect_before_recording)); return; }
         InputMethodManager keyboard = getSystemService(InputMethodManager.class);
         if (keyboard != null && composer != null) keyboard.hideSoftInputFromWindow(composer.getWindowToken(), 0);
         codecMenu.removeAllViews();
@@ -1778,17 +1982,17 @@ public final class MainActivity extends Activity {
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             title.setGravity(Gravity.CENTER);
             chip.addView(title, new LinearLayout.LayoutParams(-1, -2));
-            String detail = blocked ? "perfil Economia" : !installed ? "não instalado"
-                    : codec == VoiceCodec.LYRA ? "IA · 3,2 kbps"
-                    : codec == VoiceCodec.CODEC2 ? "1,3 kbps" : "0,7 kbps";
+            String detail = blocked ? getString(R.string.conv_economy_profile) : !installed ? getString(R.string.conv_not_installed)
+                    : codec == VoiceCodec.LYRA ? getString(R.string.conv_rate_lyra)
+                    : codec == VoiceCodec.CODEC2 ? getString(R.string.conv_rate_codec2) : getString(R.string.conv_rate_codec2_700);
             TextView info = label(detail, 11, installed && !blocked ? DIM : RECORDING, false);
             info.setSingleLine(true);
             info.setGravity(Gravity.CENTER);
             chip.addView(info, new LinearLayout.LayoutParams(-1, -2));
             chip.setAlpha(blocked ? 0.4f : installed ? 1f : 0.7f);
-            chip.setContentDescription(codec.title + ", " + detail + (selected ? ", padrão" : ""));
+            chip.setContentDescription(codec.title + ", " + detail + (selected ? ", " + getString(R.string.conv_default) : ""));
             chip.setOnClickListener(view -> {
-                if (blocked) { say("O perfil Economia usa só " + lightest.title); return; }
+                if (blocked) { say(getString(R.string.conv_economy_only, lightest.title)); return; }
                 if (!installed) { codecMissing(codec); return; }
                 prefs.edit().putString("voice-codec", codec.name()).apply();
                 chooseCodec(codec);
@@ -1798,7 +2002,7 @@ public final class MainActivity extends Activity {
             codecs.addView(chip, size);
         }
         codecMenu.addView(codecs, new LinearLayout.LayoutParams(-1, -2));
-        TextView hint = label("Toque para escolher o padrão · segure o microfone para gravar (até 10 s)", 11, DIM, false);
+        TextView hint = label(getString(R.string.conv_codec_menu_hint), 11, DIM, false);
         hint.setPadding(dp(2), dp(6), 0, 0);
         codecMenu.addView(hint);
         codecMenu.setVisibility(View.VISIBLE);
@@ -1806,17 +2010,17 @@ public final class MainActivity extends Activity {
 
     private void codecMissing(VoiceCodec codec) {
         if (codec != VoiceCodec.LYRA) { modelOptions(codec); return; }
-        new FitDialog(this).setTitle("Codec não instalado")
-                .setMessage(codec.title + " precisa do modelo de IA instalado neste celular. Instale o modelo para gravar com ele.")
-                .setPositiveButton("Instalar", (dialog, which) -> { closeCodecMenu(); modelOptions(codec); })
-                .setNegativeButton("Cancelar", null).show();
+        new FitDialog(this).setTitle(getString(R.string.conv_codec_missing_title))
+                .setMessage(getString(R.string.conv_codec_missing_message, codec.title))
+                .setPositiveButton(getString(R.string.conv_install), (dialog, which) -> { closeCodecMenu(); modelOptions(codec); })
+                .setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 
     /** Makes the codec the default for the next recordings, without recording. */
     private void chooseCodec(VoiceCodec codec) {
         prefs.edit().putString("voice-codec", codec.name()).apply();
         closeCodecMenu();
-        say("Padrão: " + codec.title + " · segure o microfone para gravar");
+        say(getString(R.string.conv_default_codec_set, codec.title));
     }
 
     private VoiceCodec preferredCodec() {
@@ -1831,7 +2035,7 @@ public final class MainActivity extends Activity {
 
     private void modelOptions(VoiceCodec codec) {
         if (codec == VoiceCodec.LYRA) lyraOptions();
-        else if (codec.sendable) say("Codec2 indisponível neste aparelho");
+        else if (codec.sendable) say(getString(R.string.conv_codec2_unavailable));
         else say(codec.title + ": " + codec.detail);
     }
 
@@ -1848,21 +2052,21 @@ public final class MainActivity extends Activity {
         if (isRecording()) return false;
         if (draftPcm != null && !draftHere()) discardDraft();
         RadioSession active = radio(network);
-        if (mesh == null || active == null || !active.ready) { say("Conecte um rádio antes de gravar"); return false; }
+        if (mesh == null || active == null || !active.ready) { say(getString(R.string.conv_connect_before_recording)); return false; }
         boolean group = BROADCAST.equals(peer);
-        if (group && channel >= ManagedGroups.FIRST_CHANNEL) { say("Grupos fechados por convite aceitam mensagens de texto"); return false; }
-        if (group && !active.meshCoreGroupVoice()) { say("Este firmware MeshCore ainda não oferece datagramas de canal"); return false; }
+        if (group && channel >= ManagedGroups.FIRST_CHANNEL) { say(getString(R.string.conv_closed_group_text_only)); return false; }
+        if (group && !active.meshCoreGroupVoice()) { say(getString(R.string.conv_no_channel_datagrams)); return false; }
         VoiceCodec codec = draftPcm != null ? draftCodec : lightVoice(network) ? lightestCodec() : preferredCodec();
         if (!modelReady(codec)) {
             if (draftPcm == null) {
-                say(codec.title + " precisa do modelo instalado · gravando com Codec2");
+                say(getString(R.string.conv_model_missing_using_codec2, codec.title));
                 codec = VoiceCodec.CODEC2;
             } else { modelOptions(codec); return false; }
         }
         int seconds = voiceLimit(codec, network, peer);
-        if (seconds < 1) { say("O tamanho de pacote do enlace é insuficiente para áudio"); return false; }
+        if (seconds < 1) { say(getString(R.string.conv_link_too_small)); return false; }
         long remaining = seconds * 1000L - draftMillis();
-        if (remaining < 500) { say("A gravação já tem o máximo de " + seconds + " s"); return false; }
+        if (remaining < 500) { say(getString(R.string.conv_recording_at_max, seconds)); return false; }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION);
             return false;
@@ -1871,7 +2075,7 @@ public final class MainActivity extends Activity {
         try {
             capture = new VoiceCapture(source, (int) remaining);
         } catch (IOException | RuntimeException error) {
-            say(error instanceof IOException ? error.getMessage() : "Microfone indisponível");
+            say(error instanceof IOException ? error.getMessage() : getString(R.string.conv_mic_unavailable));
             return false;
         }
         if (draftPcm == null) {
@@ -1910,7 +2114,7 @@ public final class MainActivity extends Activity {
         }
         if (merged.length < draftRate * 3 / 10) {
             discardDraft();
-            say("Gravação curta demais");
+            say(getString(R.string.conv_recording_too_short));
         } else {
             draftPcm = merged;
             preparePreview();
@@ -1923,12 +2127,12 @@ public final class MainActivity extends Activity {
         if (current == null) return;
         if (current.full()) {
             stopCapture();
-            say("Tempo máximo atingido");
+            say(getString(R.string.conv_max_time_reached));
             return;
         }
         if (recordingTimer != null) {
             recordingTimer.setText("●  " + Pcm.clock(draftMillis() + current.elapsedMillis()) + "/" + Pcm.clock(captureLimit)
-                    + (lockedRecording ? "" : "   solte para revisar"));
+                    + (lockedRecording ? "" : "   " + getString(R.string.conv_release_to_review)));
         }
         handler.postDelayed(recordingTick, 200);
     }
@@ -1969,8 +2173,8 @@ public final class MainActivity extends Activity {
         if (isRecording()) stopCapture();
         if (draftPcm == null || mesh == null) return;
         RadioSession active = radio(draftNetwork);
-        if (active == null || !active.ready) { say("Conecte o rádio " + draftNetwork.title + " antes de enviar"); return; }
-        if (mesh.encodingVoice()) { say("Aguarde a compressão do áudio anterior"); return; }
+        if (active == null || !active.ready) { say(getString(R.string.conv_connect_before_sending, draftNetwork.title)); return; }
+        if (mesh.encodingVoice()) { say(getString(R.string.conv_wait_compression)); return; }
         VoiceCodec codec = draftCodec;
         if (!modelReady(codec)) { modelOptions(codec); return; }
         short[] pcm = draftPcm;
@@ -1981,7 +2185,7 @@ public final class MainActivity extends Activity {
         discardDraft();
         updateComposer();
         chatAutoScroll = true;
-        say(SENDING_NOTICE);
+        say(getString(R.string.conv_sending_notice));
         mesh.sendEncoded(() -> VoiceAudio.encode(codec, pcm, rate, lyraModel, silence), active, to, ch);
     }
 
@@ -1997,23 +2201,23 @@ public final class MainActivity extends Activity {
         int selected = 0;
         for (int i = 0; i < codecs.length; i++) {
             VoiceCodec codec = codecs[i];
-            names[i] = codec.title + " · " + codec.detail + (modelReady(codec) ? "" : " (não instalado)");
+            names[i] = codec.title + " · " + codec.detail + (modelReady(codec) ? "" : " (" + getString(R.string.conv_not_installed) + ")");
             if (codec == draftCodec) selected = i;
         }
-        new FitDialog(this).setTitle("Codec desta gravação").setSingleChoiceItems(names, selected, (dialog, which) -> {
+        new FitDialog(this).setTitle(getString(R.string.conv_draft_codec_title)).setSingleChoiceItems(names, selected, (dialog, which) -> {
             dialog.dismiss();
             VoiceCodec codec = codecs[which];
-            if (lightVoice(draftNetwork) && codec != lightestCodec()) { say("O perfil Economia usa só " + lightestCodec().title); return; }
+            if (lightVoice(draftNetwork) && codec != lightestCodec()) { say(getString(R.string.conv_economy_only, lightestCodec().title)); return; }
             if (!modelReady(codec)) { codecMissing(codec); return; }
             int seconds = voiceLimit(codec, draftNetwork, draftPeer);
             if (draftMillis() > seconds * 1000L + 250) {
-                say(codec.title + " aceita até " + seconds + " s neste enlace");
+                say(getString(R.string.conv_codec_link_limit, codec.title, seconds));
                 return;
             }
             draftCodec = codec;
             prefs.edit().putString("voice-codec", codec.name()).apply();
             updatePreview();
-        }).setNegativeButton("Cancelar", null).show();
+        }).setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 
     private String draftInfo() {
@@ -2027,10 +2231,10 @@ public final class MainActivity extends Activity {
             int frameLimit = mesh.voiceFrameLimit(active, BROADCAST.equals(draftPeer));
             if (frameLimit > Voice.HEADER) {
                 int packets = Voice.fragments((int) (draftMillis() * byteRate / 1000) + 12, frameLimit);
-                info.append(" · até ").append(packets).append(packets == 1 ? " pacote" : " pacotes");
+                info.append(" · ").append(getResources().getQuantityString(R.plurals.conv_up_to_packets, packets, packets));
                 // Compression on the phone (AI codecs run at a few times real time) plus one fragment per pacing slot.
                 long encode = codec == VoiceCodec.LYRA ? draftMillis() / 2 + 500 : 300;
-                info.append(" · envio em cerca de ").append(etaText(encode + (long) packets * active.pacingMs()));
+                info.append(" · ").append(getString(R.string.conv_send_in_about, etaText(encode + (long) packets * active.pacingMs())));
             }
         }
         return info.append("  ▾").toString();
@@ -2075,7 +2279,7 @@ public final class MainActivity extends Activity {
 
     private void togglePreview() {
         if (previewPlayer == null) preparePreview();
-        if (previewPlayer == null) { say("Prévia indisponível"); return; }
+        if (previewPlayer == null) { say(getString(R.string.conv_preview_unavailable)); return; }
         if (previewPlayer.isPlaying()) pausePreview();
         else {
             playRequest++;
@@ -2103,7 +2307,7 @@ public final class MainActivity extends Activity {
         previewTime.setText(playingNow || position > 0 ? Pcm.clock(position) + "/" + Pcm.clock(total)
                 : Pcm.clock(total) + "/" + Pcm.clock(limit));
         previewPlay.setImageResource(playingNow ? R.drawable.ic_pause : R.drawable.ic_play_voice);
-        previewPlay.setContentDescription(playingNow ? "Pausar prévia" : "Reproduzir prévia");
+        previewPlay.setContentDescription(playingNow ? getString(R.string.conv_pause_preview) : getString(R.string.conv_play_preview));
         previewInfo.setText(draftInfo());
     }
 
@@ -2117,7 +2321,7 @@ public final class MainActivity extends Activity {
         boolean writable = !closed || (group != null && group.state == ManagedGroups.ACTIVE);
         composeButton.setVisibility(closed && !text ? View.INVISIBLE : View.VISIBLE);
         composer.setEnabled(writable);
-        composer.setHint(writable ? "Mensagem" : "Grupo sem acesso de envio");
+        composer.setHint(writable ? getString(R.string.conv_message_hint) : getString(R.string.conv_group_no_send));
         composer.setVisibility(recordingNow ? View.GONE : View.VISIBLE);
         if (emojiButton != null) emojiButton.setVisibility(recordingNow ? View.GONE : View.VISIBLE);
         if (locationButton != null) locationButton.setVisibility(recordingNow || text || !writable ? View.GONE : View.VISIBLE);
@@ -2132,7 +2336,7 @@ public final class MainActivity extends Activity {
         if (previewPanel != null) previewPanel.setVisibility(draft && !selectingMessages ? View.VISIBLE : View.GONE);
         if (draft) updatePreview();
         int icon = recordingNow ? (holdingMic ? R.drawable.ic_mic : R.drawable.ic_stop) : text ? R.drawable.ic_send : R.drawable.ic_mic;
-        String description = recordingNow ? "Parar gravação" : text ? "Enviar mensagem" : "Segure para gravar áudio; toque para escolher o codec";
+        String description = recordingNow ? getString(R.string.conv_stop_recording) : text ? getString(R.string.conv_send_message) : getString(R.string.conv_mic_hint);
         if (description.equals(composeButton.getContentDescription()) && icon == composeIcon) return;
         composeIcon = icon;
         composeButton.setImageResource(icon);
@@ -2145,7 +2349,7 @@ public final class MainActivity extends Activity {
         boolean group = BROADCAST.equals(peer);
         String name = radio == null ? "" : radio.channels.getOrDefault(channel, "");
         String destination = group ? (channel >= ManagedGroups.FIRST_CHANNEL ? channelName(network, channel)
-                : "Canal " + channel + (name.isEmpty() ? "" : " · " + name)) : nodeName(network, peer);
+                : getString(R.string.conv_channel_number, channel) + (name.isEmpty() ? "" : " · " + name)) : nodeName(network, peer);
         chatHeading.setText(destination);
         renderPeerStatus();
         renderSendState();
@@ -2192,12 +2396,12 @@ public final class MainActivity extends Activity {
         voiceViews.clear();
         if (list.isEmpty()) {
             LinearLayout empty = card();
-            empty.addView(label("Nenhuma mensagem", 17, TEXT, true));
+            empty.addView(label(getString(R.string.conv_no_messages), 17, TEXT, true));
             String[] gateway = mesh == null || group ? null : mesh.viaGateway(network, peer);
-            empty.addView(label(radio != null && radio.ready ? "Envie texto ou grave um clipe para este destino."
-                    : gateway != null ? "Sem rádio " + network.title + " aqui: o texto vai pelo gateway " + gatewayName(gateway) + ". Áudio não passa pelo gateway."
-                    : "Conecte um rádio para trocar mensagens LoRa.", 14, DIM, false));
-            if ((radio == null || !radio.ready) && gateway == null) empty.addView(action("Abrir conexões", false, () -> openPage(4)));
+            empty.addView(label(radio != null && radio.ready ? getString(R.string.conv_empty_ready)
+                    : gateway != null ? getString(R.string.conv_empty_via_gateway, network.title, gatewayName(gateway))
+                    : getString(R.string.conv_empty_connect), 14, DIM, false));
+            if ((radio == null || !radio.ready) && gateway == null) empty.addView(action(getString(R.string.conv_open_connections), false, () -> openPage(4)));
             chatItems.addView(empty, spaced(-2));
         }
         Collections.reverse(list);
@@ -2219,7 +2423,7 @@ public final class MainActivity extends Activity {
             pin.setImageResource(R.drawable.ic_pin);
             pin.setColorFilter(neonColor());
             banner.addView(pin, new LinearLayout.LayoutParams(dp(18), dp(18)));
-            TextView pinText = label("Fixada · " + snippet(pinned.body, 90), 13, TEXT, false);
+            TextView pinText = label(getString(R.string.conv_pinned_banner, snippet(pinned.body, 90)), 13, TEXT, false);
             pinText.setMaxLines(1);
             pinText.setEllipsize(android.text.TextUtils.TruncateAt.END);
             pinText.setPadding(dp(8), 0, 0, 0);
@@ -2249,12 +2453,12 @@ public final class MainActivity extends Activity {
                 words.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 words.setPadding(dp(8), 0, 0, 0);
                 line.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-                line.setContentDescription("Fixada no grupo: " + who + item.excerpt);
+                line.setContentDescription(getString(R.string.conv_pinned_in_group_desc, who + item.excerpt));
                 line.setOnClickListener(v -> {
                     View row = rows.get(item.chatId);
                     if (row != null) { chatAutoScroll = false; chatScroll.smoothScrollTo(0, Math.max(0, row.getTop() - dp(12))); }
-                    else new FitDialog(this).setTitle("Fixada no grupo").setMessage(who + item.excerpt)
-                            .setNegativeButton("Fechar", null).show();
+                    else new FitDialog(this).setTitle(getString(R.string.conv_pinned_in_group)).setMessage(who + item.excerpt)
+                            .setNegativeButton(getString(R.string.action_close), null).show();
                 });
                 shared.addView(line);
             }
@@ -2349,7 +2553,7 @@ public final class MainActivity extends Activity {
 
     /** Full-width strip before the first unread message: "3 mensagens não lidas" (· "2 pessoas" in groups). */
     private View unreadBand(boolean groupThread) {
-        String text = unreadText(unreadAtOpen) + (groupThread && unreadWriters > 1 ? " · " + unreadWriters + " pessoas" : "");
+        String text = unreadText(unreadAtOpen) + (groupThread && unreadWriters > 1 ? " · " + getResources().getQuantityString(R.plurals.conv_people, unreadWriters, unreadWriters) : "");
         TextView band = label(text, 12, ACCENT, true);
         band.setGravity(Gravity.CENTER);
         band.setPadding(0, dp(6), 0, dp(6));
@@ -2373,7 +2577,7 @@ public final class MainActivity extends Activity {
         box.addView(arrow, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.BOTTOM | Gravity.START));
         jumpCount = unreadBadge(1, false);
         box.addView(jumpCount, new FrameLayout.LayoutParams(-2, dp(20), Gravity.TOP | Gravity.END));
-        box.setContentDescription("Ir para a última mensagem");
+        box.setContentDescription(getString(R.string.conv_jump_latest));
         box.setOnClickListener(v -> {
             chatAutoScroll = true;
             if (chatScroll != null && chatItems != null) chatScroll.smoothScrollTo(0, chatItems.getHeight());
@@ -2397,7 +2601,7 @@ public final class MainActivity extends Activity {
         jump.setVisibility(atEnd ? View.GONE : View.VISIBLE);
         jumpCount.setVisibility(below > 0 ? View.VISIBLE : View.GONE);
         jumpCount.setText(below > 99 ? "99+" : Integer.toString(below));
-        jump.setContentDescription(below > 0 ? "Ir para a última mensagem, " + unreadText(below) : "Ir para a última mensagem");
+        jump.setContentDescription(below > 0 ? getString(R.string.conv_jump_latest_unread, unreadText(below)) : getString(R.string.conv_jump_latest));
     }
 
     /**
@@ -2422,8 +2626,8 @@ public final class MainActivity extends Activity {
     }
 
     /** "1 mensagem não lida" / "5 mensagens não lidas". */
-    private static String unreadText(int count) {
-        return count == 1 ? "1 mensagem não lida" : count + " mensagens não lidas";
+    private String unreadText(int count) {
+        return getResources().getQuantityString(R.plurals.conv_unread_messages, count, count);
     }
 
     /** Round counter of unread messages: accent colour, grey when the conversation is muted; "99+" above 99. */
@@ -2446,11 +2650,25 @@ public final class MainActivity extends Activity {
         return c.get(java.util.Calendar.YEAR) * 10000L + (c.get(java.util.Calendar.MONTH) + 1) * 100L + c.get(java.util.Calendar.DAY_OF_MONTH);
     }
 
+    /** What follows the first "•" of a stored message state, in the app's language ("12/40 fragmentos • faltam cerca de 30 s"). */
+    private String stateDetail(String state) {
+        String shown = StateText.show(this, state);
+        int bullet = shown == null ? -1 : shown.indexOf('•');
+        return bullet < 0 ? "" : shown.substring(bullet + 1).trim();
+    }
+
+    /** Weekday, day and month (this year) or day, month and year, in the app's language; Portuguese keeps its own patterns. */
+    private java.text.SimpleDateFormat dayFormat(boolean thisYear) {
+        Locale here = getResources().getConfiguration().getLocales().get(0);
+        if ("pt".equals(here.getLanguage())) return new java.text.SimpleDateFormat(thisYear ? "EEE, d 'de' MMM" : "d 'de' MMM 'de' yyyy", PT_BR);
+        return new java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(here, thisYear ? "EEEdMMM" : "dMMMyyyy"), here);
+    }
+
     /** "Hoje", "Ontem" or "seg., 7 de dez." centred between the messages of two days. */
     private View daySeparator(long time) {
         long day = dayOf(time), today = dayOf(System.currentTimeMillis());
-        String text = day == today ? "Hoje" : day == dayOf(System.currentTimeMillis() - 86_400_000L) ? "Ontem"
-                : new java.text.SimpleDateFormat(day / 10000 == today / 10000 ? "EEE, d 'de' MMM" : "d 'de' MMM 'de' yyyy", PT_BR).format(new Date(time));
+        String text = day == today ? getString(R.string.conv_today) : day == dayOf(System.currentTimeMillis() - 86_400_000L) ? getString(R.string.conv_yesterday)
+                : dayFormat(day / 10000 == today / 10000).format(new Date(time));
         LinearLayout holder = row();
         holder.setGravity(Gravity.CENTER);
         holder.setPadding(0, dp(6), 0, dp(4));
@@ -2484,7 +2702,7 @@ public final class MainActivity extends Activity {
             box.setImageResource(picked ? R.drawable.ic_select : R.drawable.ic_square);
             box.setColorFilter(picked ? neonColor() : LINE);
             box.setAlpha(picked ? 1f : .8f);
-            box.setContentDescription(picked ? "Selecionada" : "Não selecionada");
+            box.setContentDescription(picked ? getString(R.string.msg_selected) : getString(R.string.msg_not_selected));
             LinearLayout.LayoutParams boxSize = new LinearLayout.LayoutParams(dp(26), dp(26));
             boxSize.setMarginEnd(dp(8));
             if (chat.outgoing) outer.addView(box, boxSize);
@@ -2499,7 +2717,7 @@ public final class MainActivity extends Activity {
         String body = carried != null ? carried[2] : chat.body;
         if (groupThread && chat.outgoing && carried != null) {
             // Sent by this phone's bridge: whose message it carried, above the bubble.
-            TextView author = label("↪ ponte · " + carried[0] + " (" + carried[1] + ")", 12, DIM, false);
+            TextView author = label(getString(R.string.msg_bridge_author, carried[0], carried[1]), 12, DIM, false);
             author.setPadding(dp(6), 0, dp(6), dp(2));
             author.setMaxWidth(max);
             author.setSingleLine(true);
@@ -2514,7 +2732,7 @@ public final class MainActivity extends Activity {
                 Wire.Network origin = carried[1].equals(Wire.Network.MESHCORE.title) ? Wire.Network.MESHCORE : Wire.Network.MESHTASTIC;
                 android.text.SpannableStringBuilder named = new android.text.SpannableStringBuilder(carried[0]);
                 int from = named.length();
-                named.append("  ↪ ponte ").append(nodeName(chat.net, chat.author));
+                named.append("  ").append(getString(R.string.msg_bridge_via, nodeName(chat.net, chat.author)));
                 named.setSpan(new android.text.style.ForegroundColorSpan(DIM), from, named.length(), 0);
                 who = named;
                 whoColor = networkColor(origin);
@@ -2572,7 +2790,7 @@ public final class MainActivity extends Activity {
             View place = locationCard(chat, spot, max - dp(32));
             bubble.addView(place);
             bindMessageTouch(place, chat, bubble, toggle);
-        } else if (!chat.outgoing && chat.audio == null && (chat.state.startsWith("Recebendo voz") || chat.state.startsWith("Voz incompleta"))) {
+        } else if (!chat.outgoing && chat.audio == null && (chat.state.startsWith("Recebendo voz") || chat.state.startsWith("Voz incompleta"))) { // chave interna
             View arriving = arrivingVoice(chat);
             bubble.addView(arriving);
             bindMessageTouch(arriving, chat, bubble, toggle);
@@ -2582,7 +2800,7 @@ public final class MainActivity extends Activity {
                 bindMessageTouch(message, chat, bubble, toggle);
             }
             if (inviteLink != null) {
-                Button join = action("Entrar no grupo", true, () -> joinGroup(inviteLink));
+                Button join = action(getString(R.string.msg_join_group), true, () -> joinGroup(inviteLink));
                 join.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_person_add, 0, 0, 0);
                 join.setCompoundDrawablePadding(dp(6));
                 join.setCompoundDrawableTintList(ColorStateList.valueOf(ON_ACCENT));
@@ -2597,7 +2815,7 @@ public final class MainActivity extends Activity {
                 bubble.addView(card, cardSize);
                 bindMessageTouch(card, chat, bubble, toggle);
             } else if (contactLink != null) {
-                TextView invalid = label("Link de contato inválido: incompleto ou com a chave pública alterada", 12, RECORDING, false);
+                TextView invalid = label(getString(R.string.msg_contact_link_invalid), 12, RECORDING, false);
                 invalid.setPadding(0, dp(6), 0, 0);
                 bubble.addView(invalid);
             }
@@ -2615,12 +2833,12 @@ public final class MainActivity extends Activity {
         boolean offline = chat.outgoing && !canRetry && !sending && chat.delivery == 0 && radioOffline(chat);
         if (!selectingMessages) {
             // The state of the sending is in the footer under the bubble; only the audio's cancel stays inside.
-            if (sending) bubble.addView(flatAccent(action("Cancelar envio", false, () -> {
+            if (sending) bubble.addView(flatAccent(action(getString(R.string.msg_cancel_sending), false, () -> {
                 mesh.stopVoice(chat);
-                new FitDialog(this).setTitle("Envio cancelado")
-                        .setMessage((isImage(chat) ? "A imagem parou de ser enviada" : "O áudio parou de ser enviado") + ". Remova a mensagem da conversa ou mantenha-a como cancelada.")
-                        .setPositiveButton("Remover", (dialog, which) -> mesh.deleteMessages(java.util.Collections.singletonList(chat.id)))
-                        .setNegativeButton("Fechar", null).show();
+                new FitDialog(this).setTitle(getString(R.string.msg_sending_cancelled))
+                        .setMessage(getString(isImage(chat) ? R.string.msg_cancelled_image : R.string.msg_cancelled_audio))
+                        .setPositiveButton(getString(R.string.action_remove), (dialog, which) -> mesh.deleteMessages(java.util.Collections.singletonList(chat.id)))
+                        .setNegativeButton(getString(R.string.action_close), null).show();
             })));
         }
         stack.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
@@ -2640,7 +2858,7 @@ public final class MainActivity extends Activity {
             reaction.setPadding(dp(7), dp(1), dp(7), dp(2));
             reaction.setBackground(shape(PANEL, chat.reaction.isEmpty() ? LINE : ACCENT, 12));
             reaction.setElevation(dp(2));
-            reaction.setContentDescription("Reações " + shown + ". Toque para ver quem reagiu");
+            reaction.setContentDescription(getString(R.string.msg_cd_reactions, shown));
             reaction.setOnClickListener(v -> reactionsOf(chat, others));
             LinearLayout.LayoutParams chip = new LinearLayout.LayoutParams(-2, -2);
             chip.setMargins(dp(10), -dp(9), dp(10), 0);
@@ -2651,42 +2869,42 @@ public final class MainActivity extends Activity {
         footer.setPadding(dp(6), dp(3), dp(6), 0);
         footer.setMaxWidth(max);
         fitOneLine(footer, max, 8);
-        footer.setContentDescription(footer.getText().toString().replace("​", "").replace("✓✓", "entregue").replace("✓", "enviada")
-                .replace("📌", "fixada").replace("★", "favorita").replace("−", "menos ") + (chat.outgoing && chat.delivery == 0 && !deliveryFailed(chat) ? ", pendente" : ""));
+        footer.setContentDescription(footer.getText().toString().replace("​", "").replace("✓✓", getString(R.string.msg_cd_delivered)).replace("✓", getString(R.string.msg_cd_sent))
+                .replace("📌", getString(R.string.msg_cd_pinned)).replace("★", getString(R.string.msg_cd_favorite)).replace("−", getString(R.string.msg_cd_minus) + " ") + (chat.outgoing && chat.delivery == 0 && !deliveryFailed(chat) ? ", " + getString(R.string.msg_cd_pending) : ""));
         if (!selectingMessages && (!chat.outgoing || chat.delivery == 2)) {
             // The footer opens the path sheet: map from sender to recipient with the relays as stops.
             footer.setBackground(ripple(shape(0, 0, 8)));
             footer.setOnClickListener(v -> messagePathSheet(chat));
-            footer.setContentDescription(footer.getContentDescription() + ". Toque para ver o trajeto e os detalhes");
+            footer.setContentDescription(getString(R.string.msg_cd_tap_path, footer.getContentDescription()));
         }
         if (!selectingMessages && !canRetry && receipts(chat)[1] > 0) {
             // Channel or group text with app receipts: the "👥 1/3" footer lists who confirmed and who did not.
             footer.setBackground(ripple(shape(0, 0, 8)));
             footer.setOnClickListener(v -> showReceipts(chat));
-            footer.setContentDescription(footer.getContentDescription().toString().replace("​", "") + ". Toque para ver quem confirmou");
+            footer.setContentDescription(getString(R.string.msg_cd_tap_receipts, footer.getContentDescription().toString().replace("​", "")));
         }
         if (!selectingMessages && (canRetry || offline)) {
             // The red legend explains itself when tapped.
             footer.setBackground(ripple(shape(0, 0, 8)));
             footer.setOnClickListener(v -> deliveryDetail(chat));
-            footer.setContentDescription(footer.getContentDescription() + ". Toque para ver o motivo");
+            footer.setContentDescription(getString(R.string.msg_cd_tap_reason, footer.getContentDescription()));
         }
         // Its own width: as a match_parent child of a wrap_content column it would be cut to the bubble's width.
         stack.addView(footer, new LinearLayout.LayoutParams(-2, -2));
         if (!selectingMessages && (canRetry || offline)) {
             // Option B: the action is a quiet link on its own line under the footer, not a button in the bubble.
-            TextView retry = label(canRetry ? "↻ Tentar novamente" : "↻ Reconectar o rádio", 12, ACCENT, true);
+            TextView retry = label(canRetry ? getString(R.string.msg_retry_link) : getString(R.string.msg_reconnect_link), 12, ACCENT, true);
             retry.setGravity(Gravity.CENTER_VERTICAL);
             retry.setMinHeight(dp(36));
             retry.setPadding(dp(6), 0, dp(6), 0);
             retry.setBackground(ripple(shape(0, 0, 8)));
-            retry.setContentDescription(canRetry ? "Tentar enviar de novo" : "Reconectar o rádio");
+            retry.setContentDescription(canRetry ? getString(R.string.msg_cd_retry) : getString(R.string.msg_reconnect_radio));
             retry.setOnClickListener(v -> {
                 if (canRetry) { retryMessage(chat); return; }
                 Wire.Network transmitter = chat.id.startsWith(chat.net.name() + ":gw:")
                         ? (chat.net == Wire.Network.MESHTASTIC ? Wire.Network.MESHCORE : Wire.Network.MESHTASTIC) : chat.net;
                 if (mesh != null) mesh.retryOpenReconnect(transmitter);
-                say("Reconectando ao " + transmitter.title);
+                say(getString(R.string.msg_reconnecting_to, transmitter.title));
             });
             stack.addView(retry, new LinearLayout.LayoutParams(-2, -2));
         }
@@ -2950,13 +3168,13 @@ public final class MainActivity extends Activity {
     }
 
     private static final java.util.regex.Pattern GROUP_LINK = java.util.regex.Pattern.compile("meshunity://group/[A-Za-z0-9_/-]+");
-    private static String contactTypeName(ContactLink link) {
-        if (link.net != Wire.Network.MESHCORE) return "Contato";
+    private String contactTypeName(ContactLink link) {
+        if (link.net != Wire.Network.MESHCORE) return getString(R.string.msg_type_contact);
         switch (link.type) {
-            case 2: return "Repetidor";
-            case 3: return "Sala";
-            case 4: return "Sensor";
-            default: return "Contato";
+            case 2: return getString(R.string.msg_type_repeater);
+            case 3: return getString(R.string.msg_type_room);
+            case 4: return getString(R.string.msg_type_sensor);
+            default: return getString(R.string.msg_type_contact);
         }
     }
 
@@ -3000,18 +3218,18 @@ public final class MainActivity extends Activity {
         head.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         card.addView(head);
         String keyText = shared.key.length == 32
-                ? "Chave " + Wire.hex(shared.key, 0, 4) + "…" + Wire.hex(shared.key, 28, 4) : "Sem chave pública (firmware sem PKC)";
+                ? getString(R.string.msg_key_short, Wire.hex(shared.key, 0, 4), Wire.hex(shared.key, 28, 4)) : getString(R.string.msg_no_public_key);
         TextView key = label(keyText, 11, DIM, false);
         key.setTypeface(Typeface.MONOSPACE);
         key.setPadding(0, dp(6), 0, 0);
         card.addView(key);
         if (own || saved) {
-            card.addView(label(own ? "Este é o seu rádio " + shared.net.title : "Já está nos seus contatos", 12,
+            card.addView(label(own ? getString(R.string.msg_own_radio, shared.net.title) : getString(R.string.msg_already_contact), 12,
                     own ? DIM : ACCENT, false));
         }
         LinearLayout buttons = row();
         buttons.setPadding(0, dp(8), 0, 0);
-        String main = own ? "Ver identidade" : saved ? "Abrir contato" : chat.outgoing ? "Salvar contato" : "Adicionar contato";
+        String main = own ? getString(R.string.msg_view_identity) : saved ? getString(R.string.msg_open_contact) : chat.outgoing ? getString(R.string.msg_save_contact) : getString(R.string.msg_add_contact);
         Button act = action(main, !own && !saved, () -> {
             if (own) radioIdentity(shared.net);
             else if (saved) contactDetails(shared.net, shared.id);
@@ -3021,16 +3239,16 @@ public final class MainActivity extends Activity {
         act.setCompoundDrawablePadding(dp(6));
         act.setCompoundDrawableTintList(ColorStateList.valueOf(!own && !saved ? ON_ACCENT : ACCENT));
         weight(buttons, act);
-        if (saved) weight(buttons, action("Conversar", false, () -> startConversation(shared.net, shared.id)));
+        if (saved) weight(buttons, action(getString(R.string.msg_chat_action), false, () -> startConversation(shared.net, shared.id)));
         card.addView(buttons);
-        card.setContentDescription("Contato compartilhado: " + title + ", " + shared.net.title + ", " + contactTypeName(shared)
-                + (own ? ", seu rádio" : saved ? ", já salvo" : ""));
+        card.setContentDescription(getString(R.string.msg_cd_shared_contact, title, shared.net.title, contactTypeName(shared))
+                + (own ? getString(R.string.msg_cd_suffix_own) : saved ? getString(R.string.msg_cd_suffix_saved) : ""));
         return card;
     }
 
     /** Opens the private conversation with a contact from anywhere: closes the pages on top and goes to Conversas. */
     private void startConversation(Wire.Network net, String id) {
-        if (isSelf(net, id)) { say("Este é o seu próprio rádio"); return; }
+        if (isSelf(net, id)) { say(getString(R.string.msg_own_radio_self)); return; }
         for (android.app.Dialog open : new ArrayList<>(openScreens)) if (open.isShowing()) open.dismiss();
         openScreens.clear();
         if (hybrid || network != net) network = net;
@@ -3120,7 +3338,7 @@ public final class MainActivity extends Activity {
             ManagedGroups.Group closed = BROADCAST.equals(peer) ? mesh.managed.at(network, channel) : null;
             RadioSession own = radio(network);
             if (closed != null && Mentions.everyone(text) && (own == null || !mesh.managed.canEditMeta(closed, own.self))) {
-                say("Só o dono e os administradores do grupo usam @todos");
+                say(getString(R.string.msg_everyone_admins_only));
                 return;
             }
             mesh.sendText(network, peer, channel, text, reliableFor(peer, channel));
@@ -3174,7 +3392,7 @@ public final class MainActivity extends Activity {
         ManagedGroups.Group closed = mesh.managed.at(network, channel);
         List<String> names = new ArrayList<>();
         boolean everyone = closed == null || own != null && mesh.managed.canEditMeta(closed, own.self);
-        if (everyone && "todos".startsWith(query)) names.add(Mentions.EVERYONE);
+        if (everyone && "todos".startsWith(query)) names.add(Mentions.EVERYONE); // protocolo
         java.util.LinkedHashSet<String> people = new java.util.LinkedHashSet<>();
         if (closed != null) {
             for (ManagedGroups.Member member : mesh.managed.roster(closed)) if (!member.revoked && (own == null || !member.id.equals(own.self))) people.add(nodeName(network, member.id));
@@ -3215,7 +3433,7 @@ public final class MainActivity extends Activity {
     private void refreshReply() {
         if (replyBar == null) return;
         replyBar.setVisibility(replying == null ? View.GONE : View.VISIBLE);
-        if (replying != null) replyText.setText("Respondendo a " + nodeName(replying.net, replying.author) + "\n" + snippet(replying.body, 80));
+        if (replying != null) replyText.setText(getString(R.string.msg_replying_to, nodeName(replying.net, replying.author), snippet(replying.body, 80)));
     }
 
     private static String snippet(String text, int bytes) {
@@ -3234,12 +3452,12 @@ public final class MainActivity extends Activity {
 
     /** A text sent through a gateway: its state comes from the gateway, not from the local radio. */
     private static boolean gatewayState(String state) {
-        return state.startsWith("Enviando pelo gateway") || state.startsWith("Com o gateway") || gatewayFailed(state);
+        return state.startsWith("Enviando pelo gateway") || state.startsWith("Com o gateway") || gatewayFailed(state); // chave interna
     }
 
     private static boolean gatewayFailed(String state) {
-        return state.startsWith("Recusada pelo gateway") || state.equals("O gateway não respondeu")
-                || state.startsWith("O gateway ") && state.endsWith("não confirmou a entrega");
+        return state.startsWith("Recusada pelo gateway") || state.equals("O gateway não respondeu") // chave interna
+                || state.startsWith("O gateway ") && state.endsWith("não confirmou a entrega"); // chave interna
     }
 
     /** The sending gave up (or was cancelled): no clock, the bubble offers "Tentar novamente". */
@@ -3247,9 +3465,9 @@ public final class MainActivity extends Activity {
         // Confirmed by the destination radio: not a failure, even if the app there never sent its receipt.
         if (chat.delivery == 2) return false;
         if (gatewayFailed(chat.state)) return true;
-        return chat.state.contains("encerradas") || chat.state.contains("interrompido") || chat.state.contains("incompleto")
-                || chat.state.equals("Envio cancelado") || chat.state.equals("Envio sem confirmação")
-                || chat.state.startsWith("Não entregue · o contato precisa salvar você");
+        return chat.state.contains("encerradas") || chat.state.contains("interrompido") || chat.state.contains("incompleto") // chave interna
+                || chat.state.equals("Envio cancelado") || chat.state.equals("Envio sem confirmação") // chave interna
+                || chat.state.startsWith("Não entregue · o contato precisa salvar você"); // chave interna
     }
 
     /**
@@ -3271,16 +3489,16 @@ public final class MainActivity extends Activity {
         if (chat.outgoing && channelMessage) {
             // Sent to a channel or group: which channel, then what the mesh did with it. Who confirmed is the
             // compact "👥 1/3" count before the checks, which opens the list.
-            text.append(" · Canal ").append(Integer.toString(chat.channel));
+            text.append(" · ").append(getString(R.string.msg_footer_channel, Integer.toString(chat.channel)));
             String via = chatBridged.get(chat.id);
             Wire.Network across = chat.net == Wire.Network.MESHCORE ? Wire.Network.MESHTASTIC : Wire.Network.MESHCORE;
             // Carried to the other network by a bridge: this phone's own ("↪ MeshCore") or another radio's ("via B8C2").
-            if (via != null) text.append(" · ↪ ").append(across.title).append(via.isEmpty() ? "" : " via " + via);
-            else if (confirmed) text.append(" · repetida pela malha");
+            if (via != null) text.append(" · ↪ ").append(across.title).append(via.isEmpty() ? "" : " " + getString(R.string.msg_footer_via, via));
+            else if (confirmed) text.append(" · ").append(getString(R.string.msg_footer_repeated));
         }
         if (!chat.outgoing || confirmed && !channelMessage) {
             // Route and signal: of the packet received, or of the confirmation of the one sent.
-            text.append(" · ").append(chat.hops == 0 ? "Direta" : chat.hops > 0 ? chat.hops + (chat.hops == 1 ? " salto" : " saltos") : "saltos —");
+            text.append(" · ").append(chat.hops == 0 ? getString(R.string.msg_hops_direct) : chat.hops > 0 ? getResources().getQuantityString(R.plurals.msg_hops, chat.hops, chat.hops) : getString(R.string.msg_hops_unknown));
             text.append(" · ");
             footerIcon(text, R.drawable.ic_signal_bars, signalInk(chat.rssi, chat.snr));
             text.append(" ").append(signalText(chat.rssi, chat.snr));
@@ -3289,20 +3507,20 @@ public final class MainActivity extends Activity {
                 footerIcon(text, R.drawable.ic_map, lightTheme ? 0xff1a73e8 : 0xff4fa3ff);
             }
             // Private receipts: the destination radio confirmed, but the app there never answered (another app, or closed).
-            if (confirmed && chat.state.contains("sem confirmação")) text.append(" · sem recibo do app");
+            if (confirmed && chat.state.contains("sem confirmação")) text.append(" · ").append(getString(R.string.msg_footer_no_app_receipt)); // chave interna
         }
         if (chat.outgoing && !confirmed) {
             boolean failed = deliveryFailed(chat);
             boolean offline = !failed && !sending && chat.delivery == 0 && radioOffline(chat);
             long eta = sending ? mesh.voiceEta(chat.id) : -1;
             String state = failed ? failureLegend(chat)[0]
-                    : offline ? "não enviada · rádio desconectado"
+                    : offline ? getString(R.string.msg_state_offline)
                     : gatewayState(chat.state) ? gatewayProgress(chat.state)
-                    : sending ? (isImage(chat) ? "enviando imagem" : "enviando áudio") + (eta > 0 ? " · cerca de " + etaText(eta) : "")
-                    : chat.delivery == 1 && channelMessage && channelReceipts[1] > 0 ? "aguardando recibos"
-                    : chat.delivery == 1 && channelMessage && chat.group.isEmpty() ? "enviada ao canal"
-                    : chat.delivery == 1 ? "enviada ao rádio · aguardando confirmação"
-                    : chat.state.contains("tentativa") ? "nova tentativa programada" : "na fila do rádio";
+                    : sending ? getString(isImage(chat) ? R.string.msg_state_sending_image : R.string.msg_state_sending_audio) + (eta > 0 ? " · " + getString(R.string.msg_state_about, etaText(eta)) : "")
+                    : chat.delivery == 1 && channelMessage && channelReceipts[1] > 0 ? getString(R.string.msg_state_awaiting_receipts)
+                    : chat.delivery == 1 && channelMessage && chat.group.isEmpty() ? getString(R.string.msg_state_sent_channel)
+                    : chat.delivery == 1 ? getString(R.string.msg_state_sent_radio)
+                    : chat.state.contains("tentativa") ? getString(R.string.msg_state_retry_scheduled) : getString(R.string.msg_state_queued); // chave interna
             int start = text.length() + 3;
             text.append(" · ").append(state);
             if (failed || offline) text.setSpan(new android.text.style.ForegroundColorSpan(RECORDING), start, text.length(), 0);
@@ -3356,19 +3574,19 @@ public final class MainActivity extends Activity {
     /** Name inside a gateway state ("O gateway X não confirmou…", "Com o gateway X • …", "Recusada pelo gateway X"). */
     private static String gatewayName(String state) {
         String name = state;
-        for (String head : new String[]{"O gateway ", "Com o gateway ", "Recusada pelo gateway ", "Enviando pelo gateway ", "Entregue pelo gateway "})
+        for (String head : new String[]{"O gateway ", "Com o gateway ", "Recusada pelo gateway ", "Enviando pelo gateway ", "Entregue pelo gateway "}) // chave interna
             if (name.startsWith(head)) { name = name.substring(head.length()); break; }
-        for (String tail : new String[]{" não confirmou a entrega", " • aguardando entrega"})
+        for (String tail : new String[]{" não confirmou a entrega", " • aguardando entrega"}) // chave interna
             if (name.endsWith(tail)) name = name.substring(0, name.length() - tail.length());
         int cut = name.indexOf(" • ");
         return (cut >= 0 ? name.substring(0, cut) : name).trim();
     }
 
     /** A gateway text still on its way, in plain words: "via e5d0 · aguardando entrega". */
-    private static String gatewayProgress(String state) {
+    private String gatewayProgress(String state) {
         String name = gatewayName(state);
-        if (name.isEmpty()) return "enviando via outro rádio";
-        return "via " + shortNode(name) + (state.startsWith("Com o gateway") ? " · aguardando entrega" : " · enviando");
+        if (name.isEmpty()) return getString(R.string.msg_gw_sending_other);
+        return getString(state.startsWith("Com o gateway") ? R.string.msg_gw_awaiting : R.string.msg_gw_sending, shortNode(name)); // chave interna
     }
 
     /**
@@ -3377,39 +3595,33 @@ public final class MainActivity extends Activity {
      */
     private String[] failureLegend(Store.Chat chat) {
         String state = chat.state;
-        if (state.startsWith("O gateway ") && state.endsWith("não confirmou a entrega")) {
+        if (state.startsWith("O gateway ") && state.endsWith("não confirmou a entrega")) { // chave interna
             String name = gatewayName(state);
-            return new String[]{"via " + shortNode(name) + " · sem confirmação", "Sem confirmação do repasse",
-                    "A mensagem foi entregue ao rádio \"" + name + "\", que repassa mensagens entre as redes Meshtastic e MeshCore "
-                            + "(função gateway do Mesh Unity). Ele não confirmou que a entregou ao destino.\n\n"
-                            + "A mensagem pode ter chegado: às vezes só a confirmação se perde no caminho de volta."};
+            return new String[]{getString(R.string.msg_fail_gw_legend, shortNode(name)), getString(R.string.msg_fail_gw_title),
+                    getString(R.string.msg_fail_gw_detail, name)};
         }
-        if (state.startsWith("Recusada pelo gateway")) {
+        if (state.startsWith("Recusada pelo gateway")) { // chave interna
             String name = gatewayName(state);
-            return new String[]{"via " + shortNode(name) + " · recusada", "Repasse recusado",
-                    "O rádio \"" + name + "\", que repassaria a mensagem para a outra rede, recusou o pedido: "
-                            + "pode ter desligado a função gateway ou não ter o destino nos contatos dele."};
+            return new String[]{getString(R.string.msg_fail_refused_legend, shortNode(name)), getString(R.string.msg_fail_refused_title),
+                    getString(R.string.msg_fail_refused_detail, name)};
         }
-        if (state.equals("O gateway não respondeu"))
-            return new String[]{"sem resposta do rádio que repassa", "Sem resposta do repasse",
-                    "Nenhum rádio que repassa mensagens entre Meshtastic e MeshCore respondeu ao pedido. "
-                            + "Ele pode estar fora de alcance ou desligado."};
-        if (state.startsWith("Não entregue · o contato precisa salvar você"))
-            return new String[]{"sem confirmação · contato pode não ter você salvo", "Sem confirmação",
-                    "No MeshCore, uma mensagem direta só chega quando os dois rádios têm um ao outro salvo. "
-                            + "Peça ao contato para salvar o seu rádio: envie seu anúncio ou mostre seu QR code."};
-        if (state.contains("o contato não voltou"))
-            return new String[]{"sem confirmação · contato não apareceu", "Sem confirmação",
-                    "O áudio ficou guardado por 24 h para ser reenviado quando o contato fosse ouvido de novo, mas ele não apareceu."};
-        if (state.equals("Envio cancelado"))
-            return new String[]{"envio cancelado", "Envio cancelado", "O envio foi cancelado antes de terminar."};
-        if (state.contains("interrompido") || state.contains("incompleto"))
-            return new String[]{"áudio interrompido", "Áudio interrompido",
-                    "O envio do áudio parou antes de todas as partes saírem, por exemplo porque o rádio desconectou."};
-        int tries = state.contains("encerradas") ? 3 : 1;
-        return new String[]{"sem confirmação", "Sem confirmação",
-                "O destino não confirmou o recebimento" + (tries > 1 ? " depois de todas as tentativas" : "") + ".\n\n"
-                        + "A mensagem pode ter chegado: às vezes só a confirmação se perde no caminho de volta."};
+        if (state.equals("O gateway não respondeu")) // chave interna
+            return new String[]{getString(R.string.msg_fail_no_reply_legend), getString(R.string.msg_fail_no_reply_title),
+                    getString(R.string.msg_fail_no_reply_detail)};
+        if (state.startsWith("Não entregue · o contato precisa salvar você")) // chave interna
+            return new String[]{getString(R.string.msg_fail_not_saved_legend), getString(R.string.msg_fail_no_confirmation_title),
+                    getString(R.string.msg_fail_not_saved_detail)};
+        if (state.contains("o contato não voltou")) // chave interna
+            return new String[]{getString(R.string.msg_fail_not_back_legend), getString(R.string.msg_fail_no_confirmation_title),
+                    getString(R.string.msg_fail_not_back_detail)};
+        if (state.equals("Envio cancelado")) // chave interna
+            return new String[]{getString(R.string.msg_fail_cancelled_legend), getString(R.string.msg_sending_cancelled), getString(R.string.msg_fail_cancelled_detail)};
+        if (state.contains("interrompido") || state.contains("incompleto")) // chave interna
+            return new String[]{getString(R.string.msg_fail_interrupted_legend), getString(R.string.msg_fail_interrupted_title),
+                    getString(R.string.msg_fail_interrupted_detail)};
+        int tries = state.contains("encerradas") ? 3 : 1; // chave interna
+        return new String[]{getString(R.string.msg_fail_legend), getString(R.string.msg_fail_no_confirmation_title),
+                getString(tries > 1 ? R.string.msg_fail_detail_all_tries : R.string.msg_fail_detail)};
     }
 
     /** What the failed or waiting message's footer explains when tapped, with the next step. */
@@ -3420,17 +3632,16 @@ public final class MainActivity extends Activity {
             if (chat.id.startsWith(chat.net.name() + ":gw:"))
                 net = chat.net == Wire.Network.MESHTASTIC ? Wire.Network.MESHCORE : Wire.Network.MESHTASTIC;
             Wire.Network transmitter = net;
-            new FitDialog(this).setTitle("Não enviada")
-                    .setMessage("O rádio " + transmitter.title + " que transmite esta mensagem está desconectado. "
-                            + "Ela continua na fila e sai assim que o rádio reconectar.")
-                    .setPositiveButton("Reconectar", (d, w) -> { if (mesh != null) mesh.retryOpenReconnect(transmitter); })
-                    .setNegativeButton("Fechar", null).show();
+            new FitDialog(this).setTitle(getString(R.string.msg_not_sent_title))
+                    .setMessage(getString(R.string.msg_not_sent_detail, transmitter.title))
+                    .setPositiveButton(getString(R.string.msg_reconnect), (d, w) -> { if (mesh != null) mesh.retryOpenReconnect(transmitter); })
+                    .setNegativeButton(getString(R.string.action_close), null).show();
             return;
         }
         String[] legend = failureLegend(chat);
         new FitDialog(this).setTitle(legend[1]).setMessage(legend[2])
-                .setPositiveButton("Tentar novamente", (d, w) -> retryMessage(chat))
-                .setNegativeButton("Fechar", null).show();
+                .setPositiveButton(getString(R.string.action_retry), (d, w) -> retryMessage(chat))
+                .setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     /** A small tinted icon inside the footer text. */
@@ -3511,7 +3722,7 @@ public final class MainActivity extends Activity {
         }
         View row = found == null ? null : chatRows.get(found.id);
         if (row == null) {
-            say(found == null ? "A mensagem respondida não está mais nesta conversa" : "A mensagem respondida ainda está carregando");
+            say(getString(found == null ? R.string.chat_quoted_gone : R.string.chat_quoted_loading));
             return;
         }
         chatAutoScroll = false;
@@ -3551,7 +3762,7 @@ public final class MainActivity extends Activity {
         if (!selectingMessages && chatEditor != null) updateComposer();
         if (selectionCount != null) {
             int n = selectedMessages.size();
-            selectionCount.setText(n + (n == 1 ? " selecionada" : " selecionadas"));
+            selectionCount.setText(getResources().getQuantityString(R.plurals.chat_selected_count, n, n));
         }
     }
 
@@ -3561,28 +3772,28 @@ public final class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(8), dp(8), dp(8), dp(10));
         bar.setBackgroundColor(PANEL);
-        bar.addView(iconAction(R.drawable.ic_cancel, "Sair da seleção", DIM, PANEL, () -> setSelecting(false)),
+        bar.addView(iconAction(R.drawable.ic_cancel, getString(R.string.chat_exit_selection), DIM, PANEL, () -> setSelecting(false)),
                 new LinearLayout.LayoutParams(dp(44), dp(44)));
         selectionCount = label("", 15, TEXT, true);
         selectionCount.setPadding(dp(6), 0, dp(6), 0);
         bar.addView(selectionCount, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(iconAction(R.drawable.ic_copy, "Copiar selecionadas", TEXT, PANEL, () -> {
+        bar.addView(iconAction(R.drawable.ic_copy, getString(R.string.chat_copy_selected), TEXT, PANEL, () -> {
             List<Store.Chat> chosen = selectedChats();
             if (chosen.isEmpty()) return;
             StringBuilder all = new StringBuilder();
             for (Store.Chat chat : chosen) {
                 if (all.length() > 0) all.append('\n');
                 all.append('[').append(DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(chat.time))).append("] ")
-                        .append(chat.outgoing ? "Você" : nodeName(chat.net, chat.author)).append(": ").append(chat.body);
+                        .append(chat.outgoing ? getString(R.string.chat_you) : nodeName(chat.net, chat.author)).append(": ").append(chat.body);
             }
             copy("Mensagens", all.toString());
             setSelecting(false);
         }), new LinearLayout.LayoutParams(dp(44), dp(44)));
-        bar.addView(iconAction(R.drawable.ic_forward, "Encaminhar selecionadas", TEXT, PANEL, () -> {
+        bar.addView(iconAction(R.drawable.ic_forward, getString(R.string.chat_forward_selected), TEXT, PANEL, () -> {
             List<Store.Chat> chosen = selectedChats();
             if (!chosen.isEmpty()) forwardTargets(chosen);
         }), new LinearLayout.LayoutParams(dp(44), dp(44)));
-        bar.addView(iconAction(R.drawable.ic_delete, "Apagar selecionadas", RECORDING, PANEL, () -> {
+        bar.addView(iconAction(R.drawable.ic_delete, getString(R.string.chat_delete_selected), RECORDING, PANEL, () -> {
             if (selectedMessages.isEmpty()) return;
             confirmDelete(new ArrayList<>(selectedMessages), false);
         }), new LinearLayout.LayoutParams(dp(44), dp(44)));
@@ -3613,7 +3824,7 @@ public final class MainActivity extends Activity {
         for (String emoji : QUICK_REACTIONS) {
             TextView key = label(emoji, 21, TEXT, false);
             key.setGravity(Gravity.CENTER);
-            key.setContentDescription("Reagir com " + emoji);
+            key.setContentDescription(getString(R.string.chat_react_with, emoji));
             boolean current = emoji.equals(chat.reaction);
             key.setBackground(ripple(shape(current ? RAISED : PANEL, current ? neonColor() : PANEL, 14)));
             key.setOnClickListener(v -> {
@@ -3624,46 +3835,46 @@ public final class MainActivity extends Activity {
         }
         TextView more = label("+", 20, DIM, true);
         more.setGravity(Gravity.CENTER);
-        more.setContentDescription("Mais reações");
+        more.setContentDescription(getString(R.string.chat_more_reactions));
         more.setBackground(ripple(shape(RAISED, RAISED, 14)));
         more.setOnClickListener(v -> { popup.dismiss(); reactionPicker(chat); });
         reactions.addView(more, new LinearLayout.LayoutParams(0, dp(34), 1));
         content.addView(reactions);
 
         menuDivider(content);
-        menuItem(content, popup, R.drawable.ic_info, "Dados da mensagem", TEXT, () -> messageData(chat));
-        menuItem(content, popup, R.drawable.ic_reply, "Responder", TEXT, () -> startReply(chat));
+        menuItem(content, popup, R.drawable.ic_info, getString(R.string.chat_message_data), TEXT, () -> messageData(chat));
+        menuItem(content, popup, R.drawable.ic_reply, getString(R.string.chat_reply), TEXT, () -> startReply(chat));
         menuDivider(content);
-        menuItem(content, popup, R.drawable.ic_react, "Reagir", TEXT, () -> reactionPicker(chat));
-        menuItem(content, popup, R.drawable.ic_select, "Selecionar mensagem", TEXT, () -> {
+        menuItem(content, popup, R.drawable.ic_react, getString(R.string.chat_react), TEXT, () -> reactionPicker(chat));
+        menuItem(content, popup, R.drawable.ic_select, getString(R.string.chat_select_message), TEXT, () -> {
             selectedMessages.clear();
             selectedMessages.add(chat.id);
             setSelecting(true);
         });
         menuDivider(content);
-        menuItem(content, popup, R.drawable.ic_copy, "Copiar", TEXT, () -> copyMessage(chat));
-        menuItem(content, popup, R.drawable.ic_download, "Baixar", TEXT, () -> downloadMessage(chat));
-        menuItem(content, popup, R.drawable.ic_forward, "Encaminhar", TEXT, () -> selectForward(chat));
+        menuItem(content, popup, R.drawable.ic_copy, getString(R.string.action_copy), TEXT, () -> copyMessage(chat));
+        menuItem(content, popup, R.drawable.ic_download, getString(R.string.chat_download), TEXT, () -> downloadMessage(chat));
+        menuItem(content, popup, R.drawable.ic_forward, getString(R.string.chat_forward), TEXT, () -> selectForward(chat));
         menuDivider(content);
-        menuItem(content, popup, R.drawable.ic_pin, chat.pinned() ? "Desafixar" : "Fixar", TEXT,
+        menuItem(content, popup, R.drawable.ic_pin, getString(chat.pinned() ? R.string.chat_unpin : R.string.chat_pin), TEXT,
                 () -> mesh.flagMessage(chat.id, Store.PINNED, !chat.pinned()));
         ManagedGroups.Group closedMenu = mesh != null && BROADCAST.equals(chat.peer) ? mesh.managed.at(chat.net, chat.channel) : null;
         RadioSession ownMenu = radio(chat.net);
         if (closedMenu != null && ownMenu != null && ownMenu.ready && mesh.managed.canEditMeta(closedMenu, ownMenu.self)) {
             boolean sharedPin = mesh.managed.pinned(closedMenu, chat.id);
-            menuItem(content, popup, R.drawable.ic_pin, sharedPin ? "Desafixar do grupo" : "Fixar no grupo", TEXT, () -> {
+            menuItem(content, popup, R.drawable.ic_pin, getString(sharedPin ? R.string.chat_unpin_group : R.string.chat_pin_group), TEXT, () -> {
                 try {
                     mesh.managed.pin(ownMenu, closedMenu, chat, !sharedPin);
-                    say(sharedPin ? "Mensagem desafixada para o grupo" : "Mensagem fixada para todo o grupo");
+                    say(getString(sharedPin ? R.string.chat_unpinned_group : R.string.chat_pinned_group));
                     chatSignature = "";
                     refresh();
                 } catch (RuntimeException e) { say(e.getMessage()); }
             });
         }
-        menuItem(content, popup, R.drawable.ic_star, chat.favorite() ? "Desfavoritar" : "Favoritar", TEXT,
+        menuItem(content, popup, R.drawable.ic_star, getString(chat.favorite() ? R.string.chat_unfavorite : R.string.chat_favorite_action), TEXT,
                 () -> mesh.flagMessage(chat.id, Store.FAVORITE, !chat.favorite()));
         menuDivider(content);
-        menuItem(content, popup, R.drawable.ic_delete, "Apagar", RECORDING,
+        menuItem(content, popup, R.drawable.ic_delete, getString(R.string.action_delete), RECORDING,
                 () -> confirmDelete(Collections.singletonList(chat.id), false));
 
         int width = dp(236);
@@ -3734,14 +3945,14 @@ public final class MainActivity extends Activity {
     /** Who reacted to a message, with the own reaction first and a way to change or remove it. */
     private void reactionsOf(Store.Chat chat, List<String[]> others) {
         LinearLayout fields = formFields();
-        if (!chat.reaction.isEmpty()) fields.addView(label(chat.reaction + "   Você", 16, TEXT, true));
+        if (!chat.reaction.isEmpty()) fields.addView(label(chat.reaction + "   " + getString(R.string.chat_you), 16, TEXT, true));
         for (String[] other : others) fields.addView(label(other[1] + "   " + nodeName(chat.net, other[0]), 16, TEXT, false));
         fields.addView(label(chat.net == Wire.Network.MESHTASTIC
-                ? "No Meshtastic a reação vai no formato nativo, que os apps oficiais também mostram."
-                : "No MeshCore a reação vai como uma linha de texto: o Mesh Unity mostra aqui, e outros apps leem o texto.", 12, DIM, false));
-        AlertDialog.Builder builder = new FitDialog(this).setTitle("Reações").setView(scroll(fields))
-                .setNeutralButton("Fechar", null).setPositiveButton(chat.reaction.isEmpty() ? "Reagir" : "Trocar", (d, i) -> reactionPicker(chat));
-        if (!chat.reaction.isEmpty()) builder.setNegativeButton("Remover a minha", (d, i) -> react(chat, ""));
+                ? getString(R.string.chat_reaction_note_meshtastic)
+                : getString(R.string.chat_reaction_note_meshcore), 12, DIM, false));
+        AlertDialog.Builder builder = new FitDialog(this).setTitle(getString(R.string.chat_reactions)).setView(scroll(fields))
+                .setNeutralButton(getString(R.string.action_close), null).setPositiveButton(getString(chat.reaction.isEmpty() ? R.string.chat_react : R.string.chat_change_reaction), (d, i) -> reactionPicker(chat));
+        if (!chat.reaction.isEmpty()) builder.setNegativeButton(getString(R.string.chat_remove_mine), (d, i) -> react(chat, ""));
         builder.show();
     }
 
@@ -3765,8 +3976,8 @@ public final class MainActivity extends Activity {
             size.height = dp(42);
             grid.addView(key, size);
         }
-        dialog[0] = new FitDialog(this).setTitle("Reagir").setView(scroll(grid))
-                .setNegativeButton(chat.reaction.isEmpty() ? "Fechar" : "Remover reação", (d, i) -> {
+        dialog[0] = new FitDialog(this).setTitle(getString(R.string.chat_react)).setView(scroll(grid))
+                .setNegativeButton(getString(chat.reaction.isEmpty() ? R.string.action_close : R.string.chat_remove_reaction), (d, i) -> {
                     if (!chat.reaction.isEmpty()) react(chat, "");
                 }).show();
     }
@@ -3775,19 +3986,19 @@ public final class MainActivity extends Activity {
     private void messageData(Store.Chat chat) {
         LinearLayout fields = formFields();
         boolean group = BROADCAST.equals(chat.peer);
-        String author = chat.outgoing ? "Você" : nodeName(chat.net, chat.author);
-        fields.addView(label(chat.outgoing ? "Enviada" : "Recebida de " + author, 16, TEXT, true));
+        String author = chat.outgoing ? getString(R.string.chat_you) : nodeName(chat.net, chat.author);
+        fields.addView(label(chat.outgoing ? getString(R.string.chat_sent) : getString(R.string.chat_received_from, author), 16, TEXT, true));
         fields.addView(label(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(new Date(chat.time)), 14, DIM, false));
-        fields.addView(label("Rede · " + chat.net.title + (group ? " · " + channelName(chat.net, chat.channel)
-                : " · conversa privada com " + nodeName(chat.net, chat.peer)), 14, TEXT, false));
-        if (!chat.outgoing && !chat.author.equals(author)) fields.addView(label("ID do autor · " + chat.author, 13, DIM, false));
-        String hops = chat.hops < 0 ? "não informados pelo rádio" : chat.hops == 0 ? "direta (0 saltos)"
-                : chat.hops + (chat.hops == 1 ? " salto" : " saltos");
-        fields.addView(label((chat.outgoing ? "Saltos do ACK · " : "Saltos · ") + hops, 14, TEXT, false));
+        fields.addView(label(group ? getString(R.string.chat_data_network_group, chat.net.title, channelName(chat.net, chat.channel))
+                : getString(R.string.chat_data_network_private, chat.net.title, nodeName(chat.net, chat.peer)), 14, TEXT, false));
+        if (!chat.outgoing && !chat.author.equals(author)) fields.addView(label(getString(R.string.chat_author_id, chat.author), 13, DIM, false));
+        String hops = chat.hops < 0 ? getString(R.string.chat_hops_unknown) : chat.hops == 0 ? getString(R.string.chat_hops_direct)
+                : getResources().getQuantityString(R.plurals.chat_hops_count, chat.hops, chat.hops);
+        fields.addView(label(getString(chat.outgoing ? R.string.chat_ack_hops : R.string.chat_hops, hops), 14, TEXT, false));
         if (!chat.outgoing) {
             String signal = (chat.rssi != null && chat.rssi < 0 ? "RSSI " + chat.rssi + " dBm" : "RSSI —")
                     + "   ·   " + (chat.snr != null ? String.format(Locale.getDefault(), "SNR %.1f dB", chat.snr) : "SNR —");
-            fields.addView(label("Sinal do último salto · " + signal, 14, TEXT, false));
+            fields.addView(label(getString(R.string.chat_last_hop_signal, signal), 14, TEXT, false));
         }
         if (!chat.route.isEmpty()) {
             List<String> names = new ArrayList<>();
@@ -3795,23 +4006,23 @@ public final class MainActivity extends Activity {
                 Store.Node hop = resolveHop(chat.net, token);
                 names.add(hop == null ? token.substring(token.indexOf(':') + 1) + "?" : hop.label());
             }
-            fields.addView(label("Repetidores · " + String.join(" → ", names), 13, DIM, false));
+            fields.addView(label(getString(R.string.chat_repeaters, String.join(" → ", names)), 13, DIM, false));
         }
-        fields.addView(label("Estado · " + chat.state, 13, DIM, false));
-        if (chat.reaction.length() > 0) fields.addView(label("Sua reação · " + chat.reaction, 13, DIM, false));
-        addOption(fields, action("Ver percurso no mapa", true, () -> showMessagePath(chat)));
+        fields.addView(label(getString(R.string.chat_state, StateText.show(this, chat.state)), 13, DIM, false));
+        if (chat.reaction.length() > 0) fields.addView(label(getString(R.string.chat_your_reaction, chat.reaction), 13, DIM, false));
+        addOption(fields, action(getString(R.string.chat_view_path_map), true, () -> showMessagePath(chat)));
         String target = chat.outgoing ? chat.peer : chat.author;
         RadioSession radio = radio(chat.net);
         if (chat.net == Wire.Network.MESHTASTIC && !BROADCAST.equals(target) && node(chat.net, target) != null
                 && radio != null && radio.ready && !isSelf(chat.net, target)) {
-            addOption(fields, action("Traçar rota agora (traceroute)", false, () -> {
-                say("Traceroute enviado a " + nodeName(chat.net, target) + "…");
+            addOption(fields, action(getString(R.string.chat_trace_route_now), false, () -> {
+                say(getString(R.string.chat_traceroute_sent, nodeName(chat.net, target)));
                 try {
                     mesh.traceRoute(chat.net, target, chat.outgoing ? null : chat.id, route -> runOnUiThread(() -> {
-                        if (route == null) { say("Sem resposta do traceroute"); return; }
+                        if (route == null) { say(getString(R.string.chat_traceroute_no_reply)); return; }
                         Store.Chat fresh = mesh.store.chat(chat.id);
                         Store.Node far = node(chat.net, target);
-                        if (chat.outgoing || fresh == null) showRoute("Rota atual até " + nodeName(chat.net, target) + " (traceroute)",
+                        if (chat.outgoing || fresh == null) showRoute(getString(R.string.chat_current_route, nodeName(chat.net, target)),
                                 chat.net, far, route, selfNode(chat.net), route.size(), false);
                         else showMessagePath(fresh);
                     }));
@@ -3819,7 +4030,7 @@ public final class MainActivity extends Activity {
             }));
         }
         fields.addView(label("ID · " + chat.id, 11, DIM, false));
-        new FitDialog(this).setTitle("Dados da mensagem").setView(scroll(fields)).setNegativeButton("Fechar", null).show();
+        new FitDialog(this).setTitle(getString(R.string.chat_message_data)).setView(scroll(fields)).setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     /** "Baixar": saves the text (.txt) or the voice clip (.wav, or .amr for Voicetastic) where the user picks. */
@@ -3831,7 +4042,7 @@ public final class MainActivity extends Activity {
             Store.Chat original = audioMessage(chat);
             if (original == null) return;
             boolean amr = codecOf(original.audio) == VoiceCodec.VOICETASTIC, image = ImageClip.matches(original.audio);
-            if (image && !ImageClip.complete(original.audio)) { say("A imagem ainda não chegou inteira"); return; }
+            if (image && !ImageClip.complete(original.audio)) { say(getString(R.string.chat_image_incomplete)); return; }
             name = "MeshUnity-" + stamp + (image ? ".webp" : amr ? ".amr" : ".wav");
             type = image ? "image/webp" : amr ? "audio/amr" : "audio/wav";
         }
@@ -3848,19 +4059,19 @@ public final class MainActivity extends Activity {
             try {
                 byte[] bytes;
                 if (chat.audio == null) {
-                    String who = chat.outgoing ? "Você" : nodeName(chat.net, chat.author);
+                    String who = chat.outgoing ? getString(R.string.chat_you) : nodeName(chat.net, chat.author);
                     bytes = Wire.utf(who + " · " + DateFormat.getDateTimeInstance().format(new Date(chat.time)) + "\n" + chat.body + "\n");
                 } else {
                     Store.Chat original = mesh == null ? null : mesh.store.chat(chat.id);
-                    if (original == null || original.audio == null) throw new IOException("Áudio indisponível no histórico");
+                    if (original == null || original.audio == null) throw new IOException(getString(R.string.chat_audio_unavailable));
                     bytes = ImageClip.matches(original.audio) ? ImageClip.decode(original.audio).webp
                             : codecOf(original.audio) == VoiceCodec.VOICETASTIC ? original.audio : playable(original.audio);
                 }
                 try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                    if (out == null) throw new IOException("Arquivo indisponível");
+                    if (out == null) throw new IOException(getString(R.string.chat_file_unavailable));
                     out.write(bytes);
                 }
-                runOnUiThread(() -> say("Mensagem salva"));
+                runOnUiThread(() -> say(getString(R.string.chat_message_saved)));
             } catch (IOException | RuntimeException e) { runOnUiThread(() -> say(e.getMessage())); }
         });
     }
@@ -3868,12 +4079,12 @@ public final class MainActivity extends Activity {
     private void copy(String label, String value) {
         ClipboardManager clipboard = getSystemService(ClipboardManager.class);
         clipboard.setPrimaryClip(ClipData.newPlainText(label, value));
-        say("Copiado");
+        say(getString(R.string.chat_copied));
     }
 
     private void copyMessage(Store.Chat chat) {
         if (chat.audio == null) { copy("Mensagem", chat.body); return; }
-        if (isImage(chat)) { say("Use Baixar para salvar a imagem"); return; }
+        if (isImage(chat)) { say(getString(R.string.chat_use_download_image)); return; }
         Store.Chat original = audioMessage(chat);
         if (original == null) return;
         if (codecOf(original.audio) != VoiceCodec.VOICETASTIC) {
@@ -3891,14 +4102,14 @@ public final class MainActivity extends Activity {
         try {
             Uri uri = ClipboardAudio.save(this, bytes, wav);
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newUri(getContentResolver(), "Mensagem de voz", uri));
-            say("Áudio copiado");
+            say(getString(R.string.chat_audio_copied));
         } catch (IOException e) { say(e.getMessage()); }
     }
 
     private void selectForward(Store.Chat message) {
         if (!message.group.isEmpty()) {
-            new FitDialog(this).setMessage("Encaminhar compartilha o conteúdo em outro destino.")
-                    .setNegativeButton("Cancelar", null).setPositiveButton("Escolher destino", (dialog, which) -> forwardTargets(message)).show();
+            new FitDialog(this).setMessage(getString(R.string.chat_forward_note))
+                    .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.chat_choose_destination), (dialog, which) -> forwardTargets(message)).show();
         } else forwardTargets(message);
     }
 
@@ -3919,7 +4130,7 @@ public final class MainActivity extends Activity {
         boolean audio = false;
         for (Store.Chat message : messages) audio |= message.audio != null;
         Wire.Network from = messages.isEmpty() ? network : messages.get(0).net;
-        pickTarget(messages.size() > 1 ? "Encaminhar " + messages.size() + " mensagens" : "Encaminhar para", from, audio,
+        pickTarget(messages.size() > 1 ? getResources().getQuantityString(R.plurals.chat_forward_count, messages.size(), messages.size()) : getString(R.string.chat_forward_to), from, audio,
                 target -> forward(messages, target.net, target.peer, target.channel));
     }
 
@@ -3941,7 +4152,7 @@ public final class MainActivity extends Activity {
                 if (voice && group && thread.channel >= ManagedGroups.FIRST_CHANNEL) continue;
                 String name = group ? channelName(net, thread.channel) : nodeName(net, thread.peer);
                 recent.add(new ForwardTarget(net, thread.peer, thread.channel, name,
-                        (group ? "Canal" : "Conversa") + " · " + relativeTime(thread.time), thread.time, false));
+                        getString(group ? R.string.chat_target_channel_time : R.string.chat_target_conversation_time, relativeTime(thread.time)), thread.time, false));
             }
         }
         recent.sort((a, b) -> Long.compare(b.time, a.time));
@@ -3952,7 +4163,7 @@ public final class MainActivity extends Activity {
         for (Store.Node node : nodes) {
             if (!node.saved || isSelf(node.net, node.id)) continue;
             // Favourites and saved contacts always have their own section, even when also among the recent ones.
-            ForwardTarget target = new ForwardTarget(node.net, node.id, 0, node.label(), node.favorite ? "Favorito" : "Contato salvo", node.heard, true);
+            ForwardTarget target = new ForwardTarget(node.net, node.id, 0, node.label(), getString(node.favorite ? R.string.chat_favorite : R.string.chat_saved_contact), node.heard, true);
             listed.add(target.key());
             (node.favorite ? favorites : saved).add(target);
         }
@@ -3962,13 +4173,13 @@ public final class MainActivity extends Activity {
         for (Store.Node node : nodes) if (!node.saved && !isSelf(node.net, node.id) && node.heard > 0) heard.add(node);
         heard.sort((a, b) -> Long.compare(b.heard, a.heard));
         for (Store.Node node : heard) {
-            ForwardTarget target = new ForwardTarget(node.net, node.id, 0, node.label(), "Visto " + relativeTime(node.heard), node.heard, false);
+            ForwardTarget target = new ForwardTarget(node.net, node.id, 0, node.label(), getString(R.string.chat_seen, relativeTime(node.heard)), node.heard, false);
             if (listed.add(target.key())) nearby.add(target);
         }
         for (Wire.Network net : Wire.Network.values()) {
             for (int ch : knownChannels(net)) {
                 if (voice && ch >= ManagedGroups.FIRST_CHANNEL) continue;
-                ForwardTarget target = new ForwardTarget(net, BROADCAST, ch, channelName(net, ch), "Canal", 0, false);
+                ForwardTarget target = new ForwardTarget(net, BROADCAST, ch, channelName(net, ch), getString(R.string.chat_channel), 0, false);
                 if (listed.add(target.key())) channels.add(target);
             }
         }
@@ -3983,11 +4194,11 @@ public final class MainActivity extends Activity {
         header.addView(label(title, 18, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
         TextView close = label("✕", 18, DIM, false);
         close.setPadding(dp(10), dp(4), dp(6), dp(4));
-        close.setContentDescription("Fechar");
+        close.setContentDescription(getString(R.string.action_close));
         close.setOnClickListener(v -> dialog.dismiss());
         header.addView(close);
         frame.addView(header);
-        EditText search = field("Buscar contato, canal ou rede", "");
+        EditText search = field(getString(R.string.chat_search_targets), "");
         frame.addView(search);
         LinearLayout list = column();
         ScrollView scroller = new ScrollView(this);
@@ -3999,13 +4210,13 @@ public final class MainActivity extends Activity {
         fill[0] = () -> {
             list.removeAllViews();
             String query = search.getText().toString().trim().toLowerCase(Locale.getDefault());
-            targetSection(list, "recent", "Recentes", recentFinal, query, from, pick, fill[0]);
-            targetSection(list, "favorites", "Favoritos ★", favorites, query, from, pick, fill[0]);
-            targetSection(list, "saved", "Salvos", saved, query, from, pick, fill[0]);
-            targetSection(list, "nearby", "Contatos próximos", nearby, query, from, pick, fill[0]);
-            if (!query.isEmpty()) targetSection(list, "channels", "Canais", channels, query, from, pick, fill[0]);
+            targetSection(list, "recent", getString(R.string.chat_section_recent), recentFinal, query, from, pick, fill[0]);
+            targetSection(list, "favorites", getString(R.string.chat_section_favorites), favorites, query, from, pick, fill[0]);
+            targetSection(list, "saved", getString(R.string.chat_section_saved), saved, query, from, pick, fill[0]);
+            targetSection(list, "nearby", getString(R.string.chat_section_nearby), nearby, query, from, pick, fill[0]);
+            if (!query.isEmpty()) targetSection(list, "channels", getString(R.string.chat_section_channels), channels, query, from, pick, fill[0]);
             if (list.getChildCount() == 0) {
-                TextView empty = label(query.isEmpty() ? "Nenhuma conversa, contato ou nó ouvido ainda." : "Nada encontrado", 13, DIM, false);
+                TextView empty = label(getString(query.isEmpty() ? R.string.chat_targets_empty : R.string.chat_nothing_found), 13, DIM, false);
                 empty.setPadding(dp(4), dp(12), dp(4), dp(12));
                 list.addView(empty);
             }
@@ -4042,7 +4253,7 @@ public final class MainActivity extends Activity {
         heading.setBackground(ripple(shape(0x00000000, 0x00000000, 12)));
         heading.addView(label(title + " · " + shown.size(), 14, BLUE, true), new LinearLayout.LayoutParams(0, -2, 1));
         heading.addView(label(open ? "▾" : "▸", 18, DIM, false));
-        heading.setContentDescription(title + ", " + shown.size() + (open ? ", toque para ocultar" : ", toque para exibir"));
+        heading.setContentDescription(getString(open ? R.string.chat_section_hide_desc : R.string.chat_section_show_desc, title, shown.size()));
         if (query.isEmpty()) heading.setOnClickListener(v -> {
             prefs.edit().putBoolean("share-open-" + key, !open).apply();
             redraw.run();
@@ -4085,7 +4296,7 @@ public final class MainActivity extends Activity {
             bridge.setBackground(shape(withAlpha(ink, .12f), withAlpha(ink, .12f), 9));
             line.addView(bridge);
         }
-        line.setContentDescription(target.title + ", " + target.net.title + ", " + target.detail + (cross ? ", enviado pela outra rede" : ""));
+        line.setContentDescription(target.title + ", " + target.net.title + ", " + target.detail + (cross ? ", " + getString(R.string.chat_via_other_network) : ""));
         line.setOnClickListener(v -> pick.accept(target));
         return line;
     }
@@ -4098,7 +4309,7 @@ public final class MainActivity extends Activity {
         if (mesh == null) return;
         RadioSession radio = radio(net);
         if (radio == null || !radio.ready) {
-            say("Rádio " + net.title + " desconectado: o encaminhamento fica na fila até ele conectar");
+            say(getString(R.string.chat_forward_queued, net.title));
         }
         int sent = 0;
         try {
@@ -4130,7 +4341,7 @@ public final class MainActivity extends Activity {
             }
             network = net;
             choose(target, ch);
-            if (sent > 0 && messages.get(0).net != net) say("Encaminhada de " + messages.get(0).net.title + " para " + net.title);
+            if (sent > 0 && messages.get(0).net != net) say(getString(R.string.chat_forwarded_across, messages.get(0).net.title, net.title));
         } catch (IOException | RuntimeException e) { say(e.getMessage()); }
     }
 
@@ -4173,26 +4384,26 @@ public final class MainActivity extends Activity {
         boolean group = BROADCAST.equals(peer);
         String conversation = MessageNotifier.key(network, peer, channel);
         boolean muted = mesh != null && mesh.notifier.muted(conversation);
-        String[] options = {group ? "Configuração do grupo" : "Detalhes do contato", "Adicionar contato",
-                muted ? "Ativar notificações" : "Silenciar notificações", "Limpar histórico", "Compartilhar localização"};
-        new FitDialog(this).setTitle("Conversa").setItems(options, (d, i) -> {
+        String[] options = {getString(group ? R.string.chat_group_settings : R.string.chat_contact_details), getString(R.string.chat_add_contact),
+                getString(muted ? R.string.chat_unmute : R.string.chat_mute), getString(R.string.chat_clear_history), getString(R.string.chat_share_location)};
+        new FitDialog(this).setTitle(getString(R.string.chat_conversation)).setItems(options, (d, i) -> {
             if (i == 4) { locationSource(); return; }
             if (i == 0) { if (group) groupOptions(); else contactDetails(network, peer); }
             else if (i == 1) addContact();
             else if (i == 2) {
                 if (mesh == null) return;
                 mesh.notifier.setMuted(conversation, !muted);
-                say(muted ? "Notificações ativadas nesta conversa" : "Conversa silenciada");
+                say(getString(muted ? R.string.chat_notifications_on : R.string.chat_conversation_muted));
             }
             else if (mesh != null) confirmDelete(mesh.store.threadIds(network, peer, channel), true);
-        }).setNegativeButton("Fechar", null).show();
+        }).setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     private void confirmDelete(List<String> ids, boolean thread) {
-        if (ids.isEmpty()) { say("O histórico está vazio"); return; }
-        new FitDialog(this).setTitle(thread ? "Limpar histórico desta conversa?" : "Excluir esta mensagem?")
-                .setMessage("A exclusão é local neste aparelho.").setNegativeButton("Cancelar", null)
-                .setPositiveButton("Excluir", (d, i) -> {
+        if (ids.isEmpty()) { say(getString(R.string.chat_history_empty)); return; }
+        new FitDialog(this).setTitle(getString(thread ? R.string.chat_clear_history_title : R.string.chat_delete_message_title))
+                .setMessage(getString(R.string.chat_delete_local)).setNegativeButton(getString(R.string.action_cancel), null)
+                .setPositiveButton(getString(R.string.chat_delete_confirm), (d, i) -> {
                     if (mesh == null) return;
                     if (replying != null && ids.contains(replying.id)) { replying = null; refreshReply(); }
                     mesh.deleteMessages(ids);
@@ -4209,7 +4420,7 @@ public final class MainActivity extends Activity {
 
     private Store.Chat audioMessage(Store.Chat summary) {
         Store.Chat original = mesh == null ? null : mesh.store.chat(summary.id);
-        if (original == null || original.audio == null) { say("Áudio indisponível no histórico"); return null; }
+        if (original == null || original.audio == null) { say(getString(R.string.chat_audio_unavailable)); return null; }
         return original;
     }
 
@@ -4217,7 +4428,7 @@ public final class MainActivity extends Activity {
     private void chooseVoiceRetry(Store.Chat summary) {
         Store.Chat chat = audioMessage(summary);
         if (chat == null) return;
-        if (AudioDecClip.matches(chat.audio)) { say("AudioDec: formato antigo · não suportado"); return; }
+        if (AudioDecClip.matches(chat.audio)) { say(getString(R.string.chat_audiodec_unsupported)); return; }
         queueVoiceAgain(chat, chat.audio);
     }
 
@@ -4336,7 +4547,7 @@ public final class MainActivity extends Activity {
 
     /** Charge of a radio: the reported percent, or one estimated from the voltage (marked "≈"). */
     private String radioCharge(RadioSession radio) {
-        if (radio.externalPower) return "Na tomada";
+        if (radio.externalPower) return getString(R.string.chat_plugged_in);
         boolean appCalc = mesh != null && mesh.batteryProfile(radio.network).appCalc;
         if (!appCalc && radio.battery != null && radio.battery >= 0 && radio.battery <= 100) return radio.battery + "%";
         int estimate = mesh == null ? -1 : mesh.batteryPercent(radio.network);
@@ -4396,7 +4607,7 @@ public final class MainActivity extends Activity {
             text.setSpan(new android.text.style.ForegroundColorSpan(TEXT), 0, charge.length(), 0);
             text.append(" · ").append(voltage);
             if (!text.toString().equals(cardText[i].getText().toString())) cardText[i].setText(text);
-            ((View) cardText[i].getParent()).setContentDescription(net.title + ", bateria " + charge + ", " + voltage);
+            ((View) cardText[i].getParent()).setContentDescription(getString(R.string.chat_card_battery_desc, net.title, charge, voltage));
             int level = activityLevel(radio), current = cardBar[i].getProgress();
             if (level != current) cardBar[i].setProgress(level, cardShown[i] && level > current + 5);
             cardShown[i] = true;
@@ -4452,8 +4663,9 @@ public final class MainActivity extends Activity {
                 strongest = strongest == null ? node.rssi : Math.max(strongest, node.rssi);
             }
         }
-        String signal = weakest == null ? "" : weakest.equals(strongest) ? " · sinal " + weakest + " dBm" : " · sinal de " + weakest + " a " + strongest + " dBm";
-        return online + " de " + members.size() + " online estimado" + signal;
+        if (weakest == null) return getString(R.string.chat_group_online, online, members.size());
+        return weakest.equals(strongest) ? getString(R.string.chat_group_online_signal, online, members.size(), weakest)
+                : getString(R.string.chat_group_online_range, online, members.size(), weakest, strongest);
     }
 
     /**
@@ -4507,9 +4719,10 @@ public final class MainActivity extends Activity {
     }
 
     /** "há 25 min", "há 3 h", "há 2 d" or "agora". */
-    private static String ago(long time) {
+    private String ago(long time) {
         long minute = Math.max(0L, System.currentTimeMillis() - time) / 60_000L;
-        return minute == 0 ? "agora" : "há " + (minute < 60 ? minute + " min" : minute < 1440 ? minute / 60 + " h" : minute / 1440 + " d");
+        return minute == 0 ? getString(R.string.chat_ago_now) : minute < 60 ? getString(R.string.chat_ago_minutes, minute)
+                : minute < 1440 ? getString(R.string.chat_ago_hours, minute / 60) : getString(R.string.chat_ago_days, minute / 1440);
     }
 
     /** "(−84 dBm)", "(SNR 5,5 dB)" or "". */
@@ -4528,16 +4741,17 @@ public final class MainActivity extends Activity {
 
     /** "● Online (−84 dBm)" or "Visto há 25 min (−97 dBm)", as in messaging apps. */
     private String presence(Store.Node node) {
-        if (node == null || node.heard <= 0 || node.heard > System.currentTimeMillis() + 60_000L) return "Presença desconhecida";
+        if (node == null || node.heard <= 0 || node.heard > System.currentTimeMillis() + 60_000L) return getString(R.string.chat_presence_unknown);
         String signal = signalNote(node);
         String suffix = signal.isEmpty() ? "" : " " + signal;
         RadioSession session = radio(node.net);
         if (session == null || !session.ready) {
             String[] gateway = mesh == null ? null : mesh.viaGateway(node.net, node.id);
-            return (gateway != null ? "Pelo gateway " + gatewayName(gateway) : "Rádio desconectado") + " · visto " + ago(node.heard);
+            return gateway != null ? getString(R.string.chat_presence_gateway, gatewayName(gateway), ago(node.heard))
+                    : getString(R.string.chat_presence_radio_off, ago(node.heard));
         }
-        if (isOnline(node)) return "● Online" + suffix;
-        return "Visto " + ago(node.heard) + suffix + (livePresence(node.net) ? "" : " · perfil Economia");
+        if (isOnline(node)) return getString(R.string.chat_online) + suffix;
+        return getString(R.string.chat_seen, ago(node.heard)) + suffix + (livePresence(node.net) ? "" : " · " + getString(R.string.chat_saver_profile));
     }
 
     private String lastSignal(Store.Node node) {
@@ -4586,15 +4800,15 @@ public final class MainActivity extends Activity {
         if (managed != null) {
             switch (managed.state) {
                 case ManagedGroups.PENDING: return mesh.managed.admissionExpired(managed)
-                        ? "Solicitação sem resposta" : "Aguardando o administrador";
-                case ManagedGroups.REVOKED: return "Acesso revogado";
-                case ManagedGroups.ARCHIVE: return "Histórico local";
-                default: return managed.administrator() ? "Grupo fechado · Administrador" : "Grupo fechado · Membro";
+                        ? getString(R.string.chat_group_request_unanswered) : getString(R.string.chat_group_waiting_admin);
+                case ManagedGroups.REVOKED: return getString(R.string.chat_group_revoked);
+                case ManagedGroups.ARCHIVE: return getString(R.string.chat_group_local_history);
+                default: return getString(managed.administrator() ? R.string.chat_group_closed_admin : R.string.chat_group_closed_member);
             }
         }
         MeshService.Group group = mesh == null ? null : mesh.group(net, ch);
-        if (group != null) return group.members.size() + " membros cadastrados";
-        return ch == 0 ? "Canal público padrão do " + net.title : "Canal da rede";
+        if (group != null) return getResources().getQuantityString(R.plurals.chat_group_registered, group.members.size(), group.members.size());
+        return ch == 0 ? getString(R.string.chat_default_public_channel, net.title) : getString(R.string.chat_network_channel);
     }
 
     private String channelName(Wire.Network net, int ch) {
@@ -4604,7 +4818,7 @@ public final class MainActivity extends Activity {
         String name = session == null ? "" : session.channels.getOrDefault(ch, "");
         if (!name.isEmpty()) return name;
         if (ch == 0) return defaultChannelName(net, session);
-        return "Canal " + ch;
+        return getString(R.string.chat_channel_number, ch);
     }
 
 
@@ -4627,7 +4841,7 @@ public final class MainActivity extends Activity {
         if (mesh == null) return;
         if (!radioConfigured(net)) { openPage(4); return; }
         mesh.reconnectNow(net);
-        say("Reconectando ao rádio " + net.title + "…");
+        say(getString(R.string.chat_reconnecting, net.title));
     }
 
     /** "Rádio MeshCore desconectado · envio indisponível", with Reconectar, at the top of a list. */
@@ -4643,10 +4857,10 @@ public final class MainActivity extends Activity {
         card.addView(logo, new LinearLayout.LayoutParams(dp(16), dp(16)));
         LinearLayout copy = column();
         copy.setPadding(dp(10), 0, dp(6), 0);
-        copy.addView(label("Rádio " + net.title + " desconectado", 14, TEXT, true));
-        copy.addView(label("Envio indisponível para contatos " + net.title + " · o que você escrever fica na fila", 12, DIM, false));
+        copy.addView(label(getString(R.string.chat_radio_disconnected, net.title), 14, TEXT, true));
+        copy.addView(label(getString(R.string.chat_offline_queue, net.title), 12, DIM, false));
         card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
-        Button again = action(radioConfigured(net) ? "Reconectar" : "Conectar", false, () -> reconnectRadio(net));
+        Button again = action(getString(radioConfigured(net) ? R.string.chat_reconnect : R.string.chat_connect), false, () -> reconnectRadio(net));
         card.addView(again);
         parent.addView(card, spaced(-2));
     }
@@ -4716,19 +4930,19 @@ public final class MainActivity extends Activity {
         }
         if (shown == 0) {
             LinearLayout empty = card();
-            empty.addView(label(threadSearch.trim().isEmpty() ? (groupThreads ? "Nenhum grupo" : "Nenhuma mensagem direta") : "Nenhum resultado", 16, TEXT, true));
+            empty.addView(label(getString(threadSearch.trim().isEmpty() ? (groupThreads ? R.string.chat_no_groups : R.string.chat_no_direct) : R.string.chat_no_results), 16, TEXT, true));
             if (threadSearch.trim().isEmpty()) {
-                empty.addView(label("Aqui aparecem as conversas do Meshtastic e do MeshCore juntas, cada uma com o símbolo do seu protocolo.", 13, DIM, false));
-                if (!groupThreads) addOption(empty, action("Abrir contatos", false, () -> openPage(1)));
+                empty.addView(label(getString(R.string.chat_hybrid_empty_hint), 13, DIM, false));
+                if (!groupThreads) addOption(empty, action(getString(R.string.chat_open_contacts), false, () -> openPage(1)));
             }
             threadRows.addView(empty);
         }
         if (groupThreads) {
-            threadRows.addView(action("Entrar por link de convite", false, () -> joinGroup("")));
-            threadRows.addView(action("Abrir canal por número", false, () -> {
-                withNetwork("Abrir canal de qual rede?", net -> {
-                    EditText number = number("Canal (0 a 255)", 0);
-                    form("Abrir canal · " + net.title, number, "Abrir", () -> { network = net; choose(BROADCAST, bounded(number.getText().toString(), 0, 255)); });
+            threadRows.addView(action(getString(R.string.chat_join_by_invite), false, () -> joinGroup("")));
+            threadRows.addView(action(getString(R.string.chat_open_channel_number), false, () -> {
+                withNetwork(getString(R.string.chat_open_channel_which_network), net -> {
+                    EditText number = number(getString(R.string.chat_channel_range), 0);
+                    form(getString(R.string.chat_open_channel_on, net.title), number, getString(R.string.action_open), () -> { network = net; choose(BROADCAST, bounded(number.getText().toString(), 0, 255)); });
                 });
             }));
         }
@@ -4770,10 +4984,10 @@ public final class MainActivity extends Activity {
                 groups.remove(thread.channel);
             }
             for (int ch : groups) if (matchesSearch(channelName(network, ch))) threadRow(channelName(network, ch), groupStatus(network, ch), 0, false, () -> choose(BROADCAST, ch), null, network, null, BROADCAST, ch);
-            threadRows.addView(action("Entrar por link de convite", false, () -> joinGroup("")));
-            threadRows.addView(action("Abrir canal por número", false, () -> {
-                EditText number = number("Canal (0 a 255)", 0);
-                form("Abrir canal", number, "Abrir", () -> choose(BROADCAST, bounded(number.getText().toString(), 0, 255)));
+            threadRows.addView(action(getString(R.string.chat_join_by_invite), false, () -> joinGroup("")));
+            threadRows.addView(action(getString(R.string.chat_open_channel_number), false, () -> {
+                EditText number = number(getString(R.string.chat_channel_range), 0);
+                form(getString(R.string.chat_open_channel), number, getString(R.string.action_open), () -> choose(BROADCAST, bounded(number.getText().toString(), 0, 255)));
             }));
         } else {
             java.util.Set<String> displayed = new java.util.HashSet<>();
@@ -4788,10 +5002,10 @@ public final class MainActivity extends Activity {
             }
             if (displayed.isEmpty()) {
                 LinearLayout empty = card();
-                empty.addView(label(threadSearch.trim().isEmpty() ? "Nenhuma mensagem direta" : "Nenhum resultado", 16, TEXT, true));
+                empty.addView(label(getString(threadSearch.trim().isEmpty() ? R.string.chat_no_direct : R.string.chat_no_results), 16, TEXT, true));
                 if (threadSearch.trim().isEmpty()) {
-                    empty.addView(label("Abra um contato na aba Contatos para começar uma conversa.", 13, DIM, false));
-                    addOption(empty, action("Abrir contatos", false, () -> openPage(1)));
+                    empty.addView(label(getString(R.string.chat_direct_empty_hint), 13, DIM, false));
+                    addOption(empty, action(getString(R.string.chat_open_contacts), false, () -> openPage(1)));
                 }
                 threadRows.addView(empty);
             }
@@ -4826,7 +5040,7 @@ public final class MainActivity extends Activity {
         TextView avatar = avatar(title, 46, false);
         if (details != null) {
             avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            avatar.setContentDescription("Detalhes de " + title);
+            avatar.setContentDescription(getString(R.string.chat_details_of, title));
             avatar.setOnClickListener(view -> details.run());
         }
         boolean app = peerId != null && usesApp(net, peerId);
@@ -4905,16 +5119,16 @@ public final class MainActivity extends Activity {
         heading.setPadding(0, dp(10), 0, dp(4));
         if (discoveredOpen) {
             heading.addView(action("‹", false, () -> showDiscovered(false)));
-            TextView title = label("Contatos descobertos", 21, TEXT, true);
+            TextView title = label(getString(R.string.contact_discovered), 21, TEXT, true);
             title.setPadding(dp(10), 0, 0, 0);
             heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         } else {
-            heading.addView(label("Contatos", 23, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-            heading.addView(iconAction(R.drawable.ic_person_add, "Adicionar contato", ACCENT, BG, this::addContact),
+            heading.addView(label(getString(R.string.contact_title), 23, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+            heading.addView(iconAction(R.drawable.ic_person_add, getString(R.string.contact_add), ACCENT, BG, this::addContact),
                     new LinearLayout.LayoutParams(dp(48), dp(48)));
         }
         top.addView(heading);
-        EditText search = field(discoveredOpen ? "Buscar nos nós ouvidos" : "Buscar contatos", contactSearch);
+        EditText search = field(discoveredOpen ? getString(R.string.contact_search_heard) : getString(R.string.contact_search), contactSearch);
         search.setBackground(shape(PANEL, LINE, 13));
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
@@ -4993,10 +5207,10 @@ public final class MainActivity extends Activity {
         List<Store.Node> discovered = discoveredNodes();
         LinearLayout shortcuts = card();
         shortcuts.setPadding(dp(6), dp(6), dp(6), dp(6));
-        shortcut(shortcuts, R.drawable.ic_radar, BLUE, "Contatos descobertos",
-                discovered.isEmpty() ? "Nenhum nó novo ouvido" : discovered.size() + (discovered.size() == 1 ? " nó ouvido na malha" : " nós ouvidos na malha"),
+        shortcut(shortcuts, R.drawable.ic_radar, BLUE, getString(R.string.contact_discovered),
+                discovered.isEmpty() ? getString(R.string.contact_no_new_node) : getResources().getQuantityString(R.plurals.contact_heard_on_mesh, discovered.size(), discovered.size()),
                 () -> showDiscovered(true));
-        shortcut(shortcuts, R.drawable.ic_person_add, ACCENT, "Adicionar contato", "Chave pública, link ou QR code", this::addContact);
+        shortcut(shortcuts, R.drawable.ic_person_add, ACCENT, getString(R.string.contact_add), getString(R.string.contact_add_detail), this::addContact);
         contactRows.addView(shortcuts, spaced(-2));
         for (Wire.Network net : shownNetworks()) {
             if (!radioReady(net) && radioConfigured(net)) offlineCard(contactRows, net);
@@ -5023,9 +5237,9 @@ public final class MainActivity extends Activity {
             header.setPadding(dp(14), dp(8), dp(10), dp(8));
             header.setBackground(ripple(shape(PANEL, PANEL, 12)));
             header.setFocusable(true);
-            header.addView(label("Favoritos ★ · " + favorites.size(), 14, BLUE, true), new LinearLayout.LayoutParams(0, -2, 1));
+            header.addView(label(getString(R.string.contact_favorites_count, favorites.size()), 14, BLUE, true), new LinearLayout.LayoutParams(0, -2, 1));
             header.addView(label(open ? "▾" : "▸", 18, DIM, false));
-            header.setContentDescription("Favoritos, " + favorites.size() + (open ? ", toque para ocultar" : ", toque para exibir"));
+            header.setContentDescription(getString(open ? R.string.contact_favorites_hide_desc : R.string.contact_favorites_show_desc, favorites.size()));
             header.setOnClickListener(v -> {
                 prefs.edit().putBoolean("contacts-favorites-open", !open).apply();
                 contactSignature = "";
@@ -5038,13 +5252,13 @@ public final class MainActivity extends Activity {
         if (saved.isEmpty() && !favorites.isEmpty()) return;
         LinearLayout list = card();
         list.setPadding(dp(6), dp(10), dp(6), dp(8));
-        TextView heading = label(favorites.isEmpty() ? "Listado por nome" : "Outros contatos", 14, BLUE, true);
+        TextView heading = label(favorites.isEmpty() ? getString(R.string.contact_listed_by_name) : getString(R.string.contact_other_contacts), 14, BLUE, true);
         heading.setPadding(dp(14), 0, 0, dp(4));
         list.addView(heading);
         if (saved.isEmpty()) {
             TextView empty = label(contactSearch.trim().isEmpty()
-                    ? "Nenhum contato salvo. Abra Contatos descobertos para salvar quem a malha já ouviu, ou adicione por chave pública."
-                    : "Nenhum contato encontrado", 14, DIM, false);
+                    ? getString(R.string.contact_none_saved)
+                    : getString(R.string.contact_none_found), 14, DIM, false);
             empty.setPadding(dp(14), dp(6), dp(14), dp(10));
             list.addView(empty);
         }
@@ -5077,18 +5291,17 @@ public final class MainActivity extends Activity {
         boolean ready = false, busy = false;
         for (Wire.Network net : shownNetworks()) { ready |= radioReady(net); busy |= discovering.contains(net); }
         LinearLayout intro = card();
-        intro.addView(label((hybrid ? "Nós que os rádios Meshtastic e MeshCore ouviram" : "Nós que o rádio " + network.title + " ouviu")
-                + " na malha e que ainda não estão nos seus contatos. "
-                + "O próprio rádio não aparece. A busca envia um único pacote pedindo que os nós se apresentem.", 13, DIM, false));
-        Button find = action(busy ? "Buscando novos contatos…" : "Buscar novos contatos", true, this::discoverContacts);
+        intro.addView(label(hybrid ? getString(R.string.contact_discovered_intro_hybrid)
+                : getString(R.string.contact_discovered_intro, network.title), 13, DIM, false));
+        Button find = action(busy ? getString(R.string.contact_searching_new) : getString(R.string.contact_search_new), true, this::discoverContacts);
         find.setEnabled(ready && !busy);
         find.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_radar, 0, 0, 0);
         find.setCompoundDrawableTintList(ColorStateList.valueOf(ON_ACCENT));
         find.setCompoundDrawablePadding(dp(8));
         addOption(intro, find);
         if (!ready) {
-            intro.addView(label((hybrid ? "Conecte um rádio" : "Conecte o rádio " + network.title) + " para buscar.", 13, RECORDING, false));
-            addOption(intro, action("Abrir conexões", false, () -> openPage(4)));
+            intro.addView(label(hybrid ? getString(R.string.contact_connect_any_to_search) : getString(R.string.contact_connect_to_search, network.title), 13, RECORDING, false));
+            addOption(intro, action(getString(R.string.contact_open_connections), false, () -> openPage(4)));
         } else if (busy) {
             ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
             progress.setIndeterminate(true);
@@ -5100,11 +5313,11 @@ public final class MainActivity extends Activity {
         for (Store.Node node : discoveredNodes()) if (contactMatches(node)) found.add(node);
         LinearLayout list = card();
         list.setPadding(dp(6), dp(10), dp(6), dp(8));
-        TextView heading = label("Ouvidos recentemente · " + found.size(), 14, BLUE, true);
+        TextView heading = label(getString(R.string.contact_recently_heard, found.size()), 14, BLUE, true);
         heading.setPadding(dp(14), 0, 0, dp(4));
         list.addView(heading);
         if (found.isEmpty()) {
-            TextView empty = label("Nenhum nó novo. Toque em Buscar novos contatos ou aguarde o rádio ouvir a malha.", 14, DIM, false);
+            TextView empty = label(getString(R.string.contact_no_new_nodes_hint), 14, DIM, false);
             empty.setPadding(dp(14), dp(6), dp(14), dp(10));
             list.addView(empty);
         }
@@ -5127,16 +5340,16 @@ public final class MainActivity extends Activity {
         if (!hybrid) { discoverContacts(network); return; }
         boolean any = false;
         for (Wire.Network net : Wire.Network.values()) if (radioReady(net)) { discoverContacts(net); any = true; }
-        if (!any) say("Conecte um rádio para buscar");
+        if (!any) say(getString(R.string.contact_connect_any_search));
     }
 
     private void discoverContacts(Wire.Network net) {
         RadioSession active = radio(net);
-        if (active == null || !active.ready) { say("Conecte o rádio " + net.title); return; }
+        if (active == null || !active.ready) { say(getString(R.string.contact_connect_radio, net.title)); return; }
         long now = SystemClock.elapsedRealtime();
         Long last = lastDiscovery.get(net);
         if (last != null && now - last < 60_000) {
-            say("Aguarde " + ((60_000 - (now - last)) / 1000 + 1) + " s para buscar de novo");
+            say(getString(R.string.contact_wait_search, (60_000 - (now - last)) / 1000 + 1));
             return;
         }
         lastDiscovery.put(net, now);
@@ -5144,7 +5357,7 @@ public final class MainActivity extends Activity {
         refreshContacts();
         active.discoverNodes(ok -> {
             if (isDestroyed()) return;
-            say(ok ? "Pedido enviado · os nós aparecem à medida que respondem" : "O rádio não aceitou o pedido de busca");
+            say(ok ? getString(R.string.contact_search_sent) : getString(R.string.contact_search_refused));
             // Answers keep arriving for a while; the indicator only shows that the request is recent.
             handler.postDelayed(() -> {
                 discovering.remove(net);
@@ -5201,24 +5414,25 @@ public final class MainActivity extends Activity {
         line.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         // Fixed right column with "online" or the last time heard, aligned in every row.
         boolean online = isOnline(node);
-        TextView seen = label(online ? "● online" : shortSeen(node), 11, online ? ACCENT : DIM, online);
+        TextView seen = label(online ? getString(R.string.contact_online) : shortSeen(node), 11, online ? ACCENT : DIM, online);
         seen.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         seen.setSingleLine(true);
         shrinkToFit(seen, 8);
         line.addView(seen, new LinearLayout.LayoutParams(dp(58), -2));
         if (discovered) {
-            line.addView(iconAction(R.drawable.ic_person_add, "Salvar " + node.label() + " nos contatos", ACCENT, PANEL,
+            line.addView(iconAction(R.drawable.ic_person_add, getString(R.string.contact_save_desc, node.label()), ACCENT, PANEL,
                     () -> saveContact(node, true)), new LinearLayout.LayoutParams(dp(44), dp(44)));
         }
         // A tap opens the private conversation; details stay in the long-press menu.
-        line.setContentDescription(node.label() + ", " + node.net.title + (usesApp(node.net, node.id) ? ", usa o Mesh Unity" : "")
-                + (where == null ? "" : ", " + where) + ", " + seenLabel(node) + ". Toque para conversar; toque longo para mais opções");
+        line.setContentDescription(getString(R.string.contact_line_desc, node.label() + ", " + node.net.title
+                + (usesApp(node.net, node.id) ? ", " + getString(R.string.contact_uses_app_lower) : "")
+                + (where == null ? "" : ", " + where) + ", " + seenLabel(node)));
         line.setOnClickListener(view -> {
             network = node.net;
             choose(node.id, 0);
         });
         line.setOnLongClickListener(view -> {
-            String[] options = {"Conversa privada", node.saved ? "Remover dos contatos" : "Salvar nos contatos", "Detalhes"};
+            String[] options = {getString(R.string.contact_private_chat), node.saved ? getString(R.string.contact_remove_from_contacts) : getString(R.string.contact_save_to_contacts), getString(R.string.contact_details)};
             new FitDialog(this).setTitle(node.label()).setItems(options, (d, i) -> {
                 if (i == 0) { network = node.net; choose(node.id, 0); }
                 else if (i == 1) saveContact(node, !node.saved);
@@ -5243,12 +5457,12 @@ public final class MainActivity extends Activity {
         Store.RadioContact row = radioRows.get(node.net.name() + ":" + node.id);
         if (row == null && !radioKnown.contains(node.net)) return null;
         if (row != null && row.pending()) {
-            if (!row.error.isEmpty()) return "alteração no rádio falhou";
-            return row.state == Store.RADIO_PENDING_REMOVE ? "aguardando remoção do rádio"
-                    : row.state == Store.RADIO_PENDING_ADD ? "aguardando gravação no rádio" : "favorito do rádio aguardando";
+            if (!row.error.isEmpty()) return getString(R.string.contact_where_failed);
+            return row.state == Store.RADIO_PENDING_REMOVE ? getString(R.string.contact_where_pending_remove)
+                    : row.state == Store.RADIO_PENDING_ADD ? getString(R.string.contact_where_pending_add) : getString(R.string.contact_where_pending_favorite);
         }
-        if (row != null && row.state == Store.RADIO_ON) return row.radioFavorite ? "no rádio, favorito do rádio" : "no rádio";
-        return "só no app";
+        if (row != null && row.state == Store.RADIO_ON) return row.radioFavorite ? getString(R.string.contact_where_radio_favorite) : getString(R.string.contact_where_radio);
+        return getString(R.string.contact_where_app_only);
     }
 
     /** Small mark after the name: antenna (in the radio), faded antenna (only here), clock (waiting) or red clock (failed). */
@@ -5276,22 +5490,21 @@ public final class MainActivity extends Activity {
         icon.setImageResource(R.drawable.ic_antenna);
         icon.setImageTintList(ColorStateList.valueOf(ACCENT));
         head.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        String text = slots == null ? "Memória do rádio " + net.title + ": conecte o rádio para conferir"
-                : "Memória do rádio " + net.title + ": " + slots[0] + " de " + (slots[2] == 1 ? "≈" : "") + slots[1]
-                + (net == Wire.Network.MESHTASTIC ? " nós" : " contatos") + " · " + Math.max(0, slots[1] - slots[0]) + " livres";
+        String text = slots == null ? getString(R.string.contact_memory_connect, net.title)
+                : getString(net == Wire.Network.MESHTASTIC ? R.string.contact_memory_nodes : R.string.contact_memory_contacts, net.title, slots[0],
+                (slots[2] == 1 ? "≈" : "") + slots[1], Math.max(0, slots[1] - slots[0]));
         TextView title = label(text, 14, TEXT, true);
         title.setPadding(dp(10), 0, 0, 0);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         card.addView(head);
-        if (slots != null && slots[2] == 1) card.addView(label("O Meshtastic não informa o tamanho da memória: o número é estimado pela placa. "
-                + "Quando ela enche, o rádio apaga o nó mais antigo que não é favorito do rádio; no app ele continua.", 12, DIM, false));
+        if (slots != null && slots[2] == 1) card.addView(label(getString(R.string.contact_memory_estimated), 12, DIM, false));
         if (pending[0] > 0) {
             boolean connected = slots != null;
-            card.addView(label(pending[0] + (pending[0] == 1 ? " alteração aguardando o rádio" : " alterações aguardando o rádio")
-                    + (connected ? "" : " · aplicadas quando ele conectar"), 13, BLUE, false));
+            card.addView(label(getResources().getQuantityString(R.plurals.contact_pending_changes, pending[0], pending[0])
+                    + (connected ? "" : " · " + getString(R.string.contact_applied_on_connect)), 13, BLUE, false));
             if (pending[1] > 0) {
-                card.addView(label(pending[1] + (pending[1] == 1 ? " falhou: " : " falharam: ") + mesh.radioPendingError(net), 13, RECORDING, false));
-                addOption(card, action("Tentar de novo", false, () -> { mesh.retryRadioChanges(net); say("Tentando de novo"); }));
+                card.addView(label(getResources().getQuantityString(R.plurals.contact_changes_failed, pending[1], pending[1], mesh.radioPendingError(net)), 13, RECORDING, false));
+                addOption(card, action(getString(R.string.contact_try_again), false, () -> { mesh.retryRadioChanges(net); say(getString(R.string.contact_trying_again)); }));
             }
         }
         return card;
@@ -5301,12 +5514,12 @@ public final class MainActivity extends Activity {
     private void writeToRadio(Wire.Network net, String id, String name, String prefix) {
         if (mesh == null) return;
         if (mesh.store.publicKey(net, id).length() != 64) {
-            say(prefix + "falta a chave pública do contato para gravá-lo no rádio");
+            say(prefix + getString(R.string.contact_key_missing_lower));
             return;
         }
         if (mesh.radioFull(net)) { roomDialog(net, id, name); return; }
         mesh.radioAdd(net, id);
-        say(prefix + (mesh.radioContactsKnown(net) ? "gravando no rádio " + net.title + "…" : "será gravado no rádio " + net.title + " quando ele conectar"));
+        say(prefix + getString(mesh.radioContactsKnown(net) ? R.string.contact_writing_to_radio : R.string.contact_will_write_to_radio, net.title));
     }
 
     /** Memory full: the radio's contacts least recently heard (never favourites or members of closed groups). */
@@ -5314,16 +5527,15 @@ public final class MainActivity extends Activity {
         List<Store.Node> candidates = mesh.roomCandidates(net, 8);
         int[] slots = mesh.radioSlots(net);
         boolean meshtastic = net == Wire.Network.MESHTASTIC;
-        String intro = "A memória do rádio " + net.title + " está cheia" + (slots == null ? "" : " (" + slots[0] + " de " + slots[1] + ")")
-                + ". Para gravar " + name + ", escolha quem sai do rádio. Eles continuam no app e podem ser gravados de novo depois.";
-        AlertDialog.Builder dialog = new FitDialog(this).setTitle("Memória do rádio cheia").setNegativeButton("Cancelar", null);
-        if (meshtastic) dialog.setNeutralButton("Gravar assim mesmo", (d, i) -> {
+        String intro = slots == null ? getString(R.string.contact_memory_full_intro, net.title, name)
+                : getString(R.string.contact_memory_full_intro_count, net.title, name, slots[0], slots[1]);
+        AlertDialog.Builder dialog = new FitDialog(this).setTitle(getString(R.string.contact_memory_full_title)).setNegativeButton(getString(R.string.action_cancel), null);
+        if (meshtastic) dialog.setNeutralButton(getString(R.string.contact_write_anyway), (d, i) -> {
             mesh.radioAdd(net, id);
-            say("Gravando · o rádio apaga o nó mais antigo que não é favorito dele");
+            say(getString(R.string.contact_writing_oldest_dropped));
         });
         if (candidates.isEmpty()) {
-            dialog.setMessage(intro + "\n\nNão há sugestões: os contatos do rádio são favoritos ou membros de grupos fechados. "
-                    + "Remova algum pela página dele.").show();
+            dialog.setMessage(intro + "\n\n" + getString(R.string.contact_no_room_suggestions)).show();
             return;
         }
         String[] items = new String[candidates.size()];
@@ -5333,12 +5545,12 @@ public final class MainActivity extends Activity {
         TextView header = label(intro, 14, TEXT, false);
         header.setPadding(dp(22), dp(14), dp(22), dp(4));
         dialog.setCustomTitle(header).setMultiChoiceItems(items, chosen, (d, which, on) -> chosen[which] = on)
-                .setPositiveButton("Remover e gravar", (d, i) -> {
+                .setPositiveButton(getString(R.string.contact_remove_and_write), (d, i) -> {
                     int removed = 0;
                     for (int k = 0; k < chosen.length; k++) if (chosen[k]) { mesh.radioRemove(net, candidates.get(k).id); removed++; }
-                    if (removed == 0) { say("Escolha ao menos um contato para sair do rádio"); return; }
+                    if (removed == 0) { say(getString(R.string.contact_choose_one_to_remove)); return; }
                     mesh.radioAdd(net, id);
-                    say(removed + (removed == 1 ? " contato sai" : " contatos saem") + " do rádio e " + name + " é gravado");
+                    say(getResources().getQuantityString(R.plurals.contact_removed_and_written, removed, removed, name));
                 }).show();
     }
 
@@ -5346,54 +5558,53 @@ public final class MainActivity extends Activity {
     private void fillRadioSection(LinearLayout box, Wire.Network net, Store.Node node) {
         if (mesh == null) return;
         box.removeAllViews();
-        box.addView(label("Memória do rádio " + net.title, 15, TEXT, true));
+        box.addView(label(getString(R.string.contact_radio_memory, net.title), 15, TEXT, true));
         Store.RadioContact row = mesh.radioContact(net, node.id);
         boolean known = mesh.radioContactsKnown(net), meshtastic = net == Wire.Network.MESHTASTIC;
         String state;
         int color = DIM;
         if (row == null || row.state == Store.RADIO_APP_ONLY) {
-            state = known || row != null ? "Só no app: o rádio não guarda este contato" : "Conecte o rádio " + net.title + " para conferir se ele guarda este contato";
+            state = known || row != null ? getString(R.string.contact_state_app_only) : getString(R.string.contact_state_connect_to_check, net.title);
             if (row != null && !row.error.isEmpty() && !row.pending()) state += ". " + row.error + ".";
         } else if (row.state == Store.RADIO_ON) {
-            state = "No rádio" + (row.radioFavorite ? " · favorito do rádio ★ (o rádio nunca o apaga)" : "")
-                    + (row.seen > 0 ? " · conferido em " + new java.text.SimpleDateFormat("dd/MM HH:mm", PT_BR).format(new Date(row.seen)) : "");
+            state = getString(R.string.contact_state_on_radio) + (row.radioFavorite ? " · " + getString(R.string.contact_state_radio_favorite) : "")
+                    + (row.seen > 0 ? " · " + getString(R.string.contact_state_checked_at, new java.text.SimpleDateFormat("dd/MM HH:mm", PT_BR).format(new Date(row.seen))) : "");
             color = ACCENT;
-        } else state = row.state == Store.RADIO_PENDING_ADD ? "Aguardando gravação no rádio" : "Aguardando remoção do rádio";
+        } else state = row.state == Store.RADIO_PENDING_ADD ? getString(R.string.contact_state_pending_add) : getString(R.string.contact_state_pending_remove);
         if (row != null && row.wantFavorite >= 0 && (row.wantFavorite == 1) != row.radioFavorite) {
-            state += row.wantFavorite == 1 ? " · favorito do rádio aguardando" : " · desfavoritar no rádio aguardando";
+            state += " · " + getString(row.wantFavorite == 1 ? R.string.contact_where_pending_favorite : R.string.contact_unfavorite_pending);
         }
         boolean pending = row != null && row.pending();
         if (pending) {
             color = BLUE;
-            if (!known) state += " · aplicado quando o rádio conectar";
+            if (!known) state += " · " + getString(R.string.contact_applied_when_radio_connects);
         }
         box.addView(label(state, 13, color, false));
         if (pending && !row.error.isEmpty()) {
-            box.addView(label("Última tentativa falhou: " + row.error + (row.tries >= 3 ? ". Tentativas automáticas suspensas." : ". Tenta de novo na próxima conexão."),
+            box.addView(label(getString(row.tries >= 3 ? R.string.contact_last_try_failed_stopped : R.string.contact_last_try_failed_retry, row.error),
                     13, RECORDING, false));
         }
         Runnable redraw = () -> fillRadioSection(box, net, node);
         if (pending) {
-            if (!row.error.isEmpty()) addOption(box, action("Tentar de novo", false, () -> { mesh.retryRadioChanges(net); redraw.run(); }));
-            addOption(box, action("Cancelar alteração pendente", false, () -> { mesh.cancelRadioChange(net, node.id); redraw.run(); }));
+            if (!row.error.isEmpty()) addOption(box, action(getString(R.string.contact_try_again), false, () -> { mesh.retryRadioChanges(net); redraw.run(); }));
+            addOption(box, action(getString(R.string.contact_cancel_pending), false, () -> { mesh.cancelRadioChange(net, node.id); redraw.run(); }));
         } else if (row != null && row.state == Store.RADIO_ON) {
-            if (meshtastic) addOption(box, action(row.radioFavorite ? "Desfavoritar no rádio" : "Favoritar no rádio", true, () -> {
+            if (meshtastic) addOption(box, action(row.radioFavorite ? getString(R.string.contact_radio_unfavorite) : getString(R.string.contact_radio_favorite), true, () -> {
                 mesh.radioFavorite(net, node.id, !row.radioFavorite);
                 redraw.run();
             }));
-            Button remove = action("Remover do rádio", false, () -> new FitDialog(this).setTitle("Remover " + node.label() + " do rádio?")
-                    .setMessage("O contato sai da memória do rádio " + net.title + " e continua no app, com nome, grupos e conversas."
-                            + (meshtastic ? " O Meshtastic volta a guardá-lo se ouvir o nó de novo." : ""))
-                    .setNegativeButton("Cancelar", null).setPositiveButton("Remover", (d, i) -> {
+            Button remove = action(getString(R.string.contact_remove_from_radio), false, () -> new FitDialog(this).setTitle(getString(R.string.contact_remove_from_radio_title, node.label()))
+                    .setMessage(getString(meshtastic ? R.string.contact_remove_from_radio_msg_mt : R.string.contact_remove_from_radio_msg, net.title))
+                    .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.action_remove), (d, i) -> {
                         mesh.radioRemove(net, node.id);
                         redraw.run();
                     }).show());
             remove.setTextColor(RECORDING);
             addOption(box, remove);
         } else {
-            addOption(box, action("Cadastrar no rádio", true, () -> { writeToRadio(net, node.id, node.label(), ""); redraw.run(); }));
-            if (meshtastic) addOption(box, action("Favoritar no rádio", false, () -> {
-                if (mesh.store.publicKey(net, node.id).length() != 64) { say("Falta a chave pública do contato para gravá-lo no rádio"); return; }
+            addOption(box, action(getString(R.string.contact_write_to_radio), true, () -> { writeToRadio(net, node.id, node.label(), ""); redraw.run(); }));
+            if (meshtastic) addOption(box, action(getString(R.string.contact_radio_favorite), false, () -> {
+                if (mesh.store.publicKey(net, node.id).length() != 64) { say(getString(R.string.contact_key_missing)); return; }
                 mesh.radioFavorite(net, node.id, true);
                 redraw.run();
             }));
@@ -5496,9 +5707,9 @@ public final class MainActivity extends Activity {
     /** "Convidar" (or "Convidado" once sent, to send again); {@code iconOnly} for the conversation list. */
     private LinearLayout inviteChip(Store.Node node, boolean iconOnly) {
         boolean sent = invitedAt(node.net, node.id) > 0;
-        LinearLayout invite = badge(R.drawable.ic_send, iconOnly ? "" : sent ? "Convidado" : "Convidar", sent ? DIM : ACCENT, true);
+        LinearLayout invite = badge(R.drawable.ic_send, iconOnly ? "" : sent ? getString(R.string.contact_invited) : getString(R.string.contact_invite), sent ? DIM : ACCENT, true);
         invite.setFocusable(true);
-        invite.setContentDescription((sent ? "Convidar de novo " : "Convidar ") + node.label() + " para o Mesh Unity");
+        invite.setContentDescription(getString(sent ? R.string.contact_invite_again_desc : R.string.contact_invite_desc, node.label()));
         invite.setOnClickListener(view -> inviteDialog(node));
         return invite;
     }
@@ -5514,7 +5725,7 @@ public final class MainActivity extends Activity {
         circle.setColor(ACCENT);
         circle.setStroke(dp(2), PANEL);
         mark.setBackground(circle);
-        mark.setContentDescription("Usa o Mesh Unity");
+        mark.setContentDescription(getString(R.string.contact_uses_app));
         return mark;
     }
 
@@ -5523,14 +5734,14 @@ public final class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         if (node.heard <= 0 || node.heard > now + 60_000L) return "—";
         long age = now - node.heard;
-        if (age < 60_000L) return "agora";
+        if (age < 60_000L) return getString(R.string.contact_seen_now);
         if (age < 3_600_000L) return age / 60_000L + " min";
         java.util.Calendar today = java.util.Calendar.getInstance(), then = java.util.Calendar.getInstance();
         then.setTimeInMillis(node.heard);
         if (today.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR)) {
             int days = today.get(java.util.Calendar.DAY_OF_YEAR) - then.get(java.util.Calendar.DAY_OF_YEAR);
             if (days == 0) return DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(node.heard));
-            if (days == 1) return "ontem";
+            if (days == 1) return getString(R.string.contact_seen_yesterday_short);
         }
         return new java.text.SimpleDateFormat("dd/MM", PT_BR).format(new Date(node.heard));
     }
@@ -5550,7 +5761,7 @@ public final class MainActivity extends Activity {
         platformBanner.setGravity(Gravity.CENTER_VERTICAL);
         platformBanner.setPadding(dp(10), dp(5), dp(4), dp(5));
         platformBanner.setBackground(shape(PANEL, LINE, 12));
-        TextView note = label("Áudio e grupos fechados precisam do Mesh Unity do outro lado", 11, DIM, false);
+        TextView note = label(getString(R.string.contact_banner_needs_app), 11, DIM, false);
         // Wraps as far as it needs: with a large system font two lines cut the end of the sentence.
         platformBanner.addView(note, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout invite = inviteChip(node, false);
@@ -5560,7 +5771,7 @@ public final class MainActivity extends Activity {
         TextView close = label("×", 16, DIM, false);
         close.setGravity(Gravity.CENTER);
         close.setPadding(0, 0, 0, 0);
-        close.setContentDescription("Ocultar aviso");
+        close.setContentDescription(getString(R.string.contact_hide_notice));
         close.setBackground(ripple(shape(PANEL, PANEL, 14)));
         close.setOnClickListener(view -> {
             prefs.edit().putBoolean(hiddenKey, true).apply();
@@ -5573,10 +5784,10 @@ public final class MainActivity extends Activity {
     private void inviteDialog(Store.Node node) {
         if (mesh == null) return;
         int limit = node.net == Wire.Network.MESHCORE ? 145 : 200;
-        String text = "Oi! Uso o Mesh Unity com rádio " + node.net.title
-                + ": áudio, grupos e mapa pela malha. Baixe: " + PROJECT_URL.replace("https://", "");
+        String text = "Oi! Uso o Mesh Unity com rádio " + node.net.title // protocolo
+                + ": áudio, grupos e mapa pela malha. Baixe: " + PROJECT_URL.replace("https://", ""); // protocolo
         LinearLayout box = formFields();
-        EditText message = field("Mensagem do convite", text);
+        EditText message = field(getString(R.string.contact_invite_message), text);
         message.setSingleLine(false);
         message.setMaxLines(5);
         message.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -5596,14 +5807,14 @@ public final class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable s) { }
         });
         count.run();
-        form("Convidar " + node.label() + " para o Mesh Unity", box, "Enviar convite", () -> {
+        form(getString(R.string.contact_invite_desc, node.label()), box, getString(R.string.contact_send_invite), () -> {
             String body = message.getText().toString().trim();
-            if (body.isEmpty()) throw new IllegalArgumentException("Escreva o convite");
-            if (Wire.utf(body).length > limit) throw new IllegalArgumentException("Limite de " + limit + " bytes");
+            if (body.isEmpty()) throw new IllegalArgumentException(getString(R.string.contact_write_invite));
+            if (Wire.utf(body).length > limit) throw new IllegalArgumentException(getString(R.string.contact_byte_limit, limit));
             mesh.sendText(node.net, node.id, 0, body, false);
             mesh.store.invited(node.net, node.id, System.currentTimeMillis());
             platformsRead = -10_000L;
-            say("Convite enviado a " + node.label());
+            say(getString(R.string.contact_invite_sent, node.label()));
             contactSignature = "";
             threadSignature = "";
             refresh();
@@ -5614,7 +5825,7 @@ public final class MainActivity extends Activity {
         if (mesh == null) return;
         mesh.store.node(node);
         mesh.store.save(node.net, node.id, saved);
-        say(saved ? node.label() + " salvo nos contatos" : node.label() + " removido dos contatos");
+        say(saved ? getString(R.string.contact_saved_toast, node.label()) : getString(R.string.contact_removed_toast, node.label()));
         refresh();
     }
 
@@ -5702,17 +5913,17 @@ public final class MainActivity extends Activity {
     private String seenLabel(Store.Node node) {
         if (isOnline(node)) return presence(node);
         long heard = node.heard;
-        if (heard <= 0) return "visto há muito tempo";
+        if (heard <= 0) return getString(R.string.contact_seen_long_ago);
         if (System.currentTimeMillis() - heard < 12 * 3_600_000L) return presence(node);
         java.util.Calendar now = java.util.Calendar.getInstance(), then = java.util.Calendar.getInstance();
         then.setTimeInMillis(heard);
         String time = new java.text.SimpleDateFormat("HH:mm", PT_BR).format(new Date(heard));
         boolean sameYear = now.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR);
         int days = now.get(java.util.Calendar.DAY_OF_YEAR) - then.get(java.util.Calendar.DAY_OF_YEAR);
-        if (sameYear && days == 0) return "visto às " + time;
-        if (sameYear && days == 1) return "visto ontem às " + time;
-        if (sameYear) return "visto " + new java.text.SimpleDateFormat("dd 'de' MMM, HH:mm", PT_BR).format(new Date(heard));
-        return "visto " + new java.text.SimpleDateFormat("dd.MM.yy, HH:mm", PT_BR).format(new Date(heard));
+        if (sameYear && days == 0) return getString(R.string.contact_seen_at, time);
+        if (sameYear && days == 1) return getString(R.string.contact_seen_yesterday_at, time);
+        if (sameYear) return getString(R.string.contact_seen_on, new java.text.SimpleDateFormat("dd 'de' MMM, HH:mm", PT_BR).format(new Date(heard)));
+        return getString(R.string.contact_seen_on, new java.text.SimpleDateFormat("dd.MM.yy, HH:mm", PT_BR).format(new Date(heard)));
     }
 
     /**
@@ -5723,9 +5934,9 @@ public final class MainActivity extends Activity {
     private void contactDetails(Wire.Network net, String id) {
         Store.Node found = contact(net, id);
         Store.Node node = found == null ? new Store.Node(net,id,"",Double.NaN,Double.NaN,0L,0L) : found;
-        Screen screen = screen("Propriedades do contato", 1180);
+        Screen screen = screen(getString(R.string.contact_properties), 1180);
         // Top right: start the private conversation with the contact, from wherever these properties were opened.
-        if (!isSelf(net, id)) screenAction(screen, R.drawable.ic_tab_chat, "Conversar com " + node.label(), () -> startConversation(net, id));
+        if (!isSelf(net, id)) screenAction(screen, R.drawable.ic_tab_chat, getString(R.string.contact_chat_with, node.label()), () -> startConversation(net, id));
         LinearLayout live = column();
         // Large screens: what the radio reports on the left, what you edit on the right.
         LinearLayout side = screen.body;
@@ -5761,17 +5972,17 @@ public final class MainActivity extends Activity {
 
         // Editable part: names, favourite, the radio's contact list and removal.
         LinearLayout edit = card();
-        edit.addView(label("Contato", 15, TEXT, true));
+        edit.addView(label(getString(R.string.contact_section), 15, TEXT, true));
         if (mesh != null) {
             List<String> memberships = mesh.contactGroups(net, id);
-            edit.addView(label(memberships.isEmpty() ? "Sem vínculo cadastrado com grupos" : "Grupos cadastrados · " + String.join(", ", memberships),
+            edit.addView(label(memberships.isEmpty() ? getString(R.string.contact_no_groups) : getString(R.string.contact_groups_list, String.join(", ", memberships)),
                     13, DIM, false));
         }
-        EditText name = field("Nome personalizado", node.ownName);
-        EditText alias = field("Apelido", node.alias);
-        CheckBox favorite = check("Favoritar contato", node.favorite);
+        EditText name = field(getString(R.string.contact_custom_name), node.ownName);
+        EditText alias = field(getString(R.string.contact_nickname), node.alias);
+        CheckBox favorite = check(getString(R.string.contact_favorite), node.favorite);
         String savedNotes = mesh == null ? "" : mesh.store.notes(net, id);
-        EditText notes = field("Observações (só neste celular)", savedNotes);
+        EditText notes = field(getString(R.string.contact_notes), savedNotes);
         notes.setSingleLine(false);
         notes.setMinLines(2);
         notes.setMaxLines(6);
@@ -5804,7 +6015,7 @@ public final class MainActivity extends Activity {
         if (!node.publicKey.isEmpty()) {
             ContactLink address = new ContactLink(net, node.id, node.name, Wire.fromHex(node.publicKey),
                     net == Wire.Network.MESHCORE && mesh != null ? mesh.store.mcType(net, node.id) : 1);
-            addOption(edit, action("Chave pública e QR code", false, () -> showKey(address)));
+            addOption(edit, action(getString(R.string.contact_key_and_qr), false, () -> showKey(address)));
         }
         side.addView(edit, spaced(-2));
         if (mesh != null && !isSelf(net, node.id)) {
@@ -5817,15 +6028,15 @@ public final class MainActivity extends Activity {
         // the contact is already saved (it leaves the contact list; edits of a saved contact save themselves).
         LinearLayout ends = row();
         ends.setPadding(0, dp(4), 0, dp(8));
-        Button close = action("Fechar", false, screen.dialog::dismiss);
+        Button close = action(getString(R.string.action_close), false, screen.dialog::dismiss);
         ends.addView(close, new LinearLayout.LayoutParams(0, -2, 1));
         View gap = new View(this);
         ends.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
         Button right;
         if (node.saved && !isSelf(net, id)) {
-            right = action("Excluir", false, () -> new FitDialog(this).setTitle("Excluir " + node.label() + "?")
-                    .setMessage("O contato sai da sua lista de contatos. As conversas e o que o rádio ouvir dele continuam.")
-                    .setNegativeButton("Cancelar", null).setPositiveButton("Excluir", (d, i) -> {
+            right = action(getString(R.string.contact_delete), false, () -> new FitDialog(this).setTitle(getString(R.string.contact_delete_title, node.label()))
+                    .setMessage(getString(R.string.contact_delete_msg))
+                    .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.contact_delete), (d, i) -> {
                         removed[0] = true;
                         saveContact(node, false);
                         screen.dialog.dismiss();
@@ -5834,9 +6045,9 @@ public final class MainActivity extends Activity {
             right.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x2fff5a6a),
                     shape(lightTheme ? RAISED : 0x00000000, withAlpha(RECORDING, .55f), 11), shape(0xffffffff, 0xffffffff, 11)));
         } else if (!node.saved) {
-            right = action("Salvar contato", true, () -> {
+            right = action(getString(R.string.contact_save), true, () -> {
                 store.accept(true);
-                say(node.label() + " salvo nos contatos");
+                say(getString(R.string.contact_saved_toast, node.label()));
                 screen.dialog.dismiss();
             });
         } else right = null;
@@ -5851,8 +6062,6 @@ public final class MainActivity extends Activity {
             else if (!isDestroyed()) refresh();
         });
     }
-
-    private static final String UNKNOWN = "desconhecido";
 
     private void renderContactProperties(LinearLayout into, Store.Node node, Map<String, String[]> extra,
                                          Map<String, String[]> mine, RadioSession own) {
@@ -5880,7 +6089,7 @@ public final class MainActivity extends Activity {
         head.addView(avatar, new LinearLayout.LayoutParams(dp(56), dp(56)));
         LinearLayout titles = column();
         titles.setPadding(dp(12), 0, 0, 0);
-        TextView title = label(self ? label + " · você" : label, 18, TEXT, true);
+        TextView title = label(self ? getString(R.string.contact_you_suffix, label) : label, 18, TEXT, true);
         title.setMaxLines(2);
         titles.addView(title);
         titles.addView(label(net.title + " · " + (net == Wire.Network.MESHTASTIC && !node.id.startsWith("!") ? "!" : "") + node.id, 12, DIM, false));
@@ -5888,10 +6097,10 @@ public final class MainActivity extends Activity {
         chips.setOrientation(LinearLayout.HORIZONTAL);
         chips.setPadding(0, dp(4), 0, 0);
         boolean online = isOnline(node);
-        chips.addView(chip((online ? "● " : "○ ") + (node.heard <= 0 ? "nunca ouvido" : online ? "online · " + relativeTime(node.heard)
-                : "ouvido " + relativeTime(node.heard)), online ? color : DIM));
-        if (!self) chips.addView(chip(node.hops == 0 ? "Direto" : node.hops > 0 ? node.hops + (node.hops == 1 ? " salto" : " saltos")
-                : "saltos ?", ACCENT));
+        chips.addView(chip((online ? "● " : "○ ") + (node.heard <= 0 ? getString(R.string.contact_never_heard) : online ? getString(R.string.contact_online_ago, relativeTime(node.heard))
+                : getString(R.string.contact_heard_ago, relativeTime(node.heard))), online ? color : DIM));
+        if (!self) chips.addView(chip(node.hops == 0 ? getString(R.string.contact_direct) : node.hops > 0 ? getResources().getQuantityString(R.plurals.contact_hops, node.hops, node.hops)
+                : getString(R.string.contact_hops_unknown), ACCENT));
         if (platform(net, node.id)[0] > 0) chips.addView(chip("Mesh Unity", ACCENT));
         android.widget.HorizontalScrollView chipScroll = new android.widget.HorizontalScrollView(this);
         chipScroll.setHorizontalScrollBarEnabled(false);
@@ -5903,13 +6112,13 @@ public final class MainActivity extends Activity {
         // Actions, as in the map panel.
         LinearLayout actions = row();
         actions.setPadding(0, 0, 0, dp(10));
-        if (node.hasPosition()) weight(actions, panelButton("Ver no mapa", () -> { if (lastScreen != null) lastScreen.dialog.dismiss(); showOnMap(node); }));
-        if (!self) weight(actions, panelButton("Telemetria", () -> requestNodeTelemetry(node)));
-        if (!self) weight(actions, panelButton("Rota", () -> nodeRoute(node)));
+        if (node.hasPosition()) weight(actions, panelButton(getString(R.string.contact_view_on_map), () -> { if (lastScreen != null) lastScreen.dialog.dismiss(); showOnMap(node); }));
+        if (!self) weight(actions, panelButton(getString(R.string.contact_telemetry), () -> requestNodeTelemetry(node)));
+        if (!self) weight(actions, panelButton(getString(R.string.contact_route), () -> nodeRoute(node)));
         into.addView(actions);
 
         // Signal of the last packet heard.
-        LinearLayout signal = propertyCard(into, "SINAL · último pacote");
+        LinearLayout signal = propertyCard(into, getString(R.string.contact_card_signal));
         LinearLayout grid = propertyGrid(signal);
         String bars = node.rssi == null ? "" : node.rssi > -80 ? "▂▄▆█" : node.rssi > -95 ? "▂▄▆" : node.rssi > -105 ? "▂▄" : node.rssi > -115 ? "▂" : "·";
         propertyTile(grid, "RSSI", node.rssi == null || node.rssi >= 0 ? null : node.rssi + " dBm", bars);
@@ -5917,90 +6126,90 @@ public final class MainActivity extends Activity {
         if (node.snr != null && lora.spreading != null) {
             double floor = -2.5 * (lora.spreading - 4);
             double over = node.snr - floor;
-            margin = String.format(Locale.getDefault(), "%s (SF%d ≥ %.1f)", over >= 10 ? "margem ótima" : over >= 5 ? "margem boa"
-                    : over >= 0 ? "margem fraca" : "no limite", lora.spreading, floor);
+            margin = String.format(Locale.getDefault(), "%s (SF%d ≥ %.1f)", over >= 10 ? getString(R.string.contact_margin_great) : over >= 5 ? getString(R.string.contact_margin_good)
+                    : over >= 0 ? getString(R.string.contact_margin_weak) : getString(R.string.contact_margin_limit), lora.spreading, floor);
         }
         propertyTile(grid, "SNR", node.snr == null ? null : String.format(Locale.getDefault(), "%.1f dB", node.snr), margin);
         String noise = value(mine, "noise");
-        propertyTile(grid, "Ruído no seu rádio", noise == null ? null : noise + " dBm", null);
-        String hopText = self ? "este rádio" : node.hops < 0 ? null : node.hops + (lora.hopLimit == null ? "" : " de " + lora.hopLimit);
-        propertyTile(grid, "Saltos", hopText, node.hops == 0 ? "ouvido direto" : null);
+        propertyTile(grid, getString(R.string.contact_noise), noise == null ? null : noise + " dBm", null);
+        String hopText = self ? getString(R.string.contact_this_radio) : node.hops < 0 ? null : lora.hopLimit == null ? String.valueOf(node.hops) : getString(R.string.contact_n_of_m, node.hops, lora.hopLimit);
+        propertyTile(grid, getString(R.string.contact_hops_title), hopText, node.hops == 0 ? getString(R.string.contact_heard_direct) : null);
         double[] me = phonePosition();
-        propertyTile(grid, "Distância", self ? "este rádio" : me == null || !node.hasPosition() ? null : kmText(km(me[0], me[1], node.lat, node.lon)), null);
+        propertyTile(grid, getString(R.string.contact_distance), self ? getString(R.string.contact_this_radio) : me == null || !node.hasPosition() ? null : kmText(km(me[0], me[1], node.lat, node.lon)), null);
         String packets = value(extra, "packets");
         String first = value(extra, "first");
-        propertyTile(grid, "Pacotes recebidos", packets, first == null ? null : "desde " + shortDate(Long.parseLong(first)));
+        propertyTile(grid, getString(R.string.contact_packets_received), packets, first == null ? null : getString(R.string.contact_since, shortDate(Long.parseLong(first))));
         flushGrid(signal, grid);
 
         // The LoRa parameters of this radio, which a node has to share to be heard.
-        LinearLayout radioCard = propertyCard(into, "RÁDIO LoRa");
+        LinearLayout radioCard = propertyCard(into, getString(R.string.contact_card_radio));
         grid = propertyGrid(radioCard);
-        propertyTile(grid, "Frequência", lora.frequency == null ? null : String.format(Locale.getDefault(), "%.3f MHz", lora.frequency), null);
-        propertyTile(grid, "Preset", net == Wire.Network.MESHCORE ? "não se aplica" : lora.preset, null);
+        propertyTile(grid, getString(R.string.contact_frequency), lora.frequency == null ? null : String.format(Locale.getDefault(), "%.3f MHz", lora.frequency), null);
+        propertyTile(grid, "Preset", net == Wire.Network.MESHCORE ? getString(R.string.contact_not_applicable) : lora.preset, null);
         propertyTile(grid, "Spreading factor", lora.spreading == null ? null : "SF" + lora.spreading, null);
-        propertyTile(grid, "Largura de banda", lora.bandwidth == null ? null
+        propertyTile(grid, getString(R.string.contact_bandwidth), lora.bandwidth == null ? null
                 : (lora.bandwidth == Math.rint(lora.bandwidth) ? String.valueOf(lora.bandwidth.intValue())
                 : String.format(Locale.getDefault(), "%.2f", lora.bandwidth)) + " kHz", null);
         propertyTile(grid, "Coding rate", lora.coding == null ? null : "4/" + lora.coding, null);
-        propertyTile(grid, "Potência TX (seu rádio)", lora.power == null ? (own != null && own.ready && net == Wire.Network.MESHTASTIC
-                ? "padrão da região" : null) : lora.power + " dBm", null);
+        propertyTile(grid, getString(R.string.contact_tx_power), lora.power == null ? (own != null && own.ready && net == Wire.Network.MESHTASTIC
+                ? getString(R.string.contact_region_default) : null) : lora.power + " dBm", null);
         flushGrid(radioCard, grid);
         radioCard.addView(label(own == null || !own.ready
-                ? "Conecte o rádio " + net.title + " para ver os parâmetros da sua rede."
-                : "Parâmetros da sua rede: um nó só é ouvido quando usa os mesmos.", 11, DIM, false));
+                ? getString(R.string.contact_connect_for_params, net.title)
+                : getString(R.string.contact_params_note), 11, DIM, false));
 
         // Device telemetry.
-        LinearLayout device = propertyCard(into, "DISPOSITIVO");
+        LinearLayout device = propertyCard(into, getString(R.string.contact_card_device));
         grid = propertyGrid(device);
-        String battery = node.battery == null ? null : node.battery > 100 ? "Externa" : node.battery + " %";
+        String battery = node.battery == null ? null : node.battery > 100 ? getString(R.string.contact_battery_external) : node.battery + " %";
         int estimate = node.battery == null || ownAppCalc(node) ? estimatedCharge(node) : -1;
         if (estimate >= 0) battery = "≈" + estimate + " %";
-        propertyTile(grid, "Bateria", battery, estimate >= 0 ? "estimada pela tensão" : null);
-        propertyTile(grid, "Tensão", node.voltage == null ? null : String.format(Locale.getDefault(), "%.2f V", node.voltage), null);
+        propertyTile(grid, getString(R.string.contact_battery), battery, estimate >= 0 ? getString(R.string.contact_battery_estimated) : null);
+        propertyTile(grid, getString(R.string.contact_voltage), node.voltage == null ? null : String.format(Locale.getDefault(), "%.2f V", node.voltage), null);
         String chutil = value(extra, "chutil");
-        propertyTile(grid, "Uso do canal", chutil == null ? null : percent(chutil), null);
+        propertyTile(grid, getString(R.string.contact_channel_use), chutil == null ? null : percent(chutil), null);
         String airtx = value(extra, "airtx");
         propertyTile(grid, "Airtime TX (1 h)", airtx == null ? null : percent(airtx), null);
         String uptime = value(extra, "uptime");
-        propertyTile(grid, "Ligado há", uptime == null ? null : duration(Long.parseLong(uptime)), null);
-        propertyTile(grid, "Função", node.kind == Store.KIND_ROUTER ? "Roteador" : node.kind == Store.KIND_TRACKER ? "Rastreador" : "Cliente", null);
+        propertyTile(grid, getString(R.string.contact_uptime), uptime == null ? null : duration(Long.parseLong(uptime)), null);
+        propertyTile(grid, getString(R.string.contact_role), node.kind == Store.KIND_ROUTER ? getString(R.string.contact_role_router) : node.kind == Store.KIND_TRACKER ? getString(R.string.contact_role_tracker) : getString(R.string.contact_role_client), null);
         flushGrid(device, grid);
         propertyLine(device, "Hardware", node.model.isEmpty() ? null : node.model);
         propertyLine(device, "Firmware", self && own != null && !own.firmware.isEmpty() ? own.firmware : null);
 
         // Position.
-        LinearLayout position = propertyCard(into, "POSIÇÃO");
-        propertyLine(position, "Coordenadas", node.hasPosition() ? String.format(Locale.ROOT, "%.5f, %.5f", node.lat, node.lon) : null);
+        LinearLayout position = propertyCard(into, getString(R.string.contact_card_position));
+        propertyLine(position, getString(R.string.contact_coordinates), node.hasPosition() ? String.format(Locale.ROOT, "%.5f, %.5f", node.lat, node.lon) : null);
         String alt = value(extra, "alt");
-        propertyLine(position, "Altitude", alt == null ? null : alt + " m");
+        propertyLine(position, getString(R.string.contact_altitude), alt == null ? null : alt + " m");
         String precision = value(extra, "precision");
-        propertyLine(position, "Precisão", precision == null ? null : "0".equals(precision) ? "exata"
+        propertyLine(position, getString(R.string.contact_precision), precision == null ? null : "0".equals(precision) ? getString(R.string.contact_precision_exact)
                 : "± " + kmText(Long.parseLong(precision) / 1000d));
-        propertyLine(position, "Satélites", value(extra, "sats"));
-        propertyLine(position, "Posição de", node.positionTime > 0 ? shortDate(node.positionTime) : null);
-        if (node.hasPosition()) addOption(position, action("Abrir em app de mapas", false, () -> openInMaps(node.label(), node.lat, node.lon)));
+        propertyLine(position, getString(R.string.contact_satellites), value(extra, "sats"));
+        propertyLine(position, getString(R.string.contact_position_time), node.positionTime > 0 ? shortDate(node.positionTime) : null);
+        if (node.hasPosition()) addOption(position, action(getString(R.string.contact_open_in_maps), false, () -> openInMaps(node.label(), node.lat, node.lon)));
 
         // Environment sensors.
-        LinearLayout environment = propertyCard(into, "AMBIENTE");
+        LinearLayout environment = propertyCard(into, getString(R.string.contact_card_environment));
         grid = propertyGrid(environment);
         String temp = value(extra, "temp");
-        propertyTile(grid, "Temperatura", temp == null ? null : decimal(temp, 1) + " °C", null);
+        propertyTile(grid, getString(R.string.contact_temperature), temp == null ? null : decimal(temp, 1) + " °C", null);
         String hum = value(extra, "hum");
-        propertyTile(grid, "Umidade", hum == null ? null : decimal(hum, 0) + " %", null);
+        propertyTile(grid, getString(R.string.contact_humidity), hum == null ? null : decimal(hum, 0) + " %", null);
         String press = value(extra, "press");
-        propertyTile(grid, "Pressão", press == null ? null : decimal(press, 0) + " hPa", null);
-        propertyTile(grid, "Qualidade do ar", value(extra, "iaq") == null ? null : "IAQ " + value(extra, "iaq"), null);
+        propertyTile(grid, getString(R.string.contact_pressure), press == null ? null : decimal(press, 0) + " hPa", null);
+        propertyTile(grid, getString(R.string.contact_air_quality), value(extra, "iaq") == null ? null : "IAQ " + value(extra, "iaq"), null);
         flushGrid(environment, grid);
 
         // Identity.
-        LinearLayout identity = propertyCard(into, "IDENTIDADE");
+        LinearLayout identity = propertyCard(into, getString(R.string.contact_card_identity));
         propertyLine(identity, "ID", node.id);
-        propertyLine(identity, "Nome público", node.name.isEmpty() ? null : node.name);
+        propertyLine(identity, getString(R.string.contact_public_name), node.name.isEmpty() ? null : node.name);
         String key = node.publicKey.length() >= 16 ? node.publicKey.substring(0, 8) + "…" + node.publicKey.substring(node.publicKey.length() - 8) : null;
-        TextView keyLine = propertyLine(identity, "Chave pública", key == null ? null : key + "  ⧉");
-        if (key != null) keyLine.setOnClickListener(v -> copy("Chave pública", node.publicKey));
-        propertyLine(identity, "Primeiro contato", first == null ? null : shortDate(Long.parseLong(first)));
-        propertyLine(identity, "Última atividade", node.heard > 0 ? shortDate(node.heard) : null);
+        TextView keyLine = propertyLine(identity, getString(R.string.contact_public_key), key == null ? null : key + "  ⧉");
+        if (key != null) keyLine.setOnClickListener(v -> copy(getString(R.string.contact_public_key), node.publicKey));
+        propertyLine(identity, getString(R.string.contact_first_contact), first == null ? null : shortDate(Long.parseLong(first)));
+        propertyLine(identity, getString(R.string.contact_last_activity), node.heard > 0 ? shortDate(node.heard) : null);
     }
 
     /**
@@ -6079,7 +6288,7 @@ public final class MainActivity extends Activity {
         tile.setPadding(dp(9), dp(7), dp(9), dp(8));
         tile.setBackground(shape(lightTheme ? 0xfff1f4f9 : RAISED, lightTheme ? 0xfff1f4f9 : RAISED, 11));
         tile.addView(label(title, 11, DIM, false));
-        TextView big = value == null ? label(UNKNOWN, 13, DIM, false) : label(value, 15, TEXT, true);
+        TextView big = value == null ? label(getString(R.string.contact_unknown), 13, DIM, false) : label(value, 15, TEXT, true);
         if (value == null) big.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.ITALIC));
         big.setMaxLines(1);
         big.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -6089,7 +6298,7 @@ public final class MainActivity extends Activity {
             small.setMaxLines(2);
             tile.addView(small);
         }
-        tile.setContentDescription(title + ": " + (value == null ? UNKNOWN : value) + (detail == null ? "" : ", " + detail));
+        tile.setContentDescription(title + ": " + (value == null ? getString(R.string.contact_unknown) : value) + (detail == null ? "" : ", " + detail));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
         if (last.getChildCount() == 1) lp.setMarginStart(dp(6));
         last.addView(tile, lp);
@@ -6103,7 +6312,7 @@ public final class MainActivity extends Activity {
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(dp(2), dp(6), dp(2), dp(6));
         line.addView(label(title, 13, DIM, false), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView shown = value == null ? label(UNKNOWN, 13, DIM, false) : label(value, 13, TEXT, false);
+        TextView shown = value == null ? label(getString(R.string.contact_unknown), 13, DIM, false) : label(value, 13, TEXT, false);
         if (value == null) shown.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.ITALIC));
         shown.setGravity(Gravity.END);
         shown.setTextIsSelectable(value != null);
@@ -6112,19 +6321,19 @@ public final class MainActivity extends Activity {
         return shown;
     }
     private void addContact() {
-        String[] actions = {"Inserir chave pública ou link", "Ler QR code com a câmera", "Ler QR code de uma imagem", "Contatos descobertos"};
-        new FitDialog(this).setTitle("Adicionar contato").setItems(actions, (dialog, chosen) -> {
+        String[] actions = {getString(R.string.contact_add_by_key), getString(R.string.contact_add_by_camera), getString(R.string.contact_add_by_image), getString(R.string.contact_discovered)};
+        new FitDialog(this).setTitle(getString(R.string.contact_add)).setItems(actions, (dialog, chosen) -> {
             // A bare key says nothing of its network: in Híbrido the user picks it before typing or scanning.
-            if (hybrid && chosen <= 2) withNetwork("Adicionar em qual rede?", net -> { network = net; addContactBy(chosen); });
+            if (hybrid && chosen <= 2) withNetwork(getString(R.string.contact_add_which_network), net -> { network = net; addContactBy(chosen); });
             else addContactBy(chosen);
-        }).setNegativeButton("Cancelar", null).show();
+        }).setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 
     private void addContactBy(int chosen) {
         if (chosen == 0) contactInput();
         else if (chosen == 1) {
             try { startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), CONTACT_CAMERA); }
-            catch (android.content.ActivityNotFoundException e) { say("Câmera indisponível. Você pode escolher uma imagem."); }
+            catch (android.content.ActivityNotFoundException e) { say(getString(R.string.contact_camera_unavailable)); }
         } else if (chosen == 2) {
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), CONTACT_IMAGE);
         } else {
@@ -6135,23 +6344,23 @@ public final class MainActivity extends Activity {
 
     private void contactInput() {
         LinearLayout fields = formFields();
-        EditText key = field("Chave pública ou link", "");
-        EditText id = field("ID do nó (só Meshtastic)", "");
-        EditText name = field("Nome para identificar o contato", "");
+        EditText key = field(getString(R.string.contact_key_or_link), "");
+        EditText id = field(getString(R.string.contact_node_id_hint), "");
+        EditText name = field(getString(R.string.contact_name_hint), "");
         fields.addView(key); fields.addView(id); fields.addView(name);
-        form("Adicionar em " + network.title, fields, "Adicionar", () -> {
+        form(getString(R.string.contact_add_in, network.title), fields, getString(R.string.contact_add_button), () -> {
             try { importContact(ContactLink.parse(key.getText().toString(), network, id.getText().toString(), name.getText().toString())); }
             catch (IOException e) { throw new IllegalArgumentException(e.getMessage()); }
         });
     }
 
     private void importContact(ContactLink address) {
-        if (mesh == null) { say("Serviço de rádio indisponível"); return; }
-        if (isSelf(address.net, address.id)) { say("Esta chave pertence ao seu rádio"); return; }
+        if (mesh == null) { say(getString(R.string.contact_service_unavailable)); return; }
+        if (isSelf(address.net, address.id)) { say(getString(R.string.contact_key_is_yours)); return; }
         String hex = Wire.hex(address.key, 0, address.key.length);
         Store.Node existing = contact(address.net, address.id);
         if (!hex.isEmpty() && existing != null && !existing.publicKey.isEmpty() && !existing.publicKey.equalsIgnoreCase(hex)) {
-            say("Já existe outra chave pública cadastrada para este identificador");
+            say(getString(R.string.contact_key_conflict));
             return;
         }
         mesh.store.node(new Store.Node(address.net,address.id,address.name,Double.NaN,Double.NaN,0L,0L));
@@ -6164,9 +6373,9 @@ public final class MainActivity extends Activity {
         Store.RadioContact there = mesh.radioContact(address.net, address.id);
         refresh();
         contactDetails(address.net, address.id);
-        if (hex.isEmpty()) say("Contato salvo sem chave pública · o rádio " + address.net.title + " o aprende quando ouvir o nó");
-        else if (there != null && there.state == Store.RADIO_ON) say("Contato salvo · o rádio " + address.net.title + " já guarda este contato");
-        else writeToRadio(address.net, address.id, nameOr(address.id, address.name), "Contato guardado no telefone · ");
+        if (hex.isEmpty()) say(getString(R.string.contact_saved_no_key, address.net.title));
+        else if (there != null && there.state == Store.RADIO_ON) say(getString(R.string.contact_saved_already_on_radio, address.net.title));
+        else writeToRadio(address.net, address.id, nameOr(address.id, address.name), getString(R.string.contact_kept_on_phone) + " · ");
     }
 
     private void readContactImage(Uri uri, Bitmap captured, Wire.Network preferred) {
@@ -6197,11 +6406,11 @@ public final class MainActivity extends Activity {
         TextView key = label(Wire.hex(address.key, 0, address.key.length), 13, TEXT, false);
         key.setTextIsSelectable(true);
         fields.addView(key);
-        addOption(fields, action("Copiar chave pública", false, () -> copy("Chave pública", key.getText().toString())));
-        addOption(fields, action("Compartilhar chave pública", false, () -> share("Chave pública", key.getText().toString())));
-        addOption(fields, action("Ver QR code de contato", true, () -> showContactQr(address)));
-        new FitDialog(this).setTitle("Chave pública · " + address.net.title).setView(scroll(fields))
-                .setNegativeButton("Fechar", null).show();
+        addOption(fields, action(getString(R.string.contact_copy_public_key), false, () -> copy(getString(R.string.contact_public_key), key.getText().toString())));
+        addOption(fields, action(getString(R.string.contact_share_public_key), false, () -> share(getString(R.string.contact_public_key), key.getText().toString())));
+        addOption(fields, action(getString(R.string.contact_view_qr), true, () -> showContactQr(address)));
+        new FitDialog(this).setTitle(getString(R.string.contact_public_key_title, address.net.title)).setView(scroll(fields))
+                .setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     private void showContactQr(ContactLink address) {
@@ -6211,14 +6420,14 @@ public final class MainActivity extends Activity {
             image.setImageBitmap(QrCodes.render(link));
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             image.setPadding(dp(24), dp(12), dp(24), dp(12));
-            image.setContentDescription("QR code do contato " + address.name);
+            image.setContentDescription(getString(R.string.contact_qr_of, address.name));
             LinearLayout fields = column();
             fields.addView(image, new LinearLayout.LayoutParams(-1, dp(245)));
-            new FitDialog(this).setTitle("QR code de contato").setView(fields)
-                    .setPositiveButton("Compartilhar fora do app", (dialog, i) -> share("Contato " + address.net.title, link))
-                    .setNeutralButton("Enviar no app", (dialog, i) -> pickTarget("Enviar contato para", address.net, false,
+            new FitDialog(this).setTitle(getString(R.string.contact_qr_title)).setView(fields)
+                    .setPositiveButton(getString(R.string.contact_share_outside), (dialog, i) -> share(getString(R.string.contact_share_chooser, address.net.title), link))
+                    .setNeutralButton(getString(R.string.contact_send_in_app), (dialog, i) -> pickTarget(getString(R.string.contact_send_to), address.net, false,
                             target -> sendContactLink(target.net, target.peer, target.channel, address)))
-                    .setNegativeButton("Fechar", null).show();
+                    .setNegativeButton(getString(R.string.action_close), null).show();
         } catch (IOException e) { say(e.getMessage()); }
     }
 
@@ -6229,11 +6438,11 @@ public final class MainActivity extends Activity {
 
     private void radioIdentity(Wire.Network net) {
         RadioSession device = radio(net);
-        if (device == null || !device.ready) { say("Conecte o rádio " + net.title); return; }
+        if (device == null || !device.ready) { say(getString(R.string.contact_connect_radio, net.title)); return; }
         LinearLayout fields = formFields();
         fields.addView(label(device.model.isEmpty() ? device.self : device.model + " · " + device.self, 14, DIM, false));
         if (!device.firmware.isEmpty()) fields.addView(label(device.firmware, 13, DIM, false));
-        final EditText name = field("Nome público", device.deviceName);
+        final EditText name = field(getString(R.string.contact_public_name), device.deviceName);
         addOption(fields, name);
         if (device.publicKey.length == 32) {
             // Public key as a QR code (the contact link both apps read) and written below, with a share button.
@@ -6247,13 +6456,13 @@ public final class MainActivity extends Activity {
                 qr.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 qr.setPadding(dp(10), dp(10), dp(10), dp(10));
                 qr.setBackground(shape(0xffffffff, networkColor(net), 16));
-                qr.setContentDescription("QR code da chave pública do rádio " + net.title);
+                qr.setContentDescription(getString(R.string.contact_radio_key_qr, net.title));
                 LinearLayout.LayoutParams qrSize = new LinearLayout.LayoutParams(dp(210), dp(210));
                 qrSize.gravity = Gravity.CENTER_HORIZONTAL;
                 qrSize.setMargins(0, dp(10), 0, dp(8));
                 fields.addView(qr, qrSize);
-            } catch (IOException e) { fields.addView(label("QR code indisponível", 13, DIM, false)); }
-            caption(fields, "Chave pública");
+            } catch (IOException e) { fields.addView(label(getString(R.string.contact_qr_unavailable), 13, DIM, false)); }
+            caption(fields, getString(R.string.contact_public_key));
             LinearLayout keyRow = row();
             keyRow.setGravity(Gravity.CENTER_VERTICAL);
             keyRow.setPadding(dp(12), dp(8), dp(4), dp(8));
@@ -6262,23 +6471,23 @@ public final class MainActivity extends Activity {
             key.setTypeface(Typeface.MONOSPACE);
             key.setTextIsSelectable(true);
             keyRow.addView(key, new LinearLayout.LayoutParams(0, -2, 1));
-            ImageButton shareKey = iconAction(R.drawable.ic_share, "Compartilhar contato", networkColor(net), RAISED,
+            ImageButton shareKey = iconAction(R.drawable.ic_share, getString(R.string.contact_share_contact), networkColor(net), RAISED,
                     () -> shareIdentity(myself, hex));
             keyRow.addView(shareKey, new LinearLayout.LayoutParams(dp(40), dp(40)));
             fields.addView(keyRow);
-        } else fields.addView(label("Chave pública ainda indisponível", 13, DIM, false));
+        } else fields.addView(label(getString(R.string.contact_key_not_yet), 13, DIM, false));
         // Cancelar on the left, Salvar nome on the right (the neutral button sits at the start of the bar).
-        AlertDialog dialog = new FitDialog(this).setTitle("Identidade do rádio " + net.title).setView(scroll(fields))
-                .setNeutralButton("Cancelar", null).setPositiveButton("Salvar nome", null).create();
+        AlertDialog dialog = new FitDialog(this).setTitle(getString(R.string.contact_radio_identity, net.title)).setView(scroll(fields))
+                .setNeutralButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.contact_save_name), null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String value = name.getText().toString().trim();
             int bytes = Wire.utf(value).length;
             if (bytes == 0 || bytes > (net == Wire.Network.MESHTASTIC ? 24 : 31)) {
-                say("Use um nome válido de até " + (net == Wire.Network.MESHTASTIC ? "24" : "31") + " bytes");
+                say(getString(R.string.contact_name_limit, net == Wire.Network.MESHTASTIC ? "24" : "31"));
                 return;
             }
-            device.rename(value, ok -> say(ok ? "Nome público atualizado no rádio" : "O rádio não confirmou a alteração do nome"));
+            device.rename(value, ok -> say(ok ? getString(R.string.contact_name_updated) : getString(R.string.contact_name_not_confirmed)));
             dialog.dismiss();
         });
     }
@@ -6290,12 +6499,12 @@ public final class MainActivity extends Activity {
     private void shareIdentity(ContactLink myself, String hex) {
         String link;
         try { link = myself.url(); } catch (IOException e) { say(e.getMessage()); return; }
-        String[] options = {"Enviar para contato ou grupo no app", "Compartilhar fora do app", "Copiar chave pública"};
-        new FitDialog(this).setTitle("Compartilhar contato").setItems(options, (d, i) -> {
-            if (i == 0) pickTarget("Enviar contato para", myself.net, false, target -> sendContactLink(target.net, target.peer, target.channel, myself));
-            else if (i == 1) share("Contato " + myself.net.title, myself.name + " · " + myself.net.title + "\n" + link + "\n\nChave pública: " + hex);
-            else copy("Chave pública", hex);
-        }).setNegativeButton("Cancelar", null).show();
+        String[] options = {getString(R.string.contact_send_to_chat), getString(R.string.contact_share_outside), getString(R.string.contact_copy_public_key)};
+        new FitDialog(this).setTitle(getString(R.string.contact_share_contact)).setItems(options, (d, i) -> {
+            if (i == 0) pickTarget(getString(R.string.contact_send_to), myself.net, false, target -> sendContactLink(target.net, target.peer, target.channel, myself));
+            else if (i == 1) share(getString(R.string.contact_share_chooser, myself.net.title), myself.name + " · " + myself.net.title + "\n" + link + "\n\nChave pública: " + hex); // protocolo
+            else copy(getString(R.string.contact_public_key), hex);
+        }).setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 
     /**
@@ -6311,26 +6520,25 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < links.size(); i++) {
             try {
                 mesh.sendText(net, target, ch, links.get(i), reliable);
-                say(i == 0 ? "Contato enviado" : "Contato enviado sem o nome (limite da conversa) · quem receber vê o ID");
+                say(i == 0 ? getString(R.string.contact_sent) : getString(R.string.contact_sent_without_name));
                 return;
             } catch (IllegalArgumentException e) {
-                if (e.getMessage() == null || !e.getMessage().startsWith("Limite")) { say(e.getMessage()); return; }
+                if (e.getMessage() == null || !e.getMessage().startsWith("Limite")) { say(e.getMessage()); return; } // chave interna
                 limit = e.getMessage();
             } catch (RuntimeException e) {
                 say(e.getMessage());
                 return;
             }
         }
-        say("O link do contato não cabe numa mensagem desta conversa (" + (limit == null ? "" : limit.toLowerCase(PT_BR))
-                + "). Use Compartilhar fora do app.");
+        say(getString(R.string.contact_link_too_long, limit == null ? "" : limit.toLowerCase(PT_BR)));
     }
 
     private void revealPrivateKey(RadioSession radio) {
-        new FitDialog(this).setTitle("Chave privada do seu rádio")
-                .setMessage("Quem tiver esta chave pode assumir a identidade do rádio. Use a chave somente em backups de confiança.")
-                .setNegativeButton("Cancelar", null).setPositiveButton("Revelar", (dialog, which) ->
+        new FitDialog(this).setTitle(getString(R.string.contact_your_private_key))
+                .setMessage(getString(R.string.contact_private_key_warning))
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.contact_reveal), (dialog, which) ->
                         radio.readPrivateKey(bytes -> {
-                            if (bytes == null) { say("O firmware deste rádio não forneceu a chave privada"); return; }
+                            if (bytes == null) { say(getString(R.string.contact_private_key_unavailable)); return; }
                             String hex = Wire.hex(bytes, 0, bytes.length);
                             java.util.Arrays.fill(bytes, (byte) 0);
                             if (!isDestroyed() && radio(radio.network) == radio) showPrivateKey(radio.network, hex);
@@ -6342,22 +6550,22 @@ public final class MainActivity extends Activity {
         TextView key = label(value, 13, TEXT, false);
         key.setTypeface(Typeface.MONOSPACE);
         fields.addView(key);
-        addOption(fields, action("Copiar chave privada", false, () -> {
-            ClipData clip = ClipData.newPlainText("Chave privada do rádio", value);
+        addOption(fields, action(getString(R.string.contact_copy_private_key), false, () -> {
+            ClipData clip = ClipData.newPlainText(getString(R.string.contact_radio_private_key), value);
             android.os.PersistableBundle extras = new android.os.PersistableBundle();
             extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
             clip.getDescription().setExtras(extras);
             getSystemService(ClipboardManager.class).setPrimaryClip(clip);
-            say("Chave privada copiada");
+            say(getString(R.string.contact_private_key_copied));
         }));
-        addOption(fields, action("Compartilhar chave privada", false, () ->
-                new FitDialog(this).setTitle("Compartilhar chave privada?")
-                        .setMessage("O aplicativo escolhido receberá a chave completa.")
-                        .setNegativeButton("Cancelar", null)
-                        .setPositiveButton("Escolher aplicativo", (dialog, which) -> share("Chave privada do rádio", value)).show()));
-        addOption(fields, action("Salvar chave privada", false, () -> choosePrivateKeyFile(net, value)));
-        AlertDialog secure = new FitDialog(this).setTitle("Chave privada do rádio").setView(scroll(fields))
-                .setNegativeButton("Fechar", null).create();
+        addOption(fields, action(getString(R.string.contact_share_private_key), false, () ->
+                new FitDialog(this).setTitle(getString(R.string.contact_share_private_key_title))
+                        .setMessage(getString(R.string.contact_share_private_key_msg))
+                        .setNegativeButton(getString(R.string.action_cancel), null)
+                        .setPositiveButton(getString(R.string.contact_choose_app), (dialog, which) -> share(getString(R.string.contact_radio_private_key), value)).show()));
+        addOption(fields, action(getString(R.string.contact_save_private_key), false, () -> choosePrivateKeyFile(net, value)));
+        AlertDialog secure = new FitDialog(this).setTitle(getString(R.string.contact_radio_private_key)).setView(scroll(fields))
+                .setNegativeButton(getString(R.string.action_close), null).create();
         if (secure.getWindow() != null) secure.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         secure.show();
     }
@@ -6368,10 +6576,10 @@ public final class MainActivity extends Activity {
         try {
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
                     .addCategory(Intent.CATEGORY_OPENABLE)
-                    .putExtra(Intent.EXTRA_TITLE, "Mesh-Unity-" + net.title + "-chave-privada.txt"), SAVE_PRIVATE_KEY);
+                    .putExtra(Intent.EXTRA_TITLE, getString(R.string.contact_private_key_file, net.title)), SAVE_PRIVATE_KEY);
         } catch (android.content.ActivityNotFoundException e) {
             savePrivateKey(null);
-            say("Seletor de arquivos indisponível");
+            say(getString(R.string.contact_file_picker_unavailable));
         }
     }
 
@@ -6379,7 +6587,7 @@ public final class MainActivity extends Activity {
         byte[] key = pendingPrivateKey;
         pendingPrivateKey = null;
         if (key == null) {
-            if (destination != null) say("Revele a chave privada novamente para salvar");
+            if (destination != null) say(getString(R.string.contact_reveal_again_to_save));
             return;
         }
         if (destination == null) {
@@ -6398,14 +6606,14 @@ public final class MainActivity extends Activity {
             } finally {
                 java.util.Arrays.fill(key, (byte) 0);
             }
-            String message = saved ? "Chave privada salva" : "Não foi possível salvar a chave privada";
+            String message = saved ? getString(R.string.contact_private_key_saved) : getString(R.string.contact_private_key_save_failed);
             runOnUiThread(() -> { if (!isDestroyed()) say(message); });
         });
     }
 
     /** Decodes Lyra clips with the installed model and Codec2 clips to WAV; AMR-NB plays as it is. */
     private byte[] playable(byte[] audio) throws IOException {
-        if (AudioDecClip.matches(audio)) throw new IOException("AudioDec: formato antigo · não suportado");
+        if (AudioDecClip.matches(audio)) throw new IOException(getString(R.string.media_audiodec_unsupported));
         if (LyraClip.matches(audio)) return Pcm.wav(lyra.decode(audio), LyraClip.RATE);
         if (Codec2Clip.matches(audio)) return Pcm.wav(Codec2.decodeClip(audio), Codec2Clip.RATE);
         return audio;
@@ -6449,22 +6657,22 @@ public final class MainActivity extends Activity {
     /** Image button: a photo from the camera (small, straight from it) or a picture from the gallery. */
     private void imageSource() {
         RadioSession active = radio(network);
-        if (mesh == null || peer == null || active == null || !active.ready) { say("Conecte um rádio antes de enviar"); return; }
+        if (mesh == null || peer == null || active == null || !active.ready) { say(getString(R.string.media_connect_radio_send)); return; }
         boolean group = BROADCAST.equals(peer);
-        if (group && channel >= ManagedGroups.FIRST_CHANNEL) { say("Grupos fechados por convite aceitam mensagens de texto"); return; }
-        if (group && !active.meshCoreGroupVoice()) { say("Este firmware MeshCore ainda não oferece datagramas de canal"); return; }
+        if (group && channel >= ManagedGroups.FIRST_CHANNEL) { say(getString(R.string.media_closed_groups_text_only)); return; }
+        if (group && !active.meshCoreGroupVoice()) { say(getString(R.string.media_meshcore_no_channel_datagrams)); return; }
         imageNetwork = network;
         imagePeer = peer;
         imageChannel = channel;
-        String[] sources = {"Tirar foto", "Escolher da galeria"};
-        new FitDialog(this).setTitle("Enviar imagem").setItems(sources, (dialog, which) -> {
+        String[] sources = {getString(R.string.media_take_photo), getString(R.string.media_pick_gallery)};
+        new FitDialog(this).setTitle(getString(R.string.media_send_image)).setItems(sources, (dialog, which) -> {
             if (which == 0) {
                 try { startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), IMAGE_CAMERA); }
-                catch (android.content.ActivityNotFoundException e) { say("Câmera indisponível. Escolha uma imagem da galeria."); }
+                catch (android.content.ActivityNotFoundException e) { say(getString(R.string.media_camera_unavailable)); }
             } else {
                 startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), IMAGE_PICK);
             }
-        }).setNegativeButton("Cancelar", null).show();
+        }).setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 
     /** Compresses the picture at the three sizes off the main thread, then lets the user pick one and send. */
@@ -6484,7 +6692,7 @@ public final class MainActivity extends Activity {
         int ch = imageChannel;
         if (net == null || to == null) return;
         boolean gray = imageColorMode() == 1;
-        say("Preparando a imagem (" + ImagePrep.ALGORITHM + ")…");
+        say(getString(R.string.media_preparing_image, ImagePrep.ALGORITHM));
         tasks.execute(() -> {
             try {
                 Bitmap source = captured != null ? captured : ImagePrep.load(this, uri);
@@ -6492,14 +6700,14 @@ public final class MainActivity extends Activity {
                 modes[gray ? 1 : 0] = encodeSizes(source, gray);
                 runOnUiThread(() -> { if (!isDestroyed()) chooseImageSize(source, modes, gray, net, to, ch); });
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
-                runOnUiThread(() -> say(e.getMessage() == null ? "Não foi possível abrir a imagem" : e.getMessage()));
+                runOnUiThread(() -> say(e.getMessage() == null ? getString(R.string.media_image_open_failed) : e.getMessage()));
             }
         });
     }
 
     private void chooseImageSize(Bitmap source, byte[][][] modes, boolean startGray, Wire.Network net, String to, int ch) {
         RadioSession active = radio(net);
-        if (mesh == null || active == null || !active.ready) { say("Conecte o rádio " + net.title + " antes de enviar"); return; }
+        if (mesh == null || active == null || !active.ready) { say(getString(R.string.media_connect_radio_net_send, net.title)); return; }
         int frameLimit = mesh.voiceFrameLimit(active, BROADCAST.equals(to));
         boolean light = lightVoice(net);
         int[] chosen = {light ? 0 : 1};
@@ -6509,7 +6717,7 @@ public final class MainActivity extends Activity {
         LinearLayout segment = row();
         segment.setPadding(dp(4), dp(4), dp(4), dp(4));
         segment.setBackground(shape(BG, LINE, 12));
-        TextView colour = label("Colorida", 14, TEXT, true), grey = label("Tons de cinza", 14, TEXT, true);
+        TextView colour = label(getString(R.string.media_colour), 14, TEXT, true), grey = label(getString(R.string.media_grayscale), 14, TEXT, true);
         for (TextView part : new TextView[]{colour, grey}) {
             part.setGravity(Gravity.CENTER);
             part.setPadding(0, dp(8), 0, dp(8));
@@ -6517,7 +6725,7 @@ public final class MainActivity extends Activity {
         }
         fields.addView(segment);
         if (imageColorMode() == 2) {
-            TextView ask = label("Escolha: colorida, ou tons de cinza com cerca de 30% menos pacotes.", 12, ACCENT, false);
+            TextView ask = label(getString(R.string.media_colour_hint), 12, ACCENT, false);
             ask.setPadding(0, dp(4), 0, 0);
             fields.addView(ask);
         }
@@ -6532,12 +6740,10 @@ public final class MainActivity extends Activity {
         warning.addView(sign);
         TextView notice = label("", 13, TEXT, false);
         notice.setSingleLine(false);
-        android.text.SpannableStringBuilder noticeText = new android.text.SpannableStringBuilder("A imagem perde qualidade no rádio");
+        android.text.SpannableStringBuilder noticeText = new android.text.SpannableStringBuilder(getString(R.string.media_quality_title));
         noticeText.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, noticeText.length(), 0);
         int noticeStart = noticeText.length();
-        noticeText.append("\nPara caber em poucos pacotes, ela é reduzida e comprimida: texturas, detalhes finos e letras pequenas podem se perder. "
-                + "Funciona melhor com desenhos, ícones, esquemas, mapas simples e textos grandes, ou seja, imagens vetoriais ou com poucos detalhes. "
-                + "Fotos muito detalhadas chegam borradas.");
+        noticeText.append("\n" + getString(R.string.media_quality_body));
         noticeText.setSpan(new android.text.style.ForegroundColorSpan(DIM), noticeStart, noticeText.length(), 0);
         notice.setText(noticeText);
         warning.addView(notice, new LinearLayout.LayoutParams(0, -2, 1));
@@ -6564,7 +6770,7 @@ public final class MainActivity extends Activity {
             shrinkToFit(option, 9);
             option.setAlpha(blocked ? 0.4f : 1f);
             option.setOnClickListener(v -> {
-                if (blocked) { say("O perfil Economia envia só a imagem Leve"); return; }
+                if (blocked) { say(getString(R.string.media_economy_light_only)); return; }
                 chosen[0] = index;
                 paint[0].run();
             });
@@ -6580,7 +6786,7 @@ public final class MainActivity extends Activity {
             grey.setTextColor(gray[0] ? 0xff04201c : DIM);
             byte[][] clips = modes[gray[0] ? 1 : 0];
             if (clips == null) {
-                about.setText("Preparando " + (gray[0] ? "tons de cinza" : "a versão colorida") + "…");
+                about.setText(getString(gray[0] ? R.string.media_preparing_gray : R.string.media_preparing_colour));
                 for (TextView option : options) option.setText("…");
                 return;
             }
@@ -6591,16 +6797,14 @@ public final class MainActivity extends Activity {
                 long millis = (long) packets * active.pacingMs();
                 String kb = String.format(Locale.ROOT, "%.1f", bytes / 1024d).replace('.', ',');
                 TextView option = options.get(i);
-                option.setText(ImagePrep.SIZE_NAMES[i] + " · " + kb + " KB · " + packets + (packets == 1 ? " pacote" : " pacotes")
-                        + " · cerca de " + etaText(millis));
+                option.setText(getResources().getQuantityString(R.plurals.media_size_option, packets, ImagePrep.SIZE_NAMES[i], kb, packets, etaText(millis)));
                 boolean on = i == chosen[0];
                 option.setBackground(ripple(shape(on ? RAISED : BG, on ? ACCENT : LINE, 12)));
                 option.setTextColor(on ? ACCENT : TEXT);
             }
             try {
                 ImageClip clip = ImageClip.decode(clips[chosen[0]]);
-                about.setText(clip.width + "×" + clip.height + " px · " + (gray[0] ? "tons de cinza · " : "") + ImagePrep.ALGORITHM
-                        + " · a prévia borrada aparece com o 1º pacote");
+                about.setText(getString(gray[0] ? R.string.media_image_about_gray : R.string.media_image_about, clip.width, clip.height, ImagePrep.ALGORITHM));
             } catch (IOException ignored) { }
         };
         Runnable[] switchTo = new Runnable[1];
@@ -6614,24 +6818,24 @@ public final class MainActivity extends Activity {
                     byte[][] clips = encodeSizes(source, wantGray);
                     runOnUiThread(() -> { modes[mode] = clips; paint[0].run(); });
                 } catch (IOException | RuntimeException | OutOfMemoryError e) {
-                    runOnUiThread(() -> say(e.getMessage() == null ? "Não foi possível preparar a imagem" : e.getMessage()));
+                    runOnUiThread(() -> say(e.getMessage() == null ? getString(R.string.media_image_prepare_failed) : e.getMessage()));
                 }
             });
         };
         colour.setOnClickListener(v -> { gray[0] = false; switchTo[0].run(); });
         grey.setOnClickListener(v -> { gray[0] = true; switchTo[0].run(); });
         paint[0].run();
-        new FitDialog(this).setTitle("Enviar imagem").setView(scroll(fields))
-                .setPositiveButton("Enviar", (dialog, which) -> {
+        new FitDialog(this).setTitle(getString(R.string.media_send_image)).setView(scroll(fields))
+                .setPositiveButton(getString(R.string.action_send), (dialog, which) -> {
                     byte[][] clips = modes[gray[0] ? 1 : 0];
-                    if (clips == null) { say("A imagem ainda está sendo preparada"); return; }
+                    if (clips == null) { say(getString(R.string.media_image_still_preparing)); return; }
                     try {
                         chatAutoScroll = true;
-                        say(SENDING_NOTICE);
+                        say(getString(R.string.conv_sending_notice));
                         mesh.sendVoice(net, to, ch, clips[chosen[0]]);
                     } catch (IOException | RuntimeException e) { say(e.getMessage()); }
                 })
-                .setNegativeButton("Cancelar", null).show();
+                .setNegativeButton(getString(R.string.action_cancel), null).show();
     }
     private final Map<String, Object[]> imageViews = new java.util.HashMap<>();
 
@@ -6657,8 +6861,8 @@ public final class MainActivity extends Activity {
     }
 
     private File enhancedFile(String chatId) {
-        File dir = new File(getFilesDir(), "melhoradas");
-        return new File(dir, chatId.replaceAll("[^A-Za-z0-9_-]", "_") + (prefs.getInt("image-ai-mode", 0) == 0 ? "-fiel" : "") + ".jpg");
+        File dir = new File(getFilesDir(), "melhoradas"); // chave interna
+        return new File(dir, chatId.replaceAll("[^A-Za-z0-9_-]", "_") + (prefs.getInt("image-ai-mode", 0) == 0 ? "-fiel" : "") + ".jpg"); // chave interna
     }
 
     /** Enlarges a received picture 4x with the AI model, one at a time, and shows it when ready. */
@@ -6674,7 +6878,7 @@ public final class MainActivity extends Activity {
                 try (OutputStream out = new java.io.FileOutputStream(part)) { big.compress(Bitmap.CompressFormat.JPEG, 92, out); }
                 if (!part.renameTo(target)) part.delete();
             } catch (IOException | RuntimeException | OutOfMemoryError failed) {
-                runOnUiThread(() -> say("Ampliação por IA falhou · " + failed.getMessage()));
+                runOnUiThread(() -> say(getString(R.string.media_ai_upscale_failed, failed.getMessage())));
             } finally {
                 upscalePending.remove(chatId);
                 runOnUiThread(() -> {
@@ -6688,29 +6892,27 @@ public final class MainActivity extends Activity {
     }
 
     private void upscaleOptions() {
-        String state = upscaler.installed() ? "Modelo instalado." : "Importe o modelo (.tflite ou o .zip do Qualcomm AI Hub) para ativar.";
+        String state = upscaler.installed() ? getString(R.string.media_model_installed) : getString(R.string.media_model_import_hint);
         new FitDialog(this).setTitle("Real-ESRGAN")
-                .setMessage("Amplia 4 vezes as imagens recebidas, no próprio celular: 160×120 vira 640×480 com bordas e texturas refeitas. "
-                        + "A IA inventa detalhes plausíveis, que podem não estar na foto original; toque na imagem e em \"Ver original\" para comparar. "
-                        + "Modelo Real-ESRGAN General x4v3 (BSD-3-Clause). " + state)
-                .setPositiveButton(upscaler.installed() ? "Trocar modelo" : "Importar modelo", (dialog, which) ->
+                .setMessage(getString(R.string.media_upscale_about, state))
+                .setPositiveButton(upscaler.installed() ? getString(R.string.media_change_model) : getString(R.string.media_import_model), (dialog, which) ->
                         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
                                 .addCategory(Intent.CATEGORY_OPENABLE), UPSCALE_FILE))
-                .setNegativeButton("Fechar", null).show();
+                .setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     private void importUpscaler(Uri uri) {
         if (importingModel) return;
         importingModel = true;
-        say("Importando o modelo de ampliação…");
+        say(getString(R.string.media_importing_model));
         tasks.execute(() -> {
             String result;
             try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-                if (input == null) throw new IOException("Arquivo indisponível");
+                if (input == null) throw new IOException(getString(R.string.media_file_unavailable));
                 upscaler.install(input);
-                result = "Modelo de ampliação instalado";
+                result = getString(R.string.media_model_install_done);
             } catch (IOException | RuntimeException | LinkageError | OutOfMemoryError error) {
-                result = "Modelo de ampliação não instalado · " + error.getMessage();
+                result = getString(R.string.media_model_install_failed, error.getMessage());
             }
             String message = result;
             runOnUiThread(() -> {
@@ -6719,7 +6921,7 @@ public final class MainActivity extends Activity {
                 say(message);
                 imageViews.clear();
                 chatSignature = "";
-                if (upscaleButton != null && upscaler.installed()) upscaleButton.setText("Real-ESRGAN instalado");
+                if (upscaleButton != null && upscaler.installed()) upscaleButton.setText(getString(R.string.media_real_esrgan_installed));
             });
         });
     }
@@ -6732,7 +6934,7 @@ public final class MainActivity extends Activity {
         LinearLayout box = column();
         ImageView view = new ImageView(this);
         view.setScaleType(ImageView.ScaleType.FIT_XY);
-        view.setContentDescription("Imagem");
+        view.setContentDescription(getString(R.string.media_image));
         int shown = Math.min(width, dp(240));
         int height = picture == null ? dp(120) : Math.max(dp(60), Math.min(dp(320), shown * picture.getHeight() / Math.max(1, picture.getWidth())));
         if (picture != null) view.setImageBitmap(picture);
@@ -6744,22 +6946,22 @@ public final class MainActivity extends Activity {
         if (whole) {
             try {
                 ImageClip clip = ImageClip.decode(bytes);
-                info = "Imagem · " + clip.width + "×" + clip.height + " · "
-                        + String.format(Locale.ROOT, "%.1f", (bytes.length - Integer.BYTES) / 1024d).replace('.', ',') + " KB"
-                        + (enhanced ? "\n✨ Melhorada por IA" : upscalePending.contains(chat.id) ? "\nmelhorando com IA…" : "");
-            } catch (IOException e) { info = "Imagem"; }
-        } else if (chat.state.startsWith("Imagem chegando")) {
-            info = "Recebendo · " + chat.state.substring(chat.state.indexOf('•') + 1).trim();
-        } else if (chat.state.startsWith("Imagem incompleta")) {
-            info = "Incompleta · " + chat.state.substring(chat.state.indexOf('•') + 1).trim();
-        } else info = "Imagem";
-        int[] part = chat.state.startsWith("Imagem chegando") ? fraction(chat.state) : null;
+                info = getString(R.string.media_image_info, clip.width, clip.height,
+                        String.format(Locale.ROOT, "%.1f", (bytes.length - Integer.BYTES) / 1024d).replace('.', ','))
+                        + (enhanced ? "\n" + getString(R.string.media_ai_enhanced) : upscalePending.contains(chat.id) ? "\n" + getString(R.string.media_ai_enhancing) : "");
+            } catch (IOException e) { info = getString(R.string.media_image); }
+        } else if (chat.state.startsWith("Imagem chegando")) { // chave interna
+            info = getString(R.string.media_image_receiving, stateDetail(chat.state).replace(" • ", "\n"));
+        } else if (chat.state.startsWith("Imagem incompleta")) { // chave interna
+            info = getString(R.string.media_image_incomplete, stateDetail(chat.state).replace(" • ", "\n"));
+        } else info = getString(R.string.media_image);
+        int[] part = chat.state.startsWith("Imagem chegando") ? fraction(chat.state) : null; // chave interna
         if (part != null) {
             LinearLayout.LayoutParams barSize = new LinearLayout.LayoutParams(shown, dp(6));
             barSize.topMargin = dp(6);
             box.addView(progressBar(part[0] / (float) part[1], incomingInk()), barSize);
         }
-        TextView caption = label(info.replace(" • faltam", "\nfaltam").replace(" • ", " · "), 11, DIM, false);
+        TextView caption = label(info.replace(" • ", " · "), 11, DIM, false);
         caption.setSingleLine(false);
         caption.setPadding(dp(2), dp(4), 0, 0);
         box.addView(caption);
@@ -6835,8 +7037,8 @@ public final class MainActivity extends Activity {
 
     private void paintSendProgress(View[] views, MeshService.VoiceProgress p) {
         setBar(views[0], p.stage == 2 ? 1f : p.total == 0 ? 0f : p.done / (float) p.total);
-        String[] names = {"Na fila", p.stage == 3 ? "Reenviando " + p.done + "/" + p.total : p.stage == 1 ? "Enviando " + p.done + "/" + p.total : "Enviando",
-                "Confirmando", "Entregue"};
+        String[] names = {getString(R.string.media_stage_queued), p.stage == 3 ? getString(R.string.media_stage_resending, p.done, p.total) : p.stage == 1 ? getString(R.string.media_stage_sending_count, p.done, p.total) : getString(R.string.media_stage_sending),
+                getString(R.string.media_stage_confirming), getString(R.string.media_stage_delivered)};
         int on = p.stage == 3 ? 1 : p.stage;
         android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder();
         for (int i = 0; i < names.length; i++) {
@@ -6850,31 +7052,30 @@ public final class MainActivity extends Activity {
         }
         ((TextView) views[1]).setText(text);
         long seconds = (p.millis + 999) / 1000;
-        String info = p.stage == 0 ? "Aguardando outro envio terminar"
-                : p.stage == 1 ? "Falta cerca de " + etaText(p.millis)
-                : p.stage == 3 ? "Reenviando os pedaços que faltaram no destino"
-                : p.probes == 0 ? "Aguardando a confirmação · nova tentativa em " + seconds + " s"
-                : "Tentativa " + p.probes + " de 2 · " + (seconds > 2 ? "próxima em " + seconds + " s" : "perguntando ao destino");
-        if (p.asked > 0) info += " · o destino pediu " + p.asked + (p.asked == 1 ? " pedaço" : " pedaços");
+        String info = p.stage == 0 ? getString(R.string.media_progress_waiting_other)
+                : p.stage == 1 ? getString(R.string.media_progress_eta, etaText(p.millis))
+                : p.stage == 3 ? getString(R.string.media_progress_resending_missing)
+                : p.probes == 0 ? getString(R.string.media_progress_awaiting_retry, seconds)
+                : seconds > 2 ? getString(R.string.media_progress_try_next, p.probes, seconds) : getString(R.string.media_progress_try_asking, p.probes);
+        if (p.asked > 0) info = getResources().getQuantityString(R.plurals.media_progress_asked, p.asked, info, p.asked);
         ((TextView) views[2]).setText(info);
     }
 
     /** A voice message still arriving (or that stopped arriving): a bar, the count of fragments and the time left. */
     private View arrivingVoice(Store.Chat chat) {
         LinearLayout box = column();
-        boolean stopped = chat.state.startsWith("Voz incompleta");
-        String codec = chat.body.startsWith("Mensagem de voz ") ? " · " + chat.body.substring("Mensagem de voz ".length()) : "";
-        box.addView(label((stopped ? "🎤 Voz incompleta" : "🎤 Recebendo voz") + codec, 14, TEXT, true));
+        boolean stopped = chat.state.startsWith("Voz incompleta"); // chave interna
+        String codec = chat.body.startsWith("Mensagem de voz ") ? " · " + chat.body.substring("Mensagem de voz ".length()) : ""; // chave interna
+        box.addView(label(getString(stopped ? R.string.media_voice_incomplete : R.string.media_voice_receiving) + codec, 14, TEXT, true));
         int[] part = fraction(chat.state);
         if (part != null) {
             LinearLayout.LayoutParams barSize = new LinearLayout.LayoutParams(dp(220), dp(6));
             barSize.topMargin = dp(6);
             box.addView(progressBar(part[0] / (float) part[1], stopped ? RECORDING : incomingInk()), barSize);
         }
-        int bullet = chat.state.indexOf('•');
-        String detail = bullet < 0 ? "" : chat.state.substring(bullet + 1).trim().replace(" • ", " · ");
-        if (part != null && !detail.contains("fragmentos")) detail = detail.replaceFirst("(\\d+/\\d+)", "$1 pedaços");
-        TextView info = label(stopped ? (detail.isEmpty() ? "" : detail + " · ") + "o remetente pode reenviar" : detail, 12, DIM, false);
+        String detail = stateDetail(chat.state).replace(" • ", " · ");
+        if (part != null && !chat.state.contains("fragmentos")) detail = detail.replaceFirst("(\\d+/\\d+)", getString(R.string.media_pieces_count, "$1")); // chave interna
+        TextView info = label(stopped ? (detail.isEmpty() ? getString(R.string.media_sender_can_resend) : getString(R.string.media_detail_sender_can_resend, detail)) : detail, 12, DIM, false);
         info.setSingleLine(false);
         info.setPadding(0, dp(4), 0, 0);
         box.addView(info);
@@ -6885,7 +7086,7 @@ public final class MainActivity extends Activity {
     private void showImage(Store.Chat chat) {
         Object[] image = imageOf(chat);
         Bitmap original = (Bitmap) image[1], enhanced = (Bitmap) image[2];
-        if (original == null) { say("Imagem indisponível"); return; }
+        if (original == null) { say(getString(R.string.media_image_unavailable)); return; }
         android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
         frame.setBackgroundColor(0xff000000);
         ImageView view = new ImageView(this);
@@ -6895,18 +7096,18 @@ public final class MainActivity extends Activity {
         android.app.Dialog full = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         if (enhanced != null) {
             boolean[] showingAi = {true};
-            TextView badge = label("✨ Melhorada por IA", 13, 0xffffffff, true);
+            TextView badge = label(getString(R.string.media_ai_enhanced), 13, 0xffffffff, true);
             badge.setPadding(dp(12), dp(6), dp(12), dp(6));
             badge.setBackground(shape(0x99000000, 0x99000000, 14));
             android.widget.FrameLayout.LayoutParams top = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
             top.topMargin = dp(24);
             frame.addView(badge, top);
-            Button toggle = action("Ver original", true, () -> { });
+            Button toggle = action(getString(R.string.media_view_original), true, () -> { });
             toggle.setOnClickListener(v -> {
                 showingAi[0] = !showingAi[0];
                 view.setImageBitmap(showingAi[0] ? enhanced : original);
-                badge.setText(showingAi[0] ? "✨ Melhorada por IA" : "Original · como chegou pelo rádio");
-                toggle.setText(showingAi[0] ? "Ver original" : "Ver melhorada");
+                badge.setText(showingAi[0] ? getString(R.string.media_ai_enhanced) : getString(R.string.media_original_as_received));
+                toggle.setText(showingAi[0] ? getString(R.string.media_view_original) : getString(R.string.media_view_enhanced));
             });
             android.widget.FrameLayout.LayoutParams bottom = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             bottom.bottomMargin = dp(40);
@@ -6924,19 +7125,19 @@ public final class MainActivity extends Activity {
         row.millis = (long) clip[1];
         LinearLayout line = row();
         line.setPadding(0, dp(2), 0, dp(2));
-        row.button = iconAction(R.drawable.ic_play_voice, "Reproduzir voz", ON_ACCENT, ACCENT, () -> toggleVoice(chat, -1));
+        row.button = iconAction(R.drawable.ic_play_voice, getString(R.string.media_play_voice), ON_ACCENT, ACCENT, () -> toggleVoice(chat, -1));
         row.button.setPadding(dp(11), dp(11), dp(11), dp(11));
         line.addView(row.button, new LinearLayout.LayoutParams(dp(44), dp(44)));
         LinearLayout side = column();
         side.setPadding(dp(8), 0, 0, 0);
         row.wave = new VoiceWave(this, ACCENT, withAlpha(TEXT, 0.35f));
         row.wave.setBytes(audio);
-        row.wave.setContentDescription("Posição do áudio");
+        row.wave.setContentDescription(getString(R.string.media_audio_position));
         row.wave.onSeek(fraction -> toggleVoice(chat, fraction));
         side.addView(row.wave, new LinearLayout.LayoutParams(Math.min(dp(190), Math.max(dp(120), width - dp(60))), dp(30)));
-        String codec = chat.body.equals("Mensagem de voz AudioDec") ? "AudioDec · antigo"
-                : chat.body.equals("Mensagem de voz Lyra") ? "Lyra"
-                : chat.body.equals("Mensagem de voz Codec2") ? (Codec2Clip.matches(audio) && Codec2Clip.profileOf(audio) == Codec2Clip.MODE_700C ? "Codec2 700" : "Codec2")
+        String codec = chat.body.equals("Mensagem de voz AudioDec") ? getString(R.string.media_codec_audiodec_old) // chave interna
+                : chat.body.equals("Mensagem de voz Lyra") ? "Lyra" // chave interna
+                : chat.body.equals("Mensagem de voz Codec2") ? (Codec2Clip.matches(audio) && Codec2Clip.profileOf(audio) == Codec2Clip.MODE_700C ? "Codec2 700" : "Codec2") // chave interna
                 : "Voicetastic";
         LinearLayout meta = row();
         row.time = label("00:00/" + Pcm.clock(row.millis), 12, DIM, true);
@@ -6989,7 +7190,7 @@ public final class MainActivity extends Activity {
         row.wave.setProgress(duration <= 0 ? 0 : position / (float) duration);
         row.time.setText(Pcm.clock(position) + "/" + Pcm.clock(duration));
         row.button.setImageResource(now ? R.drawable.ic_pause : R.drawable.ic_play_voice);
-        row.button.setContentDescription(now ? "Pausar voz" : "Reproduzir voz");
+        row.button.setContentDescription(now ? getString(R.string.media_pause_voice) : getString(R.string.media_play_voice));
     }
 
     private void resetVoiceRow(String id) {
@@ -6998,7 +7199,7 @@ public final class MainActivity extends Activity {
         row.wave.setProgress(0);
         row.time.setText("00:00/" + Pcm.clock(row.millis));
         row.button.setImageResource(R.drawable.ic_play_voice);
-        row.button.setContentDescription("Reproduzir voz");
+        row.button.setContentDescription(getString(R.string.media_play_voice));
     }
 
     private void play(byte[] audio, String id, float startAt) {
@@ -7009,10 +7210,10 @@ public final class MainActivity extends Activity {
         pendingSeek = startAt;
         VoiceCodec codec = codecOf(audio);
         if (codec == VoiceCodec.VOICETASTIC) { playFile(audio, ".amr"); return; }
-        if (codec == VoiceCodec.AUDIODEC) { playingId = null; say("AudioDec: formato antigo · não suportado"); return; }
+        if (codec == VoiceCodec.AUDIODEC) { playingId = null; say(getString(R.string.media_audiodec_unsupported)); return; }
         if (!modelReady(codec)) { playingId = null; modelOptions(codec); return; }
         VoiceRow row = id == null ? null : voiceViews.get(id);
-        if (row != null) row.time.setText("Decodificando…");
+        if (row != null) row.time.setText(getString(R.string.media_decoding));
         tasks.execute(() -> {
             try {
                 byte[] wav = playable(audio);
@@ -7046,11 +7247,11 @@ public final class MainActivity extends Activity {
                 handler.post(voiceTick);
             });
             player.setOnCompletionListener(p -> closePlayer());
-            player.setOnErrorListener((p, event, extra) -> { closePlayer(); say("Falha na reprodução"); return true; });
+            player.setOnErrorListener((p, event, extra) -> { closePlayer(); say(getString(R.string.media_playback_failed)); return true; });
             player.prepareAsync();
             handler.removeCallbacks(voiceTick);
             handler.post(voiceTick);
-        } catch (IOException | RuntimeException e) { closePlayer(); say("Áudio indisponível"); }
+        } catch (IOException | RuntimeException e) { closePlayer(); say(getString(R.string.media_audio_unavailable)); }
     }
 
     private void closePlayer() {
@@ -7067,10 +7268,9 @@ public final class MainActivity extends Activity {
     private void showReceipts(Store.Chat chat) {
         List<String> received = mesh.store.receipts(chat.id, true);
         List<String> pending = mesh.store.receipts(chat.id, false);
-        String content = "Confirmaram (" + received.size() + ")\n" + names(chat.net, received)
-                + "\n\nSem confirmação (" + pending.size() + ")\n" + names(chat.net, pending);
-        if (received.isEmpty() && pending.isEmpty()) content += "\n\nNenhum participante foi registrado para este envio.";
-        new FitDialog(this).setTitle(chat.group.isEmpty() ? "Recibos do canal" : "Recibos do grupo").setMessage(content).setPositiveButton("Fechar", null).show();
+        String content = getString(R.string.media_receipts_content, received.size(), names(chat.net, received), pending.size(), names(chat.net, pending));
+        if (received.isEmpty() && pending.isEmpty()) content += "\n\n" + getString(R.string.media_receipts_none);
+        new FitDialog(this).setTitle(chat.group.isEmpty() ? getString(R.string.media_receipts_channel) : getString(R.string.media_receipts_group)).setMessage(content).setPositiveButton(getString(R.string.action_close), null).show();
     }
 
     private String names(Wire.Network network, List<String> ids) {
@@ -7087,26 +7287,26 @@ public final class MainActivity extends Activity {
             return;
         }
         MeshService.Group configured = mesh.group(network, channel);
-        String[] options = configured == null ? new String[]{"Configurar recibos"} : new String[]{"Configurar recibos", "Pedir histórico a um membro"};
-        new FitDialog(this).setTitle(network.title + " · Canal " + channel).setItems(options, (dialog, index) -> {
+        String[] options = configured == null ? new String[]{getString(R.string.group_setup_receipts)} : new String[]{getString(R.string.group_setup_receipts), getString(R.string.group_request_history)};
+        new FitDialog(this).setTitle(getString(R.string.group_channel_title, network.title, channel)).setItems(options, (dialog, index) -> {
             if (index == 0) groupSettings();
             else {
                 ArrayList<String> peers = new ArrayList<>(configured.members);
                 RadioSession active = radio(network);
                 if (active != null) peers.remove(active.self);
-                if (peers.isEmpty()) { say("Adicione os IDs dos membros primeiro"); return; }
-                new FitDialog(this).setTitle("Pedir mensagens pendentes")
+                if (peers.isEmpty()) { say(getString(R.string.group_add_member_ids_first)); return; }
+                new FitDialog(this).setTitle(getString(R.string.group_request_pending))
                         .setItems(names(network, peers).split("\n"), (d, item) -> {
-                            try { mesh.requestHistory(network, channel, peers.get(item)); say("Solicitação na fila"); }
+                            try { mesh.requestHistory(network, channel, peers.get(item)); say(getString(R.string.group_request_queued)); }
                             catch (IllegalStateException | IllegalArgumentException e) { say(e.getMessage()); }
-                        }).setNegativeButton("Cancelar", null).show();
+                        }).setNegativeButton(getString(R.string.action_cancel), null).show();
             }
-        }).setNegativeButton("Cancelar", null).show();
+        }).setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 
     private RadioSession groupRadio(Wire.Network net) {
         RadioSession device = radio(net);
-        if (mesh == null || device == null || !device.ready) throw new IllegalArgumentException("Conecte o rádio " + net.title);
+        if (mesh == null || device == null || !device.ready) throw new IllegalArgumentException(getString(R.string.group_connect_radio, net.title));
         return device;
     }
 
@@ -7115,18 +7315,18 @@ public final class MainActivity extends Activity {
         if (!hybrid) { then.accept(network); return; }
         Wire.Network[] nets = Wire.Network.values();
         String[] names = new String[nets.length];
-        for (int i = 0; i < nets.length; i++) names[i] = nets[i].title + (radioReady(nets[i]) ? "" : " · rádio desconectado");
+        for (int i = 0; i < nets.length; i++) names[i] = radioReady(nets[i]) ? nets[i].title : getString(R.string.group_net_radio_disconnected, nets[i].title);
         new FitDialog(this).setTitle(question).setItems(names, (d, which) -> then.accept(nets[which]))
-                .setNegativeButton("Cancelar", null).show();
+                .setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 
     private void createGroup() {
-        withNetwork("Criar o grupo em qual rede?", this::createGroup);
+        withNetwork(getString(R.string.group_create_which_network), this::createGroup);
     }
 
     private void createGroup(Wire.Network net) {
-        EditText name = field("Nome do grupo fechado", "");
-        form(hybrid ? "Novo grupo fechado · " + net.title : "Novo grupo fechado", name, "Criar", () -> {
+        EditText name = field(getString(R.string.group_closed_name), "");
+        form(hybrid ? getString(R.string.group_new_closed_net, net.title) : getString(R.string.group_new_closed), name, getString(R.string.group_create), () -> {
             RadioSession radio = groupRadio(net);
             ManagedGroups.Group group = mesh.managed.create(radio, name.getText().toString());
             mesh.update();
@@ -7138,23 +7338,23 @@ public final class MainActivity extends Activity {
 
     private void joinGroup(String initial) {
         LinearLayout fields = formFields();
-        fields.addView(label("Cole um convite de uso único. O administrador precisa estar conectado para aprovar a entrada.", 14, DIM, false));
-        EditText address = field("Link do convite", initial);
+        fields.addView(label(getString(R.string.group_join_hint), 14, DIM, false));
+        EditText address = field(getString(R.string.group_invite_link_hint), initial);
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         fields.addView(address);
-        form("Entrar em grupo fechado", fields, "Enviar solicitação", () -> {
+        form(getString(R.string.group_join_closed), fields, getString(R.string.group_send_request), () -> {
             GroupInvite invite = GroupInvite.parse(address.getText().toString());
             RadioSession radio = groupRadio(invite.network);
             Store.Node known = contact(invite.network, invite.admin);
             String key = Wire.hex(invite.publicKey, 0, invite.publicKey.length);
             if (known != null && !known.publicKey.isEmpty() && !known.publicKey.equals(key)) {
-                throw new IllegalArgumentException("A chave do administrador diverge do contato salvo");
+                throw new IllegalArgumentException(getString(R.string.group_admin_key_mismatch));
             }
             if (known != null && key.equals(known.publicKey) && known.heard > 0) requestGroupAccess(radio, invite);
-            else radio.addContact(invite.admin, "Administrador", invite.publicKey, ok -> {
+            else radio.addContact(invite.admin, "Administrador", invite.publicKey, ok -> { // protocolo
                 if (isDestroyed() || radio(invite.network) != radio) return;
-                if (!ok) { say("O rádio não cadastrou o administrador. Adicione o contato e tente novamente."); return; }
-                mesh.store.node(new Store.Node(invite.network, invite.admin, "Administrador", Double.NaN, Double.NaN, 0, 0));
+                if (!ok) { say(getString(R.string.group_admin_not_added)); return; }
+                mesh.store.node(new Store.Node(invite.network, invite.admin, "Administrador", Double.NaN, Double.NaN, 0, 0)); // chave interna
                 ContentValues identity = new ContentValues();
                 identity.put("pubkey", key);
                 mesh.store.contact(invite.network, invite.admin, identity);
@@ -7169,7 +7369,7 @@ public final class MainActivity extends Activity {
         mesh.update();
         network = invite.network;
         choose(BROADCAST, group.channel);
-        if (group.state == ManagedGroups.PENDING) say("Solicitação na fila");
+        if (group.state == ManagedGroups.PENDING) say(getString(R.string.group_request_queued));
     }
 
     private static final int OWNER_BADGE = 0xff9b7be0, ADMIN_BADGE = 0xff4caf6a;
@@ -7187,18 +7387,18 @@ public final class MainActivity extends Activity {
         page.setBackgroundColor(BG);
         LinearLayout bar = row();
         bar.setPadding(dp(4), dp(6), dp(8), dp(4));
-        bar.addView(iconAction(R.drawable.ic_back, "Voltar", TEXT, BG, screen::dismiss), new LinearLayout.LayoutParams(dp(48), dp(48)));
-        TextView heading = label("Detalhes do grupo", 18, TEXT, true);
+        bar.addView(iconAction(R.drawable.ic_back, getString(R.string.action_back), TEXT, BG, screen::dismiss), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        TextView heading = label(getString(R.string.group_details), 18, TEXT, true);
         heading.setPadding(dp(8), 0, 0, 0);
         bar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout body = column();
         body.setPadding(dp(16), dp(2), dp(16), dp(28));
         Runnable[] render = new Runnable[1];
         render[0] = () -> renderGroupDetails(screen, body, group.net, group.channel, render[0]);
-        if (!group.administrator()) bar.addView(iconAction(R.drawable.ic_radar, "Atualizar lista de membros", DIM, BG, () -> {
+        if (!group.administrator()) bar.addView(iconAction(R.drawable.ic_radar, getString(R.string.group_refresh_members), DIM, BG, () -> {
             try {
                 mesh.managed.requestRoster(groupRadio(group.net), group);
-                say("Lista pedida ao dono do grupo");
+                say(getString(R.string.group_roster_requested));
             } catch (IllegalArgumentException error) { say(error.getMessage()); }
         }), new LinearLayout.LayoutParams(dp(48), dp(48)));
         page.addView(bar);
@@ -7243,7 +7443,7 @@ public final class MainActivity extends Activity {
         TextView title = label(group.name, 22, TEXT, true);
         title.setGravity(Gravity.CENTER);
         header.addView(title, new LinearLayout.LayoutParams(-1, -2));
-        TextView summary = label(active + (active == 1 ? " membro, " : " membros, ") + online + " online · " + net.title, 14, DIM, false);
+        TextView summary = label(getResources().getQuantityString(R.plurals.group_summary, active, active, online, net.title), 14, DIM, false);
         summary.setGravity(Gravity.CENTER);
         header.addView(summary, new LinearLayout.LayoutParams(-1, -2));
         body.addView(header);
@@ -7251,24 +7451,24 @@ public final class MainActivity extends Activity {
         String conversation = MessageNotifier.key(net, BROADCAST, ch);
         boolean muted = mesh.notifier.muted(conversation);
         LinearLayout quick = row();
-        weight(quick, groupTile(R.drawable.ic_tab_chat, "Mensagem", ACCENT, () -> {
+        weight(quick, groupTile(R.drawable.ic_tab_chat, getString(R.string.group_message), ACCENT, () -> {
             screen.dismiss();
             network = net;
             choose(BROADCAST, ch);
         }));
-        weight(quick, groupTile(muted ? R.drawable.ic_bell : R.drawable.ic_bell_off, muted ? "Ativar som" : "Silenciar", ACCENT, () -> {
+        weight(quick, groupTile(muted ? R.drawable.ic_bell : R.drawable.ic_bell_off, muted ? getString(R.string.group_unmute) : getString(R.string.group_mute), ACCENT, () -> {
             mesh.notifier.setMuted(conversation, !muted);
             again.run();
         }));
-        if (!group.administrator()) weight(quick, groupTile(R.drawable.ic_exit, "Sair", RECORDING, () ->
-                new FitDialog(this).setTitle("Sair de " + group.name + "?")
-                        .setMessage("Você deixará de receber as mensagens deste grupo. Para voltar será preciso um novo convite.")
-                        .setNegativeButton("Cancelar", null).setPositiveButton("Sair", (d, i) -> {
+        if (!group.administrator()) weight(quick, groupTile(R.drawable.ic_exit, getString(R.string.group_leave), RECORDING, () ->
+                new FitDialog(this).setTitle(getString(R.string.group_leave_title, group.name))
+                        .setMessage(getString(R.string.group_leave_message))
+                        .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.group_leave), (d, i) -> {
                             try {
                                 mesh.managed.leave(groupRadio(net), group);
                                 mesh.update();
                                 screen.dismiss();
-                                say("Você saiu do grupo");
+                                say(getString(R.string.group_left));
                             } catch (IllegalArgumentException error) { say(error.getMessage()); }
                         }).show()));
         body.addView(quick);
@@ -7277,16 +7477,14 @@ public final class MainActivity extends Activity {
         LinearLayout roleCard = card();
         LinearLayout.LayoutParams roleSpacing = new LinearLayout.LayoutParams(-1, -2);
         roleSpacing.topMargin = dp(14);
-        String roleName = selfRole == ManagedGroups.OWNER ? "Dono" : selfRole == ManagedGroups.ADMIN ? "Admin" : "Membro";
-        roleCard.addView(label("Seu papel · " + roleName, 15, selfRole == ManagedGroups.OWNER ? OWNER_BADGE
+        String roleName = selfRole == ManagedGroups.OWNER ? getString(R.string.group_role_owner) : selfRole == ManagedGroups.ADMIN ? getString(R.string.group_role_admin) : getString(R.string.group_role_member);
+        roleCard.addView(label(getString(R.string.group_your_role, roleName), 15, selfRole == ManagedGroups.OWNER ? OWNER_BADGE
                 : selfRole == ManagedGroups.ADMIN ? ADMIN_BADGE : TEXT, true));
         roleCard.addView(label(selfRole == ManagedGroups.OWNER
-                ? "Convida, remove qualquer membro ou administrador, promove e rebaixa administradores e aceita chaves novas. "
-                + "Toque e segure num membro para ver as ações."
+                ? getString(R.string.group_role_owner_info)
                 : selfRole == ManagedGroups.ADMIN
-                ? "Convida e remove membros comuns. Os pedidos vão ao rádio do dono, que confere e aplica; o dono precisa estar "
-                + "ao alcance. Não pode remover outros administradores nem mudar papéis. Toque e segure num membro para ver as ações."
-                : "Envia e recebe mensagens. Convites e remoções ficam com o dono e os administradores.", 12, DIM, false));
+                ? getString(R.string.group_role_admin_info)
+                : getString(R.string.group_role_member_info), 12, DIM, false));
         body.addView(roleCard, roleSpacing);
 
         if (selfRole == ManagedGroups.OWNER || selfRole == ManagedGroups.ADMIN) {
@@ -7294,13 +7492,13 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-1, -2);
             spacing.topMargin = dp(14);
             body.addView(invites, spacing);
-            shortcut(invites, R.drawable.ic_qr, BLUE_BADGE, "Link de Convite", "QR code de uso único · válido por 24 h",
+            shortcut(invites, R.drawable.ic_qr, BLUE_BADGE, getString(R.string.group_invite_link), getString(R.string.group_invite_link_summary),
                     () -> shareGroupInvite(group, null));
-            shortcut(invites, R.drawable.ic_person_add, ADMIN_BADGE, "Adicionar Membros", "Enviar um convite numa conversa do app",
+            shortcut(invites, R.drawable.ic_person_add, ADMIN_BADGE, getString(R.string.group_add_members), getString(R.string.group_add_members_summary),
                     () -> inviteInApp(group));
         }
 
-        TextView section = label(active + (active == 1 ? " MEMBRO" : " MEMBROS"), 13, ACCENT, true);
+        TextView section = label(getResources().getQuantityString(R.plurals.group_members_header, active, active), 13, ACCENT, true);
         section.setPadding(dp(4), dp(18), 0, dp(6));
         body.addView(section);
         LinearLayout list = card();
@@ -7308,11 +7506,10 @@ public final class MainActivity extends Activity {
         body.addView(list);
         for (ManagedGroups.Member member : roster) list.addView(groupMemberLine(group, member, selfRole, again));
         if (roster.size() <= 1) {
-            list.addView(label(group.administrator() ? "Nenhum membro entrou ainda. Gere um convite acima."
-                    : "A lista chega do rádio do dono. Toque no radar acima para pedir de novo.", 13, DIM, false));
+            list.addView(label(group.administrator() ? getString(R.string.group_no_members_yet)
+                    : getString(R.string.group_roster_from_owner), 13, DIM, false));
         }
-        TextView note = label("Mensagens cifradas por membro e entregues só a quem foi aceito. A identidade de cada membro é o ID do rádio "
-                + "e a chave pública registrada na entrada.", 12, DIM, false);
+        TextView note = label(getString(R.string.group_encryption_note), 12, DIM, false);
         note.setPadding(dp(4), dp(12), dp(4), 0);
         body.addView(note);
     }
@@ -7343,7 +7540,7 @@ public final class MainActivity extends Activity {
         Store.Node found = contact(net, member.id);
         Store.Node node = found == null ? new Store.Node(net, member.id, "", Double.NaN, Double.NaN, 0L, 0L) : found;
         boolean self = member.id.equals(group.owner);
-        String name = self ? "Você" : node.label().isEmpty() ? member.id : node.label();
+        String name = self ? getString(R.string.group_you) : node.label().isEmpty() ? member.id : node.label();
         LinearLayout line = row();
         line.setPadding(dp(8), dp(7), dp(6), dp(7));
         line.setBackground(ripple(shape(PANEL, PANEL, 12)));
@@ -7363,17 +7560,17 @@ public final class MainActivity extends Activity {
             chipSize.bottomMargin = dp(2);
             copy.addView(chip, chipSize);
         }
-        String state = member.revoked ? "Acesso revogado" : member.keyChanged ? "Chave pública mudou · aguardando o dono"
-                : self ? "online" : seenLabel(node);
+        String state = member.revoked ? getString(R.string.group_access_revoked) : member.keyChanged ? getString(R.string.group_key_changed)
+                : self ? getString(R.string.group_online) : seenLabel(node);
         copy.addView(label(state, 13, member.keyChanged ? RECORDING : !self && isOnline(node) || self ? ACCENT : DIM, false));
         line.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         if (member.role != ManagedGroups.MEMBER && !member.revoked) {
             int color = member.role == ManagedGroups.OWNER ? OWNER_BADGE : ADMIN_BADGE;
-            TextView badge = label(member.role == ManagedGroups.OWNER ? "Dono" : "Admin", 12, color, true);
+            TextView badge = label(member.role == ManagedGroups.OWNER ? getString(R.string.group_role_owner) : getString(R.string.group_role_admin), 12, color, true);
             badge.setPadding(dp(8), dp(2), dp(8), dp(2));
             line.addView(badge);
         }
-        if (!self) line.addView(iconAction(R.drawable.ic_tab_chat, "Conversa privada com " + name, DIM, PANEL, () -> {
+        if (!self) line.addView(iconAction(R.drawable.ic_tab_chat, getString(R.string.group_private_chat_with, name), DIM, PANEL, () -> {
             network = net;
             choose(member.id, 0);
         }), new LinearLayout.LayoutParams(dp(42), dp(42)));
@@ -7385,7 +7582,7 @@ public final class MainActivity extends Activity {
         return line;
     }
 
-    private static final String[] TAG_SUGGESTIONS = {"Técnico", "Analista", "Supervisor", "Secretário", "Coordenador", "Operador", "Gerente", "Suporte"};
+    private static final String[] TAG_SUGGESTIONS = {"Técnico", "Analista", "Supervisor", "Secretário", "Coordenador", "Operador", "Gerente", "Suporte"}; // protocolo
 
     /**
      * Tag of a member ("Técnico", "Supervisor"…), set by the owner or an admin and shown to every Mesh Unity member of
@@ -7394,7 +7591,7 @@ public final class MainActivity extends Activity {
     private void memberTag(ManagedGroups.Group group, String member, String name, Runnable again) {
         LinearLayout fields = formFields();
         String current = mesh.managed.tags(group).getOrDefault(member, "");
-        EditText tag = field("Etiqueta", current);
+        EditText tag = field(getString(R.string.group_tag), current);
         tag.setFilters(new android.text.InputFilter[]{(source, start, end, dest, dstart, dend) -> {
             String next = dest.subSequence(0, dstart) + source.subSequence(start, end).toString() + dest.subSequence(dend, dest.length());
             return Wire.utf(next).length <= GroupPacket.TAG_LIMIT ? null : "";
@@ -7412,10 +7609,10 @@ public final class MainActivity extends Activity {
         }
         strip.addView(chips);
         fields.addView(strip);
-        fields.addView(label("Todos os membros com Mesh Unity veem a etiqueta ao lado do nome.", 12, DIM, false));
-        AlertDialog.Builder builder = new FitDialog(this).setTitle("Etiqueta de " + name).setView(fields)
-                .setNegativeButton("Cancelar", null).setPositiveButton("Salvar", (d, i) -> applyTag(group, member, tag.getText().toString(), again));
-        if (!current.isEmpty()) builder.setNeutralButton("Remover", (d, i) -> applyTag(group, member, "", again));
+        fields.addView(label(getString(R.string.group_tag_visible), 12, DIM, false));
+        AlertDialog.Builder builder = new FitDialog(this).setTitle(getString(R.string.group_tag_of, name)).setView(fields)
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.action_save), (d, i) -> applyTag(group, member, tag.getText().toString(), again));
+        if (!current.isEmpty()) builder.setNeutralButton(getString(R.string.action_remove), (d, i) -> applyTag(group, member, "", again));
         builder.show();
     }
 
@@ -7423,7 +7620,7 @@ public final class MainActivity extends Activity {
         try {
             mesh.managed.setTag(groupRadio(group.net), group, member, tag.trim());
             mesh.update();
-            say(tag.trim().isEmpty() ? "Etiqueta removida" : group.administrator() ? "Etiqueta enviada ao grupo" : "Etiqueta enviada ao dono do grupo");
+            say(tag.trim().isEmpty() ? getString(R.string.group_tag_removed) : group.administrator() ? getString(R.string.group_tag_sent_group) : getString(R.string.group_tag_sent_owner));
             again.run();
         } catch (RuntimeException error) { say(error.getMessage()); }
     }
@@ -7432,71 +7629,70 @@ public final class MainActivity extends Activity {
     private void memberActions(ManagedGroups.Group group, ManagedGroups.Member member, String name, int selfRole, Runnable again) {
         List<String> labels = new ArrayList<>();
         List<Runnable> runs = new ArrayList<>();
-        labels.add("Ver perfil"); runs.add(() -> contactDetails(group.net, member.id));
+        labels.add(getString(R.string.group_view_profile)); runs.add(() -> contactDetails(group.net, member.id));
         boolean owner = group.administrator();
         if (!member.revoked && (selfRole == ManagedGroups.OWNER || selfRole == ManagedGroups.ADMIN)) {
-            labels.add("Definir etiqueta"); runs.add(() -> memberTag(group, member.id, name, again));
+            labels.add(getString(R.string.group_set_tag)); runs.add(() -> memberTag(group, member.id, name, again));
         }
         if (!member.revoked && mesh.managed.canRemove(group, group.owner, member.id)) {
-            labels.add("Remover do grupo");
-            runs.add(() -> new FitDialog(this).setTitle("Remover " + name + "?")
-                    .setMessage(owner ? "O membro perde o acesso às novas mensagens."
-                            : "O pedido vai ao rádio do dono do grupo, que confere a hierarquia e remove o membro.")
-                    .setNegativeButton("Cancelar", null).setPositiveButton("Remover", (d, i) -> {
+            labels.add(getString(R.string.group_remove_from_group));
+            runs.add(() -> new FitDialog(this).setTitle(getString(R.string.group_remove_title, name))
+                    .setMessage(owner ? getString(R.string.group_remove_owner_msg)
+                            : getString(R.string.group_remove_admin_msg))
+                    .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.action_remove), (d, i) -> {
                         try {
                             mesh.managed.revoke(groupRadio(group.net), group, member.id);
                             mesh.update();
-                            say(owner ? "Membro removido" : "Pedido de remoção enviado ao dono");
+                            say(owner ? getString(R.string.group_member_removed) : getString(R.string.group_removal_requested));
                             again.run();
                         } catch (IllegalArgumentException error) { say(error.getMessage()); }
                     }).show());
         }
         if (owner && !member.revoked) {
             boolean admin = member.role == ManagedGroups.ADMIN;
-            labels.add(admin ? "Remover administrador" : "Tornar administrador");
+            labels.add(admin ? getString(R.string.group_remove_admin) : getString(R.string.group_make_admin));
             runs.add(() -> {
                 try {
                     mesh.managed.setRole(groupRadio(group.net), group, member.id, admin ? ManagedGroups.MEMBER : ManagedGroups.ADMIN);
-                    say(admin ? name + " agora é membro" : name + " agora é administrador");
+                    say(admin ? getString(R.string.group_now_member, name) : getString(R.string.group_now_admin, name));
                     again.run();
                 } catch (IllegalArgumentException error) { say(error.getMessage()); }
             });
         }
         if (owner && member.keyChanged) {
-            labels.add("Aceitar nova chave pública");
-            runs.add(() -> new FitDialog(this).setTitle("Aceitar a nova chave de " + name + "?")
-                    .setMessage("Confirme com o membro, pessoalmente ou por outro meio, que ele trocou de rádio ou redefiniu a chave. "
-                            + "Até aceitar, as mensagens do grupo não são entregues a este nó.")
-                    .setNegativeButton("Cancelar", null).setPositiveButton("Aceitar", (d, i) -> {
+            labels.add(getString(R.string.group_accept_new_key));
+            runs.add(() -> new FitDialog(this).setTitle(getString(R.string.group_accept_key_title, name))
+                    .setMessage(getString(R.string.group_accept_key_msg))
+                    .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.group_accept), (d, i) -> {
                         try { mesh.managed.acceptKey(groupRadio(group.net), group, member.id); again.run(); }
                         catch (IllegalArgumentException error) { say(error.getMessage()); }
                     }).show());
         }
         if (owner && member.revoked) {
-            labels.add("Gerar novo convite"); runs.add(() -> shareGroupInvite(group, member.id));
+            labels.add(getString(R.string.group_new_invite)); runs.add(() -> shareGroupInvite(group, member.id));
         }
         new FitDialog(this).setTitle(name).setItems(labels.toArray(new String[0]), (d, i) -> runs.get(i).run())
-                .setNegativeButton("Fechar", null).show();
+                .setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     private void managedStatus(ManagedGroups.Group group) {
         LinearLayout fields = formFields();
         fields.addView(label(groupStatus(group.net, group.channel), 15, ACCENT, true));
-        if (!group.admin.isEmpty()) fields.addView(label("Administrador · " + nodeName(group.net, group.admin), 14, TEXT, false));
+        if (!group.admin.isEmpty()) fields.addView(label(getString(R.string.group_admin_line, nodeName(group.net, group.admin)), 14, TEXT, false));
         if (group.state == ManagedGroups.PENDING) {
-            if (mesh.managed.admissionExpired(group)) fields.addView(action("Tentar novamente", true, () -> {
+            if (mesh.managed.admissionExpired(group)) fields.addView(action(getString(R.string.action_retry), true, () -> {
                 try {
                     mesh.managed.retryAdmission(groupRadio(group.net), group);
                     mesh.update();
-                    say("Solicitação na fila");
+                    say(getString(R.string.group_request_queued));
                 } catch (IllegalArgumentException error) { say(error.getMessage()); }
             }));
-            fields.addView(action("Inserir outro convite", false, () -> joinGroup("")));
+            fields.addView(action(getString(R.string.group_enter_other_invite), false, () -> joinGroup("")));
         }
         if (group.state == ManagedGroups.REVOKED || group.state == ManagedGroups.ARCHIVE) {
-            fields.addView(label("Este rádio não recebe mais as mensagens do grupo. O histórico local continua disponível.", 14, DIM, false));
+            fields.addView(label(getString(R.string.group_no_longer_receives), 14, DIM, false));
         }
-        new FitDialog(this).setTitle(group.name).setView(scroll(fields)).setNegativeButton("Fechar", null).show();
+        new FitDialog(this).setTitle(group.name).setView(scroll(fields)).setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     /** New single-use invite: created on the owner's radio, or registered there by an admin's request. */
@@ -7530,20 +7726,20 @@ public final class MainActivity extends Activity {
             image.setImageBitmap(QrCodes.render(link));
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             image.setPadding(dp(16), dp(8), dp(16), dp(8));
-            image.setContentDescription("QR code do convite para " + group.name);
+            image.setContentDescription(getString(R.string.group_invite_qr_desc, group.name));
             fields.addView(image, new LinearLayout.LayoutParams(-1, dp(245)));
         } catch (IOException ignored) { }
-        fields.addView(label(member == null ? "Uso único · válido por 24 h" :
-                "Uso único para " + nodeName(group.net, member) + " · válido por 24 h", 14, DIM, false));
-        if (!group.administrator()) fields.addView(label("O rádio do dono precisa receber o registro deste convite antes do uso.", 13, DIM, false));
+        fields.addView(label(member == null ? getString(R.string.group_single_use) :
+                getString(R.string.group_single_use_for, nodeName(group.net, member)), 14, DIM, false));
+        if (!group.administrator()) fields.addView(label(getString(R.string.group_owner_must_register), 13, DIM, false));
         TextView url = label(link, 12, TEXT, false);
         url.setTextIsSelectable(true);
         fields.addView(url);
         android.app.Dialog[] open = new android.app.Dialog[1];
         // In the app first, as for a contact's QR code: the link goes in a conversation the user picks.
-        addOption(fields, action("Enviar no app", true, () -> {
+        addOption(fields, action(getString(R.string.group_send_in_app), true, () -> {
             if (open[0] != null) open[0].dismiss();
-            pickTarget("Enviar convite para", group.net, false, target -> {
+            pickTarget(getString(R.string.group_send_invite_to), group.net, false, target -> {
                 leaveGroupScreen();
                 network = target.net;
                 choose(target.peer, target.channel);
@@ -7553,10 +7749,10 @@ public final class MainActivity extends Activity {
                 }
             });
         }));
-        addOption(fields, action("Copiar convite", false, () -> copy("Convite do grupo", link)));
-        addOption(fields, action("Compartilhar fora do app", false, () -> share("Convite para " + group.name, link)));
-        open[0] = new FitDialog(this).setTitle("Link de Convite").setView(scroll(fields))
-                .setNegativeButton("Fechar", null).show();
+        addOption(fields, action(getString(R.string.group_copy_invite), false, () -> copy(getString(R.string.group_invite_clip), link)));
+        addOption(fields, action(getString(R.string.group_share_outside), false, () -> share(getString(R.string.group_invite_for, group.name), link)));
+        open[0] = new FitDialog(this).setTitle(getString(R.string.group_invite_link)).setView(scroll(fields))
+                .setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     /**
@@ -7564,7 +7760,7 @@ public final class MainActivity extends Activity {
      * to send. (An invite bound to one member exists only to readmit a revoked member: see the member's menu.)
      */
     private void inviteInApp(ManagedGroups.Group group) {
-        pickTarget("Convidar para " + group.name, group.net, false, target -> {
+        pickTarget(getString(R.string.group_invite_to, group.name), group.net, false, target -> {
             GroupInvite invite = groupInvite(group, null);
             if (invite == null) return;
             leaveGroupScreen();
@@ -7582,17 +7778,17 @@ public final class MainActivity extends Activity {
         MeshService.Group current = mesh.group(network, channel);
         String prefix = network.name() + ":group:" + channel + ":";
         LinearLayout fields = formFields();
-        fields.addView(label("Use o mesmo código e segredo em cada participante. Informe os IDs de rádio para acompanhar quem recebeu.", 14, DIM, false));
-        EditText code = field("Código compartilhado do grupo", current == null ? "" : current.code);
-        EditText secret = field("Segredo do grupo fechado", current == null ? "" : current.secret);
+        fields.addView(label(getString(R.string.group_receipts_hint), 14, DIM, false));
+        EditText code = field(getString(R.string.group_shared_code), current == null ? "" : current.code);
+        EditText secret = field(getString(R.string.group_closed_secret), current == null ? "" : current.secret);
         secret.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        EditText members = field("IDs separados por vírgula ou espaço", current == null ? "" : String.join(", ", current.members));
+        EditText members = field(getString(R.string.group_ids_hint), current == null ? "" : String.join(", ", current.members));
         members.setSingleLine(false);
-        CheckBox confirm = check("Enviar meus recibos", current == null || current.confirm);
-        CheckBox relay = check("Guardar e entregar histórico para outros", current != null && current.relay);
-        CheckBox auto = check("Buscar histórico ao reconectar", current != null && current.auto);
+        CheckBox confirm = check(getString(R.string.group_send_my_receipts), current == null || current.confirm);
+        CheckBox relay = check(getString(R.string.group_store_history), current != null && current.relay);
+        CheckBox auto = check(getString(R.string.group_fetch_history), current != null && current.auto);
         fields.addView(code); fields.addView(secret);
-        fields.addView(action("Gerar segredo do grupo fechado", false, () -> {
+        fields.addView(action(getString(R.string.group_generate_secret), false, () -> {
             byte[] bytes = new byte[24];
             new java.security.SecureRandom().nextBytes(bytes);
             secret.setText(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes));
@@ -7600,31 +7796,31 @@ public final class MainActivity extends Activity {
         fields.addView(members); fields.addView(confirm); fields.addView(relay); fields.addView(auto);
         List<Store.Node> available = new ArrayList<>();
         for (Store.Node node : nodes) if (node.net == network) available.add(node);
-        if (!available.isEmpty()) fields.addView(action("Adicionar nó conhecido", false, () -> {
+        if (!available.isEmpty()) fields.addView(action(getString(R.string.group_add_known_node), false, () -> {
             String[] labels = new String[available.size()];
             for (int i = 0; i < labels.length; i++) labels[i] = available.get(i).label() + " · " + available.get(i).id;
-            new FitDialog(this).setTitle("Membros").setItems(labels, (d, i) -> {
+            new FitDialog(this).setTitle(getString(R.string.group_members)).setItems(labels, (d, i) -> {
                 String previous = members.getText().toString().trim();
                 members.setText(previous + (previous.isEmpty() ? "" : ", ") + available.get(i).id);
             }).show();
         }));
-        form("Recibos do grupo", scroll(fields), "Salvar", () -> {
+        form(getString(R.string.media_receipts_group), scroll(fields), getString(R.string.action_save), () -> {
             String value = code.getText().toString().trim();
             String password = secret.getText().toString();
-            if (!password.isEmpty() && password.length() < 16) throw new IllegalArgumentException("Use um segredo com ao menos 16 caracteres");
+            if (!password.isEmpty() && password.length() < 16) throw new IllegalArgumentException(getString(R.string.group_secret_too_short));
             String input = members.getText().toString().trim().toLowerCase(Locale.ROOT).replace("!", "");
             TreeSet<String> ids = new TreeSet<>();
             for (String id : input.split("[,\\s]+")) {
                 if (id.isEmpty()) continue;
                 if (!id.matches(network == Wire.Network.MESHTASTIC ? "[a-f0-9]{8}" : "[a-f0-9]{12}")) {
-                    throw new IllegalArgumentException("ID incompatível: " + id);
+                    throw new IllegalArgumentException(getString(R.string.group_incompatible_id, id));
                 }
                 ids.add(id);
             }
             prefs.edit().putString(prefix + "code", value).putString(prefix + "secret", password)
                     .putString(prefix + "members", String.join(",", ids)).putBoolean(prefix + "confirm", confirm.isChecked())
                     .putBoolean(prefix + "relay", relay.isChecked()).putBoolean(prefix + "auto", auto.isChecked()).apply();
-            say("Preferências de grupo salvas");
+            say(getString(R.string.group_prefs_saved));
         });
     }
 
@@ -8037,14 +8233,14 @@ public final class MainActivity extends Activity {
         tools.setPadding(dp(6), dp(6), dp(6), dp(6));
         tools.setBackground(shape(lightTheme ? 0xf2ffffff : 0xeb101820, lightTheme ? 0xffdbe2ec : 0xff22303f, 30));
         tools.setElevation(dp(6));
-        mapTool(tools, R.drawable.ic_navigation, 0xffe5484d, "Mostrar todos os nós", () -> {
-            if (!map.fit(mapVisibleNodes())) say("Aguardando posições dos rádios");
+        mapTool(tools, R.drawable.ic_navigation, 0xffe5484d, getString(R.string.map_show_all_nodes), () -> {
+            if (!map.fit(mapVisibleNodes())) say(getString(R.string.map_waiting_positions));
         });
-        mapTool(tools, R.drawable.ic_tune, ON_ACCENT, "Filtrar nós no mapa", this::mapFilters);
-        mapTool(tools, R.drawable.ic_layers, ON_ACCENT, "Estilo e camadas do mapa", this::mapLayers);
-        mapTool(tools, R.drawable.ic_download, ON_ACCENT, "Áreas off-line", this::mapAreasScreen);
-        mapTool(tools, R.drawable.ic_antenna, ON_ACCENT, "Localizar nó", this::mapNodes);
-        mapTool(tools, R.drawable.ic_gps, ON_ACCENT, "Minha localização", this::showMyLocation);
+        mapTool(tools, R.drawable.ic_tune, ON_ACCENT, getString(R.string.map_filter_nodes), this::mapFilters);
+        mapTool(tools, R.drawable.ic_layers, ON_ACCENT, getString(R.string.map_layers_title), this::mapLayers);
+        mapTool(tools, R.drawable.ic_download, ON_ACCENT, getString(R.string.map_offline_areas), this::mapAreasScreen);
+        mapTool(tools, R.drawable.ic_antenna, ON_ACCENT, getString(R.string.map_find_node), this::mapNodes);
+        mapTool(tools, R.drawable.ic_gps, ON_ACCENT, getString(R.string.map_my_location), this::showMyLocation);
         top.addView(tools, new LinearLayout.LayoutParams(-2, -2));
 
         // Source of the nodes, as in MeshCore Open: the own radios, the internet maps, or both.
@@ -8053,14 +8249,14 @@ public final class MainActivity extends Activity {
         sources.setBackground(shape(lightTheme ? 0xf2ffffff : 0xeb101820, lightTheme ? 0xffdbe2ec : 0xff22303f, 22));
         sources.setElevation(dp(6));
         String mode = prefs.getString("map-source", "both");
-        String[][] choices = {{"local", "Local"}, {"online", "On-line"}, {"both", "Ambos"}};
+        String[][] choices = {{"local", getString(R.string.map_source_local)}, {"online", getString(R.string.map_source_online)}, {"both", getString(R.string.map_source_both)}};
         for (String[] choice : choices) {
             boolean active = choice[0].equals(mode);
             TextView chip = label(choice[1], 13, active ? ON_ACCENT : TEXT, true);
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(dp(16), dp(7), dp(16), dp(7));
             chip.setBackground(active ? shape(ACCENT, ACCENT, 18) : ripple(shape(0, 0, 18)));
-            chip.setContentDescription("Mostrar nós: " + choice[1]);
+            chip.setContentDescription(getString(R.string.map_show_nodes_cd, choice[1]));
             chip.setOnClickListener(v -> {
                 prefs.edit().putString("map-source", choice[0]).apply();
                 loadOnlineNodes(false);
@@ -8088,8 +8284,8 @@ public final class MainActivity extends Activity {
         mapZoom.setPadding(dp(5), dp(5), dp(5), dp(5));
         mapZoom.setBackground(shape(lightTheme ? 0xf2ffffff : 0xeb101820, lightTheme ? 0xffdbe2ec : 0xff22303f, 28));
         mapZoom.setElevation(dp(6));
-        mapTool(mapZoom, R.drawable.ic_plus, ON_ACCENT, "Aproximar", () -> map.zoomBy(1));
-        mapTool(mapZoom, R.drawable.ic_minus, ON_ACCENT, "Afastar", () -> map.zoomBy(-1));
+        mapTool(mapZoom, R.drawable.ic_plus, ON_ACCENT, getString(R.string.map_zoom_in), () -> map.zoomBy(1));
+        mapTool(mapZoom, R.drawable.ic_minus, ON_ACCENT, getString(R.string.map_zoom_out), () -> map.zoomBy(-1));
         FrameLayout.LayoutParams position = new FrameLayout.LayoutParams(-2, -2, Gravity.RIGHT | Gravity.BOTTOM);
         position.setMargins(0, 0, dp(12), dp(40));
         surface.addView(mapZoom, position);
@@ -8137,7 +8333,7 @@ public final class MainActivity extends Activity {
 
     private void mapLegend() {
         if (mapStatus == null) return;
-        String extra = map != null && map.remoteCount() > 0 ? "   ·  " + map.remoteCount() + " on-line" : "";
+        String extra = map != null && map.remoteCount() > 0 ? "   ·  " + getString(R.string.map_online_count, map.remoteCount()) : "";
         android.text.SpannableString legend = new android.text.SpannableString("●  Meshtastic   ●  MeshCore" + extra);
         legend.setSpan(new android.text.style.ForegroundColorSpan(mapColor(Wire.Network.MESHTASTIC)), 0, 1, 0);
         int lastDot = legend.toString().lastIndexOf('●');
@@ -8194,7 +8390,7 @@ public final class MainActivity extends Activity {
                 boolean allowed = net == Wire.Network.MESHTASTIC || wifi || force;
                 if ((stale || force) && allowed) {
                     try { list = OnlineNodes.download(cache, net); }
-                    catch (IOException | RuntimeException failed) { problem = "Mapa on-line " + net.title + " indisponível"; }
+                    catch (IOException | RuntimeException failed) { problem = getString(R.string.map_online_unavailable, net.title); }
                 }
                 all.addAll(list);
             }
@@ -8213,12 +8409,11 @@ public final class MainActivity extends Activity {
         LinearLayout fields = formFields();
         fields.addView(label(node.net.title + " · " + node.id, 14, DIM, false));
         if (!node.detail.isEmpty()) fields.addView(label(node.detail, 14, TEXT, false));
-        fields.addView(label("Visto " + relativeTime(node.seen) + " · " + (node.net == Wire.Network.MESHTASTIC
-                ? "fonte: meshmap.net (MQTT)" : "fonte: map.meshcore.dev"), 13, DIM, false));
-        fields.addView(label("Este nó aparece no mapa público da internet. Ele só fica ao alcance do seu rádio se estiver na "
-                + "mesma região e com os mesmos parâmetros de rádio.", 12, DIM, false));
+        fields.addView(label(getString(R.string.map_seen_source, relativeTime(node.seen), node.net == Wire.Network.MESHTASTIC
+                ? "meshmap.net (MQTT)" : "map.meshcore.dev"), 13, DIM, false));
+        fields.addView(label(getString(R.string.map_remote_note), 12, DIM, false));
         addLocationActions(fields, node.name, node.lat, node.lon);
-        new FitDialog(this).setTitle(node.name).setView(scroll(fields)).setNegativeButton("Fechar", null).show();
+        new FitDialog(this).setTitle(node.name).setView(scroll(fields)).setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     /**
@@ -8349,11 +8544,11 @@ public final class MainActivity extends Activity {
     }
 
     private void mapFilters() {
-        String[] names = {"Nós Meshtastic", "Nós MeshCore", "Somente online", "Somente contatos salvos"};
+        String[] names = {getString(R.string.map_filter_meshtastic), getString(R.string.map_filter_meshcore), getString(R.string.map_filter_online), getString(R.string.map_filter_saved)};
         String[] keys = {"map-mt", "map-mc", "map-online", "map-saved"};
         boolean[] values = {prefs.getBoolean(keys[0], true), prefs.getBoolean(keys[1], true), prefs.getBoolean(keys[2], false), prefs.getBoolean(keys[3], false)};
-        new FitDialog(this).setTitle("Filtrar o mapa").setMultiChoiceItems(names, values, (d, i, checked) -> values[i] = checked)
-                .setNegativeButton("Cancelar", null).setPositiveButton("Aplicar", (d, i) -> {
+        new FitDialog(this).setTitle(getString(R.string.map_filter_title)).setMultiChoiceItems(names, values, (d, i, checked) -> values[i] = checked)
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.map_apply), (d, i) -> {
                     SharedPreferences.Editor edit = prefs.edit();
                     for (int k = 0; k < keys.length; k++) edit.putBoolean(keys[k], values[k]);
                     edit.apply();
@@ -8362,8 +8557,8 @@ public final class MainActivity extends Activity {
     }
 
     private void mapLayers() {
-        Screen screen = screen("Estilo e camadas do mapa");
-        LinearLayout styles = section(screen, "Estilo do mapa (OpenFreeMap)");
+        Screen screen = screen(getString(R.string.map_layers_title));
+        LinearLayout styles = section(screen, getString(R.string.map_style_section));
         String current = prefs.getString("map-style", "liberty");
         android.widget.RadioGroup group = new android.widget.RadioGroup(this);
         for (int i = 0; i < MeshMap.STYLES.length; i++) {
@@ -8383,42 +8578,42 @@ public final class MainActivity extends Activity {
             group.addView(option);
         }
         styles.addView(group);
-        styles.addView(label("As áreas off-line guardam o estilo escolhido na hora do download. Sem internet, use o mesmo estilo da área.", 12, DIM, false));
+        styles.addView(label(getString(R.string.map_style_note), 12, DIM, false));
 
-        LinearLayout layers = section(screen, "Camadas");
-        CheckBox links = check("Ligações entre nós (linhas roxas)", prefs.getBoolean("map-links", true));
-        CheckBox names = check("Nomes dos nós", prefs.getBoolean("map-labels", true));
+        LinearLayout layers = section(screen, getString(R.string.map_layers_section));
+        CheckBox links = check(getString(R.string.map_layer_links), prefs.getBoolean("map-links", true));
+        CheckBox names = check(getString(R.string.map_layer_names), prefs.getBoolean("map-labels", true));
         layers.addView(links);
         layers.addView(names);
         links.setOnCheckedChangeListener((b, on) -> { prefs.edit().putBoolean("map-links", on).apply(); updateMap(); });
         names.setOnCheckedChangeListener((b, on) -> { prefs.edit().putBoolean("map-labels", on).apply(); updateMap(); });
 
-        LinearLayout web = section(screen, "Nós dos mapas on-line");
-        CheckBox mt = check("Meshtastic · meshmap.net (cerca de 1 MB)", prefs.getBoolean("map-web-mt", true));
-        CheckBox mc = check("MeshCore · map.meshcore.dev (cerca de 20 MB, só no Wi-Fi)", prefs.getBoolean("map-web-mc", true));
+        LinearLayout web = section(screen, getString(R.string.map_web_section));
+        CheckBox mt = check(getString(R.string.map_web_meshtastic), prefs.getBoolean("map-web-mt", true));
+        CheckBox mc = check(getString(R.string.map_web_meshcore), prefs.getBoolean("map-web-mc", true));
         web.addView(mt);
         web.addView(mc);
         mt.setOnCheckedChangeListener((b, on) -> { prefs.edit().putBoolean("map-web-mt", on).apply(); loadOnlineNodes(false); });
         mc.setOnCheckedChangeListener((b, on) -> { prefs.edit().putBoolean("map-web-mc", on).apply(); loadOnlineNodes(false); });
         long mtTime = OnlineNodes.fetched(getCacheDir(), Wire.Network.MESHTASTIC), mcTime = OnlineNodes.fetched(getCacheDir(), Wire.Network.MESHCORE);
-        web.addView(label("Meshtastic atualizado " + (mtTime == 0 ? "nunca" : relativeTime(mtTime))
-                + " · MeshCore atualizado " + (mcTime == 0 ? "nunca" : relativeTime(mcTime)), 12, DIM, false));
-        addOption(web, action("Atualizar agora", false, () -> {
+        web.addView(label(getString(R.string.map_web_updated, mtTime == 0 ? getString(R.string.map_never) : relativeTime(mtTime),
+                mcTime == 0 ? getString(R.string.map_never) : relativeTime(mcTime)), 12, DIM, false));
+        addOption(web, action(getString(R.string.map_update_now), false, () -> {
             if (!unmeteredNetwork() && prefs.getBoolean("map-web-mc", true)) {
-                new FitDialog(this).setTitle("Usar dados móveis?")
-                        .setMessage("A lista do MeshCore tem cerca de 20 MB. Baixar agora pelos dados móveis?")
-                        .setPositiveButton("Baixar", (d, i) -> { loadOnlineNodes(true); say("Atualizando os nós on-line"); })
-                        .setNegativeButton("Cancelar", null).show();
+                new FitDialog(this).setTitle(getString(R.string.map_mobile_data_title))
+                        .setMessage(getString(R.string.map_mobile_data_message))
+                        .setPositiveButton(getString(R.string.map_download), (d, i) -> { loadOnlineNodes(true); say(getString(R.string.map_updating_online)); })
+                        .setNegativeButton(getString(R.string.action_cancel), null).show();
                 return;
             }
             loadOnlineNodes(true);
-            say("Atualizando os nós on-line");
+            say(getString(R.string.map_updating_online));
         }));
 
-        LinearLayout cache = section(screen, "Cache");
-        cache.addView(label("Blocos vistos recentemente ficam guardados para abrir o mapa mais rápido. As áreas off-line não são afetadas.", 12, DIM, false));
-        addOption(cache, action("Limpar cache do mapa", false, () -> MeshMap.clearCache(this,
-                error -> runOnUiThread(() -> say(error == null ? "Cache do mapa limpo" : "Não foi possível limpar: " + error)))));
+        LinearLayout cache = section(screen, getString(R.string.map_cache_section));
+        cache.addView(label(getString(R.string.map_cache_note), 12, DIM, false));
+        addOption(cache, action(getString(R.string.map_clear_cache), false, () -> MeshMap.clearCache(this,
+                error -> runOnUiThread(() -> say(error == null ? getString(R.string.map_cache_cleared) : getString(R.string.map_clear_failed, error))))));
     }
 
     // ---- Offline areas ----
@@ -8428,26 +8623,25 @@ public final class MainActivity extends Activity {
     private final Map<Long, String> areaProgress = new java.util.HashMap<>();
 
     private void mapAreasScreen() {
-        Screen screen = screen("Áreas off-line");
-        LinearLayout add = section(screen, "Nova área");
-        add.addView(label("Baixa a área que aparece no mapa agora para usar sem internet. Aproxime ou afaste o mapa antes para "
-                + "escolher a região.", 13, DIM, false));
-        addOption(add, action("Baixar a área visível", true, () -> { screen.dialog.dismiss(); newMapArea(); }));
-        addOption(add, action("Importar área (.db)", false, () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+        Screen screen = screen(getString(R.string.map_offline_areas));
+        LinearLayout add = section(screen, getString(R.string.map_new_area));
+        add.addView(label(getString(R.string.map_new_area_note), 13, DIM, false));
+        addOption(add, action(getString(R.string.map_download_visible), true, () -> { screen.dialog.dismiss(); newMapArea(); }));
+        addOption(add, action(getString(R.string.map_import_area), false, () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), AREA_IMPORT)));
-        LinearLayout saved = section(screen, "Áreas salvas");
-        TextView loading = label("Carregando…", 13, DIM, false);
+        LinearLayout saved = section(screen, getString(R.string.map_saved_areas));
+        TextView loading = label(getString(R.string.map_loading), 13, DIM, false);
         saved.addView(loading);
         MapAreas.manager(this).listOfflineRegions(new org.maplibre.android.offline.OfflineManager.ListOfflineRegionsCallback() {
             @Override public void onList(org.maplibre.android.offline.OfflineRegion[] regions) {
                 saved.removeView(loading);
                 if (regions == null || regions.length == 0) {
-                    saved.addView(label("Nenhuma área baixada ainda.", 14, DIM, false));
+                    saved.addView(label(getString(R.string.map_no_areas), 14, DIM, false));
                     return;
                 }
                 for (org.maplibre.android.offline.OfflineRegion region : regions) areaRow(screen, saved, new MapAreas.Area(region));
             }
-            @Override public void onError(String error) { loading.setText("Não foi possível listar: " + error); }
+            @Override public void onError(String error) { loading.setText(getString(R.string.map_list_failed, error)); }
         });
     }
 
@@ -8459,34 +8653,34 @@ public final class MainActivity extends Activity {
         TextView detail = label((area.created > 0 ? shortDate(area.created) + " · " : "") + "zoom " + area.minZoom + "–" + area.maxZoom
                 + " · " + styleTitle(area.style), 12, DIM, false);
         card.addView(detail);
-        TextView state = label(areaProgress.containsKey(area.region.getId()) ? areaProgress.get(area.region.getId()) : "Calculando tamanho…", 13, DIM, false);
+        TextView state = label(areaProgress.containsKey(area.region.getId()) ? areaProgress.get(area.region.getId()) : getString(R.string.map_calculating_size), 13, DIM, false);
         card.addView(state);
         area.region.getStatus(new org.maplibre.android.offline.OfflineRegion.OfflineRegionStatusCallback() {
             @Override public void onStatus(org.maplibre.android.offline.OfflineRegionStatus status) {
                 if (areaProgress.containsKey(area.region.getId()) && !status.isComplete()) return;
                 state.setText(areaState(status));
             }
-            @Override public void onError(String error) { state.setText("Situação indisponível"); }
+            @Override public void onError(String error) { state.setText(getString(R.string.map_status_unavailable)); }
         });
         LinearLayout actions = row();
-        weight(actions, panelButton("Ver", () -> {
+        weight(actions, panelButton(getString(R.string.map_view), () -> {
             screen.dialog.dismiss();
             if (page != 2) openPage(2);
             if (area.bounds != null && map != null) map.fitBounds(area.bounds);
         }));
-        weight(actions, panelButton("Renomear", () -> renameArea(area, screen)));
-        weight(actions, panelButton("Exportar", () -> {
+        weight(actions, panelButton(getString(R.string.map_rename), () -> renameArea(area, screen)));
+        weight(actions, panelButton(getString(R.string.map_export), () -> {
             exportAreaId = area.region.getId();
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "MeshUnity-area-" + area.name.replaceAll("[^\\w-]+", "_") + ".db"), AREA_EXPORT);
         }));
-        weight(actions, panelButton("Apagar", () -> new FitDialog(this).setTitle("Apagar \"" + area.name + "\"?")
-                .setMessage("Os blocos desta área deixam de ficar disponíveis sem internet.")
-                .setNegativeButton("Cancelar", null).setPositiveButton("Apagar", (d, i) -> {
+        weight(actions, panelButton(getString(R.string.action_delete), () -> new FitDialog(this).setTitle(getString(R.string.map_area_delete_title, area.name))
+                .setMessage(getString(R.string.map_area_delete_message))
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.action_delete), (d, i) -> {
                     area.region.setDownloadState(org.maplibre.android.offline.OfflineRegion.STATE_INACTIVE);
                     area.region.delete(new org.maplibre.android.offline.OfflineRegion.OfflineRegionDeleteCallback() {
-                        @Override public void onDelete() { say("Área apagada"); screen.dialog.dismiss(); mapAreasScreen(); }
-                        @Override public void onError(String error) { say("Não foi possível apagar: " + error); }
+                        @Override public void onDelete() { say(getString(R.string.map_area_deleted)); screen.dialog.dismiss(); mapAreasScreen(); }
+                        @Override public void onError(String error) { say(getString(R.string.map_delete_failed, error)); }
                     });
                 }).show()));
         card.addView(actions);
@@ -8495,29 +8689,29 @@ public final class MainActivity extends Activity {
         parent.addView(card, lp);
     }
 
-    private static String styleTitle(String url) {
+    private String styleTitle(String url) {
         for (String[] style : MeshMap.STYLES) if (url.endsWith("/" + style[0])) return style[1].replaceFirst(" ·.*", "");
-        return "estilo próprio";
+        return getString(R.string.map_custom_style);
     }
 
     private String areaState(org.maplibre.android.offline.OfflineRegionStatus status) {
         String size = String.format(Locale.getDefault(), "%.1f MB", status.getCompletedResourceSize() / 1048576.0);
-        if (status.isComplete()) return "✓ Completa · " + size;
+        if (status.isComplete()) return getString(R.string.map_area_complete, size);
         long required = Math.max(1, status.getRequiredResourceCount());
-        return "Incompleta · " + (100 * status.getCompletedResourceCount() / required) + "% · " + size;
+        return getString(R.string.map_area_incomplete, (100 * status.getCompletedResourceCount() / required), size);
     }
 
     private void renameArea(MapAreas.Area area, Screen screen) {
-        EditText name = field("Nome da área", area.name);
+        EditText name = field(getString(R.string.map_area_name), area.name);
         LinearLayout form = formFields();
         form.addView(name);
-        form("Renomear área", form, "Salvar", () -> {
+        form(getString(R.string.map_rename_area), form, getString(R.string.action_save), () -> {
             String value = name.getText().toString().trim();
-            if (value.isEmpty()) { say("Informe um nome"); return; }
+            if (value.isEmpty()) { say(getString(R.string.map_enter_name)); return; }
             area.region.updateMetadata(MapAreas.metadata(value, area.style, area.created > 0 ? area.created : System.currentTimeMillis()),
                     new org.maplibre.android.offline.OfflineRegion.OfflineRegionUpdateMetadataCallback() {
-                        @Override public void onUpdate(byte[] metadata) { say("Área renomeada"); screen.dialog.dismiss(); mapAreasScreen(); }
-                        @Override public void onError(String error) { say("Não foi possível renomear: " + error); }
+                        @Override public void onUpdate(byte[] metadata) { say(getString(R.string.map_area_renamed)); screen.dialog.dismiss(); mapAreasScreen(); }
+                        @Override public void onError(String error) { say(getString(R.string.map_rename_failed, error)); }
                     });
         });
     }
@@ -8526,25 +8720,24 @@ public final class MainActivity extends Activity {
     private void newMapArea() {
         if (page != 2) openPage(2);
         org.maplibre.android.geometry.LatLngBounds bounds = map == null ? null : map.visibleBounds();
-        if (bounds == null) { say("Aguarde o mapa carregar"); return; }
+        if (bounds == null) { say(getString(R.string.map_wait_load)); return; }
         int from = Math.max(0, Math.min(MapAreas.MAX_ZOOM, (int) Math.floor(map.zoom()) - 2));
         LinearLayout form = formFields();
-        EditText name = field("Nome da área", "Área " + DateFormat.getDateInstance(DateFormat.SHORT).format(new Date()));
+        EditText name = field(getString(R.string.map_area_name), getString(R.string.map_area_default_name, DateFormat.getDateInstance(DateFormat.SHORT).format(new Date())));
         form.addView(name);
-        caption(form, "Detalhe máximo (zoom)");
+        caption(form, getString(R.string.map_max_detail_zoom));
         String[] levels = new String[MapAreas.MAX_ZOOM - from + 1];
         for (int i = 0; i < levels.length; i++) levels[i] = String.valueOf(from + i)
-                + (from + i >= 14 ? " · ruas e números" : from + i >= 12 ? " · ruas" : from + i >= 9 ? " · cidades e estradas" : " · regiões");
-        android.widget.Spinner top = spinner("Detalhe máximo", levels, levels.length - 1);
+                + " · " + getString(from + i >= 14 ? R.string.map_detail_streets_numbers : from + i >= 12 ? R.string.map_detail_streets : from + i >= 9 ? R.string.map_detail_cities : R.string.map_detail_regions);
+        android.widget.Spinner top = spinner(getString(R.string.map_max_detail), levels, levels.length - 1);
         form.addView(top);
         TextView estimate = label("", 14, TEXT, true);
         form.addView(estimate);
-        form.addView(label("Estilo: " + styleTitle(map.styleUrl()) + ". O limite por área é de " + MapAreas.MAX_TILES
-                + " blocos, para não sobrecarregar o servidor gratuito do OpenFreeMap.", 12, DIM, false));
+        form.addView(label(getString(R.string.map_area_limit_note, styleTitle(map.styleUrl()), MapAreas.MAX_TILES), 12, DIM, false));
         Runnable recalc = () -> {
             int to = from + top.getSelectedItemPosition();
             long tiles = MapAreas.tiles(bounds, from, to);
-            estimate.setText(String.format(Locale.getDefault(), "Estimativa: %d blocos · cerca de %.0f MB", tiles,
+            estimate.setText(getString(R.string.map_estimate, tiles,
                     MapAreas.estimateBytes(tiles) / 1048576.0));
             estimate.setTextColor(tiles > MapAreas.MAX_TILES ? RECORDING : TEXT);
         };
@@ -8553,13 +8746,13 @@ public final class MainActivity extends Activity {
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
         });
         recalc.run();
-        form("Baixar área visível", form, "Baixar", () -> {
+        form(getString(R.string.map_download_visible_title), form, getString(R.string.map_download), () -> {
             int to = from + top.getSelectedItemPosition();
             long tiles = MapAreas.tiles(bounds, from, to);
-            if (tiles > MapAreas.MAX_TILES) { say("Área grande demais: aproxime o mapa ou reduza o detalhe"); return; }
-            String title = name.getText().toString().trim().isEmpty() ? "Área" : name.getText().toString().trim();
-            say("Baixando \"" + title + "\"…");
-            MapAreas.download(this, title, map.styleUrl(), bounds, from, to, region -> areaProgress.put(region.getId(), "Iniciando…"),
+            if (tiles > MapAreas.MAX_TILES) { say(getString(R.string.map_area_too_big)); return; }
+            String title = name.getText().toString().trim().isEmpty() ? getString(R.string.map_area_default) : name.getText().toString().trim();
+            say(getString(R.string.map_downloading, title));
+            MapAreas.download(this, title, map.styleUrl(), bounds, from, to, region -> areaProgress.put(region.getId(), getString(R.string.map_starting)),
                     new MapAreas.Progress() {
                         private long shown;
                         @Override public void update(org.maplibre.android.offline.OfflineRegionStatus status) {
@@ -8568,14 +8761,14 @@ public final class MainActivity extends Activity {
                                 long percent = 100 * status.getCompletedResourceCount() / required;
                                 if (status.isComplete()) {
                                     areaProgress.clear();
-                                    say("Área \"" + title + "\" pronta para uso off-line");
+                                    say(getString(R.string.map_area_ready, title));
                                 } else if (percent >= shown + 10) {
                                     shown = percent;
-                                    mapMessage("Baixando \"" + title + "\" · " + percent + "%");
+                                    mapMessage(getString(R.string.map_downloading_percent, title, percent));
                                 }
                             });
                         }
-                        @Override public void failed(String message) { runOnUiThread(() -> say("Falha no download: " + message)); }
+                        @Override public void failed(String message) { runOnUiThread(() -> say(getString(R.string.map_download_failed, message))); }
                     });
         });
     }
@@ -8584,19 +8777,19 @@ public final class MainActivity extends Activity {
         long id = exportAreaId;
         exportAreaId = -1;
         if (id < 0 || target == null) return;
-        say("Exportando a área…");
+        say(getString(R.string.map_exporting));
         tasks.execute(() -> {
             File temp = new File(getCacheDir(), "area-out.db");
             try {
                 MapAreas.export(this, id, temp);
                 try (java.io.InputStream in = new java.io.FileInputStream(temp); OutputStream out = getContentResolver().openOutputStream(target)) {
-                    if (out == null) throw new IOException("Destino indisponível");
+                    if (out == null) throw new IOException(getString(R.string.map_destination_unavailable));
                     byte[] buffer = new byte[64 * 1024];
                     for (int n; (n = in.read(buffer)) != -1;) out.write(buffer, 0, n);
                 }
-                runOnUiThread(() -> say(String.format(Locale.getDefault(), "Área exportada · %.1f MB", temp.length() / 1048576.0)));
+                runOnUiThread(() -> say(getString(R.string.map_area_exported, temp.length() / 1048576.0)));
             } catch (IOException | RuntimeException failed) {
-                runOnUiThread(() -> say("Não foi possível exportar: " + failed.getMessage()));
+                runOnUiThread(() -> say(getString(R.string.map_export_failed, failed.getMessage())));
             } finally {
                 temp.delete();
             }
@@ -8604,25 +8797,25 @@ public final class MainActivity extends Activity {
     }
 
     private void importArea(Uri source) {
-        say("Importando a área…");
+        say(getString(R.string.map_importing));
         tasks.execute(() -> {
             File temp = new File(getCacheDir(), "area-in-" + System.currentTimeMillis() + ".db");
             try (java.io.InputStream in = getContentResolver().openInputStream(source); OutputStream out = Files.newOutputStream(temp.toPath())) {
-                if (in == null) throw new IOException("Arquivo indisponível");
+                if (in == null) throw new IOException(getString(R.string.map_file_unavailable));
                 byte[] header = new byte[16];
                 int read = in.read(header);
-                if (read < 16 || !new String(header, 0, 15, StandardCharsets.US_ASCII).equals("SQLite format 3")) throw new IOException("Não é uma área do Mesh Unity");
+                if (read < 16 || !new String(header, 0, 15, StandardCharsets.US_ASCII).equals("SQLite format 3")) throw new IOException(getString(R.string.map_not_an_area));
                 out.write(header, 0, read);
                 byte[] buffer = new byte[64 * 1024];
                 for (int n; (n = in.read(buffer)) != -1;) out.write(buffer, 0, n);
             } catch (IOException | RuntimeException failed) {
                 temp.delete();
-                runOnUiThread(() -> say("Não foi possível importar: " + failed.getMessage()));
+                runOnUiThread(() -> say(getString(R.string.map_import_failed, failed.getMessage())));
                 return;
             }
             runOnUiThread(() -> MapAreas.merge(this, temp,
-                    regions -> say(regions.length == 1 ? "Área importada" : regions.length + " áreas importadas"),
-                    error -> say("Não foi possível importar: " + error)));
+                    regions -> say(regions.length == 1 ? getString(R.string.map_area_imported) : getResources().getQuantityString(R.plurals.map_areas_imported, regions.length, regions.length)),
+                    error -> say(getString(R.string.map_import_failed, error))));
         });
     }
 
@@ -8676,42 +8869,42 @@ public final class MainActivity extends Activity {
         head.addView(badge, new LinearLayout.LayoutParams(dp(44), dp(44)));
         LinearLayout titles = column();
         titles.setPadding(dp(12), 0, dp(6), 0);
-        TextView name = label(self ? node.label() + " · você" : node.label(), 17, TEXT, true);
+        TextView name = label(self ? getString(R.string.map_node_you, node.label()) : node.label(), 17, TEXT, true);
         name.setMaxLines(1);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titles.addView(name);
-        String kind = node.kind == Store.KIND_ROUTER ? "Roteador/repetidor" : node.kind == Store.KIND_TRACKER ? "Rastreador/sensor" : "Cliente";
-        String seen = node.heard <= 0 ? "sem atividade registrada" : isOnline(node) ? "online agora" : "visto " + relativeTime(node.heard);
+        String kind = node.kind == Store.KIND_ROUTER ? getString(R.string.map_kind_router) : node.kind == Store.KIND_TRACKER ? getString(R.string.map_kind_tracker) : getString(R.string.map_kind_client);
+        String seen = node.heard <= 0 ? getString(R.string.map_no_activity) : isOnline(node) ? getString(R.string.map_online_now) : getString(R.string.map_seen_lower, relativeTime(node.heard));
         TextView sub = label(node.net.title + " · " + kind + " · " + seen, 12, DIM, false);
         sub.setMaxLines(2);
         titles.addView(sub);
         head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(iconAction(R.drawable.ic_cancel, "Fechar", DIM, PANEL, this::hideNodePanel), new LinearLayout.LayoutParams(dp(40), dp(40)));
+        head.addView(iconAction(R.drawable.ic_cancel, getString(R.string.action_close), DIM, PANEL, this::hideNodePanel), new LinearLayout.LayoutParams(dp(40), dp(40)));
         mapPanel.addView(head);
 
         LinearLayout stats = row();
         stats.setPadding(0, dp(12), 0, dp(4));
         int estimate = node.battery == null || ownAppCalc(node) ? estimatedCharge(node) : -1;
-        String battery = node.battery != null && node.battery > 100 ? "Externa"
+        String battery = node.battery != null && node.battery > 100 ? getString(R.string.map_battery_external)
                 : estimate >= 0 ? "≈" + estimate + " %" : node.battery != null ? node.battery + " %" : "—";
-        String volts = node.voltage == null ? "sem tensão" : String.format(Locale.getDefault(), "%.2f V", node.voltage);
-        mapStat(stats, "🔋 Bateria", battery, volts);
+        String volts = node.voltage == null ? getString(R.string.map_no_voltage) : String.format(Locale.getDefault(), "%.2f V", node.voltage);
+        mapStat(stats, getString(R.string.map_stat_battery), battery, volts);
         String rssi = node.rssi != null && node.rssi < 0 ? node.rssi + " dBm" : "—";
         String snr = node.snr != null ? String.format(Locale.getDefault(), "SNR %.1f dB", node.snr) : "SNR —";
-        mapStat(stats, "📶 Último pacote", rssi, snr);
-        String hops = self ? "Este rádio" : node.hops == 0 ? "Direto" : node.hops > 0 ? node.hops + (node.hops == 1 ? " salto" : " saltos") : "—";
-        mapStat(stats, "🛰 Distância", hops, node.hasPosition() ? positionAge(node) : "sem posição");
+        mapStat(stats, getString(R.string.map_stat_last_packet), rssi, snr);
+        String hops = self ? getString(R.string.map_this_radio) : node.hops == 0 ? getString(R.string.map_direct) : node.hops > 0 ? getResources().getQuantityString(R.plurals.map_hops, node.hops, node.hops) : "—";
+        mapStat(stats, getString(R.string.map_stat_distance), hops, node.hasPosition() ? positionAge(node) : getString(R.string.map_no_position));
         mapPanel.addView(stats);
 
         LinearLayout actions = row();
         actions.setPadding(0, dp(6), 0, 0);
-        if (!self) weight(actions, panelButton("Conversar", () -> {
+        if (!self) weight(actions, panelButton(getString(R.string.map_chat), () -> {
             network = current.net;
             choose(current.id, 0);
         }));
-        if (!self) weight(actions, panelButton("Telemetria", () -> requestNodeTelemetry(current)));
-        if (!self) weight(actions, panelButton("Rota", () -> nodeRoute(current)));
-        weight(actions, panelButton("Mais", () -> nodeMore(current)));
+        if (!self) weight(actions, panelButton(getString(R.string.map_telemetry), () -> requestNodeTelemetry(current)));
+        if (!self) weight(actions, panelButton(getString(R.string.map_route), () -> nodeRoute(current)));
+        weight(actions, panelButton(getString(R.string.map_more), () -> nodeMore(current)));
         mapPanel.addView(actions);
     }
 
@@ -8744,15 +8937,15 @@ public final class MainActivity extends Activity {
     }
 
     private String positionAge(Store.Node node) {
-        return node.positionTime > 0 ? "posição " + relativeTime(node.positionTime) : "posição sem horário";
+        return node.positionTime > 0 ? getString(R.string.map_position_age, relativeTime(node.positionTime)) : getString(R.string.map_position_no_time);
     }
 
-    private static String relativeTime(long time) {
+    private String relativeTime(long time) {
         long minutes = Math.max(0, (System.currentTimeMillis() - time) / 60_000);
-        if (minutes < 1) return "agora";
-        if (minutes < 60) return "há " + minutes + " min";
-        if (minutes < 48 * 60) return "há " + minutes / 60 + " h";
-        return "há " + minutes / 1440 + " dias";
+        if (minutes < 1) return getString(R.string.map_time_now);
+        if (minutes < 60) return getString(R.string.map_time_minutes, minutes);
+        if (minutes < 48 * 60) return getString(R.string.map_time_hours, minutes / 60);
+        return getResources().getQuantityString(R.plurals.map_time_days, (int) (minutes / 1440), minutes / 1440);
     }
 
     /** "dados de telemetria de nós on-line": asks the node over the mesh for fresh battery data. */
@@ -8760,9 +8953,9 @@ public final class MainActivity extends Activity {
         if (mesh == null) return;
         try {
             mesh.requestTelemetry(node.net, node.id, ok -> runOnUiThread(() -> say(ok
-                    ? "Pedido de telemetria enviado a " + node.label() + " · a resposta atualiza o painel"
+                    ? getString(R.string.map_telemetry_requested, node.label())
                     : node.net == Wire.Network.MESHCORE && mesh.store.publicKey(node.net, node.id).length() != 64
-                    ? "Chave pública do nó indisponível para pedir telemetria" : "Não foi possível pedir a telemetria")));
+                    ? getString(R.string.map_telemetry_no_key) : getString(R.string.map_telemetry_failed))));
         } catch (IllegalStateException e) { say(e.getMessage()); }
     }
 
@@ -8774,20 +8967,20 @@ public final class MainActivity extends Activity {
             RadioSession radio = radio(node.net);
             String path = radio == null ? null : radio.mcPaths.get(node.id);
             if (path == null) {
-                say(node.hops == 0 ? "Nó ouvido diretamente" : "Sem rota direta conhecida: as mensagens para este nó vão por inundação");
+                say(node.hops == 0 ? getString(R.string.map_heard_directly) : getString(R.string.map_no_known_route));
                 if (node.hops != 0) return;
                 path = "";
             }
             List<String> tokens = path.isEmpty() ? new ArrayList<>() : new ArrayList<>(java.util.Arrays.asList(path.split(",")));
-            showRoute("Rota até " + node.label(), node.net, self, tokens, node, tokens.size(), true);
+            showRoute(getString(R.string.map_route_to, node.label()), node.net, self, tokens, node, tokens.size(), true);
             return;
         }
-        say("Traçando rota até " + node.label() + "…");
+        say(getString(R.string.map_tracing_route, node.label()));
         try {
             mesh.traceRoute(node.net, node.id, null, route -> runOnUiThread(() -> {
-                if (route == null) { say("Sem resposta do traceroute de " + node.label()); return; }
+                if (route == null) { say(getString(R.string.map_traceroute_no_answer_from, node.label())); return; }
                 // route = relays from the node back to this radio
-                showRoute("Rota de " + node.label() + " (traceroute)", node.net, node, route, self, route.size(), false);
+                showRoute(getString(R.string.map_route_from, node.label()), node.net, node, route, self, route.size(), false);
             }));
         } catch (IllegalStateException e) { say(e.getMessage()); }
     }
@@ -8795,21 +8988,21 @@ public final class MainActivity extends Activity {
     private void nodeMore(Store.Node node) {
         LinearLayout fields = formFields();
         fields.addView(label(node.net.title + " · " + node.id, 14, DIM, false));
-        if (!node.model.isEmpty()) fields.addView(label("Dispositivo · " + node.model, 13, DIM, false));
+        if (!node.model.isEmpty()) fields.addView(label(getString(R.string.map_device, node.model), 13, DIM, false));
         if (!node.hasPosition()) {
-            fields.addView(label("Este nó não informou posição.", 14, DIM, false));
+            fields.addView(label(getString(R.string.map_node_no_position), 14, DIM, false));
         } else {
-            fields.addView(label(node.positionTime > 0 ? "Posição registrada · " + shortDate(node.positionTime)
-                    : "Horário da posição indisponível", 13, DIM, false));
+            fields.addView(label(node.positionTime > 0 ? getString(R.string.map_position_recorded, shortDate(node.positionTime))
+                    : getString(R.string.map_position_time_unavailable), 13, DIM, false));
             addLocationActions(fields, node.label(), node.lat, node.lon);
-            addOption(fields, action("Exportar CoT", false, () -> {
+            addOption(fields, action(getString(R.string.map_export_cot), false, () -> {
                 cotNode = node;
                 startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("application/xml").putExtra(Intent.EXTRA_TITLE, "MeshUnity-" + node.id + ".cot"), COT_FILE);
             }));
-            addOption(fields, action("Enviar CoT na LAN", false, () -> multicast(node)));
+            addOption(fields, action(getString(R.string.map_send_cot_lan), false, () -> multicast(node)));
         }
-        if (!isSelf(node.net, node.id)) addOption(fields, action("Detalhes do contato", false, () -> contactDetails(node.net, node.id)));
+        if (!isSelf(node.net, node.id)) addOption(fields, action(getString(R.string.map_contact_details), false, () -> contactDetails(node.net, node.id)));
         AlertDialog[] shown = {null};
         LinearLayout heading = row();
         heading.setGravity(Gravity.CENTER_VERTICAL);
@@ -8817,14 +9010,14 @@ public final class MainActivity extends Activity {
         TextView title = label(node.label(), 19, TEXT, true);
         heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         if (!isSelf(node.net, node.id)) {
-            ImageButton talk = iconAction(R.drawable.ic_tab_chat, "Conversar com " + node.label(), ACCENT, PANEL, () -> {
+            ImageButton talk = iconAction(R.drawable.ic_tab_chat, getString(R.string.map_chat_with, node.label()), ACCENT, PANEL, () -> {
                 if (shown[0] != null) shown[0].dismiss();
                 startConversation(node.net, node.id);
             });
-            talk.setTooltipText("Conversar com " + node.label());
+            talk.setTooltipText(getString(R.string.map_chat_with, node.label()));
             heading.addView(talk, new LinearLayout.LayoutParams(dp(44), dp(44)));
         }
-        shown[0] = new FitDialog(this).setCustomTitle(heading).setView(scroll(fields)).setNegativeButton("Fechar", null).show();
+        shown[0] = new FitDialog(this).setCustomTitle(heading).setView(scroll(fields)).setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     /** Node that wrote a message: an id, or (MeshCore channels) the name before ": ". */
@@ -8857,9 +9050,9 @@ public final class MainActivity extends Activity {
         Store.Node origin = chat.outgoing ? self : authorNode(chat.net, chat.author);
         Store.Node destination = chat.outgoing ? (group ? null : node(chat.net, chat.peer)) : self;
         int hops = chat.hops >= 0 ? chat.hops : tokens.size();
-        String title = chat.outgoing ? (group ? "Envio ao grupo" : "Envio para " + nodeName(chat.net, chat.peer))
-                : "Mensagem de " + (chat.net == Wire.Network.MESHCORE && group ? chat.author : nodeName(chat.net, chat.author));
-        if (contactRoute) title += " · rota do contato";
+        String title = chat.outgoing ? (group ? getString(R.string.map_sent_to_group) : getString(R.string.map_sent_to, nodeName(chat.net, chat.peer)))
+                : getString(R.string.map_message_from, chat.net == Wire.Network.MESHCORE && group ? chat.author : nodeName(chat.net, chat.author));
+        if (contactRoute) title = getString(R.string.map_title_contact_route, title);
         showRoute(title, chat.net, origin, tokens, destination, hops, false);
     }
 
@@ -8876,7 +9069,7 @@ public final class MainActivity extends Activity {
 
     private Stop stop(Wire.Network net, Store.Node known, String token, String fallback, Float snr) {
         Store.Node node = known != null ? known : token == null ? null : resolveHop(net, token);
-        String name = node != null ? node.label() : token != null ? "nó " + token.substring(token.indexOf(':') + 1) + "?" : fallback;
+        String name = node != null ? node.label() : token != null ? getString(R.string.map_unknown_node, token.substring(token.indexOf(':') + 1)) : fallback;
         return new Stop(node, name, snr);
     }
 
@@ -8889,7 +9082,7 @@ public final class MainActivity extends Activity {
     private List<Stop> pathStops(Store.Chat chat, RadioSession.Trace trace, boolean back) {
         boolean group = BROADCAST.equals(chat.peer);
         Store.Node self = selfNode(chat.net);
-        String selfName = self != null ? self.label() + " (você)" : "Seu rádio";
+        String selfName = self != null ? getString(R.string.map_self_name, self.label()) : getString(R.string.map_your_radio);
         List<Stop> stops = new ArrayList<>();
         if (!chat.outgoing) {
             Store.Node author = authorNode(chat.net, chat.author);
@@ -8906,7 +9099,7 @@ public final class MainActivity extends Activity {
             return stops;
         }
         Store.Node peer = group ? null : node(chat.net, chat.peer);
-        String peerName = group ? "Grupo · " + channelName(chat.net, chat.channel) : nodeName(chat.net, chat.peer);
+        String peerName = group ? getString(R.string.map_group_name, channelName(chat.net, chat.channel)) : nodeName(chat.net, chat.peer);
         List<String> relays = new ArrayList<>();
         List<Float> snr = null;
         if (trace != null) {
@@ -8971,18 +9164,18 @@ public final class MainActivity extends Activity {
 
         int hops = Math.max(0, stops.size() - 2);
         int counted = chat.hops >= 0 && (trace == null || chat.net == Wire.Network.MESHCORE) && !chat.outgoing ? chat.hops : hops;
-        String subtitle = (counted == 0 ? "Direta" : counted + (counted == 1 ? " salto" : " saltos"))
-                + (chat.outgoing && chat.acked > 0 ? " · entregue em " + Math.max(1, Math.round((chat.acked - chat.time) / 1000.0)) + " s" : "");
+        String subtitle = (counted == 0 ? getString(R.string.map_direct_path) : getResources().getQuantityString(R.plurals.map_hops, counted, counted))
+                + (chat.outgoing && chat.acked > 0 ? " · " + getString(R.string.map_delivered_in, Math.max(1, Math.round((chat.acked - chat.time) / 1000.0))) : "");
         LinearLayout head = row();
         head.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout titles = column();
-        titles.addView(label(chat.outgoing ? "Trajeto da mensagem" : "Trajeto recebido", 18, TEXT, true));
+        titles.addView(label(chat.outgoing ? getString(R.string.map_path_message) : getString(R.string.map_path_received), 18, TEXT, true));
         titles.addView(label(subtitle, 13, DIM, false));
         head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
         if (chat.outgoing && trace != null) {
             for (int i = 0; i < 2; i++) {
                 boolean way = i == 1, chosen = way == back;
-                TextView chip = label(way ? "Volta" : "Ida", 13, chosen ? ON_ACCENT : DIM, chosen);
+                TextView chip = label(way ? getString(R.string.map_way_back) : getString(R.string.map_way_there), 13, chosen ? ON_ACCENT : DIM, chosen);
                 chip.setPadding(dp(12), dp(5), dp(12), dp(5));
                 chip.setBackground(shape(chosen ? ACCENT : RAISED, chosen ? ACCENT : LINE, 14));
                 chip.setOnClickListener(v -> { if (way != back) { dialog.dismiss(); messagePathSheet(chat, way); } });
@@ -9020,7 +9213,7 @@ public final class MainActivity extends Activity {
             pathMap[0].resume();
             pathMap[0].setRoute(points);
         } else {
-            TextView none = label("Nenhum ponto deste trajeto tem posição conhecida, então não há mapa. A lista abaixo mostra as escalas.", 13, DIM, false);
+            TextView none = label(getString(R.string.map_path_no_map), 13, DIM, false);
             none.setPadding(0, dp(12), 0, dp(8));
             sheet.addView(none);
         }
@@ -9046,12 +9239,12 @@ public final class MainActivity extends Activity {
             List<String> facts = new ArrayList<>();
             if (s.snr != null) facts.add(String.format(Locale.getDefault(), "SNR %.2f", s.snr).replaceAll("[.,]?0+$", ""));
             if (i > 0 && s.placed() && stops.get(i - 1).placed()) facts.add(kmText(km(stops.get(i - 1).node, s.node)));
-            if (first && chat.outgoing && !back) facts.add("saída " + DateFormat.getTimeInstance(DateFormat.MEDIUM).format(new Date(chat.time)));
-            if (!s.placed()) facts.add("sem posição");
+            if (first && chat.outgoing && !back) facts.add(getString(R.string.map_departure, DateFormat.getTimeInstance(DateFormat.MEDIUM).format(new Date(chat.time))));
+            if (!s.placed()) facts.add(getString(R.string.map_no_position));
             TextView factLine = label(String.join(" · ", facts), 12, DIM, false);
             factLine.setSingleLine(true);
             line.addView(factLine);
-            line.setContentDescription(s.name + ". " + String.join(", ", facts) + ". Toque para ver coordenadas e compartilhar");
+            line.setContentDescription(getString(R.string.map_stop_cd, s.name, String.join(", ", facts)));
             line.setOnClickListener(v -> stopDetails(chat.net, s));
             sheet.addView(line);
         }
@@ -9065,33 +9258,33 @@ public final class MainActivity extends Activity {
         boolean measured = false;
         for (int i = 1; i < stops.size(); i++) if (stops.get(i).placed() && stops.get(i - 1).placed()) { total += km(stops.get(i - 1).node, stops.get(i).node); measured = true; }
         String signal = chat.rssi != null && chat.rssi < 0 ? chat.rssi + " dBm" + (chat.snr != null ? String.format(Locale.getDefault(), " · SNR %.1f", chat.snr) : "")
-                : chat.snr != null ? String.format(Locale.getDefault(), "SNR %.1f", chat.snr) : "não informado";
+                : chat.snr != null ? String.format(Locale.getDefault(), "SNR %.1f", chat.snr) : getString(R.string.map_not_informed);
         if (chat.outgoing) {
             int[] tries = mesh == null ? null : mesh.store.tries(chat.id);
-            detailRow(details, "Enviada", full.format(new Date(chat.time)) + (tries != null && tries[0] > 0 ? " · tentativa " + tries[0] + " de " + tries[1] : ""));
-            if (chat.acked > 0) detailRow(details, "Confirmada", DateFormat.getTimeInstance(DateFormat.MEDIUM).format(new Date(chat.acked))
+            detailRow(details, getString(R.string.map_sent), full.format(new Date(chat.time)) + (tries != null && tries[0] > 0 ? " · " + getString(R.string.map_attempt_of, tries[0], tries[1]) : ""));
+            if (chat.acked > 0) detailRow(details, getString(R.string.map_confirmed), DateFormat.getTimeInstance(DateFormat.MEDIUM).format(new Date(chat.acked))
                     + " · " + Math.max(1, Math.round((chat.acked - chat.time) / 1000.0)) + " s");
-            detailRow(details, "Confirmação ouvida", signal);
-            String hopText = trace != null ? "ida " + trace.towards.size() + " · volta " + trace.back.size()
-                    : chat.hops >= 0 ? (chat.hops == 0 ? "direta" : chat.hops + " na volta da confirmação") : "não informados";
-            detailRow(details, "Saltos", hopText);
+            detailRow(details, getString(R.string.map_ack_heard), signal);
+            String hopText = trace != null ? getString(R.string.map_hops_there_back, trace.towards.size(), trace.back.size())
+                    : chat.hops >= 0 ? (chat.hops == 0 ? getString(R.string.map_direct_lower) : getString(R.string.map_hops_on_ack, chat.hops)) : getString(R.string.map_not_informed_plural);
+            detailRow(details, getString(R.string.map_hops_title), hopText);
         } else {
-            detailRow(details, "Recebida", full.format(new Date(chat.time)));
-            detailRow(details, "Sinal", signal);
-            detailRow(details, "Saltos", chat.hops == 0 ? "direta" : chat.hops > 0 ? String.valueOf(chat.hops) : "não informados");
+            detailRow(details, getString(R.string.map_received), full.format(new Date(chat.time)));
+            detailRow(details, getString(R.string.map_signal), signal);
+            detailRow(details, getString(R.string.map_hops_title), chat.hops == 0 ? getString(R.string.map_direct_lower) : chat.hops > 0 ? String.valueOf(chat.hops) : getString(R.string.map_not_informed_plural));
         }
-        detailRow(details, "Rede", chat.net.title + (group ? " · " + channelName(chat.net, chat.channel) : ""));
-        if (measured) detailRow(details, "Distância total", "≈ " + kmText(total));
+        detailRow(details, getString(R.string.map_network), chat.net.title + (group ? " · " + channelName(chat.net, chat.channel) : ""));
+        if (measured) detailRow(details, getString(R.string.map_total_distance), "≈ " + kmText(total));
         sheet.addView(details);
 
         List<String> notes = new ArrayList<>();
         int unknown = 0;
         for (Stop s : stops) if (!s.placed()) unknown++;
-        if (unknown > 0) notes.add(unknown == 1 ? "Um ponto sem posição conhecida aparece na lista, mas não no mapa."
-                : unknown + " pontos sem posição conhecida aparecem na lista, mas não no mapa.");
+        if (unknown > 0) notes.add(unknown == 1 ? getString(R.string.map_unplaced_one)
+                : getResources().getQuantityString(R.plurals.map_unplaced_points, unknown, unknown));
         if (chat.outgoing && trace == null && hops == 0 && chat.hops > 0)
-            notes.add("A confirmação comum não informa os repetidores. Descubra o trajeto para ver as escalas e o SNR de cada trecho.");
-        if (!chat.outgoing && chat.hops > 0 && stops.size() == 2) notes.add("O rádio não informou os repetidores deste pacote.");
+            notes.add(getString(R.string.map_ack_no_relays));
+        if (!chat.outgoing && chat.hops > 0 && stops.size() == 2) notes.add(getString(R.string.map_no_relays_period));
         if (!notes.isEmpty()) {
             TextView note = label(String.join("\n", notes), 12, DIM, false);
             note.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -9102,19 +9295,19 @@ public final class MainActivity extends Activity {
         }
 
         boolean traceable = chat.outgoing && !group && chat.net == Wire.Network.MESHTASTIC;
-        if (traceable) addOption(sheet, action(trace == null ? "Descobrir trajeto (traceroute)" : "Descobrir de novo", trace == null, () -> {
+        if (traceable) addOption(sheet, action(trace == null ? getString(R.string.map_discover_path) : getString(R.string.map_discover_again), trace == null, () -> {
             if (mesh == null) return;
-            say("Traceroute enviado a " + nodeName(chat.net, chat.peer) + "…");
+            say(getString(R.string.map_traceroute_sent, nodeName(chat.net, chat.peer)));
             try {
                 mesh.traceMessage(chat.net, chat.peer, chat.id, found -> runOnUiThread(() -> {
-                    if (found == null) { say("Sem resposta do traceroute"); return; }
+                    if (found == null) { say(getString(R.string.map_traceroute_no_answer)); return; }
                     if (dialog.isShowing()) dialog.dismiss();
                     Store.Chat fresh = mesh.store.chat(chat.id);
                     messagePathSheet(fresh != null ? fresh : chat, false);
                 }));
             } catch (IllegalStateException e) { say(e.getMessage()); }
         }));
-        addOption(sheet, action("Abrir no mapa", false, () -> { dialog.dismiss(); showMessagePath(chat); }));
+        addOption(sheet, action(getString(R.string.map_open_on_map), false, () -> { dialog.dismiss(); showMessagePath(chat); }));
         dialog.show();
     }
 
@@ -9140,8 +9333,8 @@ public final class MainActivity extends Activity {
     }
 
     /** Degrees, minutes and seconds: 23°33'01.8"S 46°37'59.9"W. */
-    private static String dms(double lat, double lon) {
-        return dmsPart(lat, lat >= 0 ? "N" : "S") + " " + dmsPart(lon, lon >= 0 ? "L" : "O");
+    private String dms(double lat, double lon) {
+        return dmsPart(lat, lat >= 0 ? "N" : "S") + " " + dmsPart(lon, lon >= 0 ? getString(R.string.map_dir_east) : getString(R.string.map_dir_west));
     }
 
     private static String dmsPart(double value, String side) {
@@ -9161,7 +9354,7 @@ public final class MainActivity extends Activity {
         if (node != null) body.addView(label(net.title + " · !" + node.id, 13, DIM, false));
         AlertDialog[] shown = {null};
         if (!s.placed()) {
-            body.addView(label("Este nó não informou a posição. Coordenadas aparecem aqui quando ele anunciar a localização.", 14, TEXT, false));
+            body.addView(label(getString(R.string.map_stop_no_position), 14, TEXT, false));
         } else {
             String coords = String.format(Locale.ROOT, "%.5f, %.5f", node.lat, node.lon);
             TextView decimal = label(coords, 18, TEXT, true);
@@ -9169,32 +9362,32 @@ public final class MainActivity extends Activity {
             decimal.setPadding(0, dp(8), 0, 0);
             body.addView(decimal);
             body.addView(label(dms(node.lat, node.lon), 13, DIM, false));
-            if (node.positionTime > 0) body.addView(label("Posição de " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                    .format(new Date(node.positionTime)), 12, DIM, false));
+            if (node.positionTime > 0) body.addView(label(getString(R.string.map_position_of, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                    .format(new Date(node.positionTime))), 12, DIM, false));
             String link = mapsLink(node.lat, node.lon);
-            addOption(body, action("Copiar coordenadas", true, () -> {
+            addOption(body, action(getString(R.string.map_copy_coordinates), true, () -> {
                 android.content.ClipboardManager clip = getSystemService(android.content.ClipboardManager.class);
-                if (clip != null) clip.setPrimaryClip(android.content.ClipData.newPlainText("Coordenadas", coords));
-                say("Coordenadas copiadas");
+                if (clip != null) clip.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.map_coordinates), coords));
+                say(getString(R.string.map_coordinates_copied));
             }));
-            addOption(body, action("Abrir em app de mapas", false, () -> openInMaps(s.name, node.lat, node.lon)));
-            addOption(body, action("Ver no mapa do Mesh Unity", false, () -> {
+            addOption(body, action(getString(R.string.map_open_in_maps), false, () -> openInMaps(s.name, node.lat, node.lon)));
+            addOption(body, action(getString(R.string.map_view_on_mesh_map), false, () -> {
                 if (shown[0] != null) shown[0].dismiss();
                 showOnMap(node);
             }));
-            addOption(body, action("Enviar numa conversa do Mesh Unity", false, () -> {
+            addOption(body, action(getString(R.string.map_send_in_conversation), false, () -> {
                 if (shown[0] != null) shown[0].dismiss();
                 // The location format (pin + geo:), so the conversation shows it as a location card.
                 sendToConversation(net, RadioPackets.locationText(s.name, node.lat, node.lon));
             }));
-            addOption(body, action("Compartilhar…", false, () -> shareLocationOut(s.name, node.lat, node.lon)));
+            addOption(body, action(getString(R.string.map_share_ellipsis), false, () -> shareLocationOut(s.name, node.lat, node.lon)));
         }
-        shown[0] = new FitDialog(this).setTitle(s.name).setView(scroll(body)).setNegativeButton("Fechar", null).show();
+        shown[0] = new FitDialog(this).setTitle(s.name).setView(scroll(body)).setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     /** Puts a text in the composer of a conversation the user picks in the share popup, ready to send. */
     private void sendToConversation(Wire.Network net, String text) {
-        pickTarget("Enviar para", net, false, target -> {
+        pickTarget(getString(R.string.map_send_to), net, false, target -> {
             network = target.net;
             choose(target.peer, target.channel);
             if (composer != null) {
@@ -9206,7 +9399,7 @@ public final class MainActivity extends Activity {
     private void showRoute(String title, Wire.Network net, Store.Node origin, List<String> tokens, Store.Node destination,
                            int hops, boolean fromSelf) {
         List<MeshMap.RoutePoint> points = new ArrayList<>();
-        points.add(routePoint(origin, "Origem · " + (origin == null ? "desconhecida" : origin.label())));
+        points.add(routePoint(origin, getString(R.string.map_origin, origin == null ? getString(R.string.map_unknown_fem) : origin.label())));
         int unknown = 0, hashBytes = 0;
         for (int i = 0; i < tokens.size(); i++) {
             String token = tokens.get(i).trim();
@@ -9214,20 +9407,20 @@ public final class MainActivity extends Activity {
             if (token.startsWith("p:")) hashBytes = Math.max(hashBytes, (token.length() - 2) / 2);
             Store.Node hop = resolveHop(net, token);
             if (hop == null) unknown++;
-            String name = hop == null ? "nó " + token.substring(token.indexOf(':') + 1) + "?" : hop.label();
-            points.add(routePoint(hop, (i + 1) + "º salto · " + name));
+            String name = hop == null ? getString(R.string.map_unknown_node, token.substring(token.indexOf(':') + 1)) : hop.label();
+            points.add(routePoint(hop, getString(R.string.map_hop_n, (i + 1), name)));
         }
-        if (destination != null) points.add(routePoint(destination, "Destino · " + destination.label()));
+        if (destination != null) points.add(routePoint(destination, getString(R.string.map_destination, destination.label())));
         activeRoute = points;
         routeTitle = title;
-        String count = hops == 0 ? "Direta (0 saltos)" : hops > 0 ? hops + (hops == 1 ? " salto" : " saltos") : "saltos desconhecidos";
-        String cost = net == Wire.Network.MESHCORE ? Math.max(1, hashBytes) + (Math.max(1, hashBytes) == 1 ? " byte por salto" : " bytes por salto")
-                : "cabeçalho fixo, sem bytes por salto";
+        String count = hops == 0 ? getString(R.string.map_direct_zero_hops) : hops > 0 ? getResources().getQuantityString(R.plurals.map_hops, hops, hops) : getString(R.string.map_hops_unknown);
+        String cost = net == Wire.Network.MESHCORE ? getResources().getQuantityString(R.plurals.map_bytes_per_hop, Math.max(1, hashBytes), Math.max(1, hashBytes))
+                : getString(R.string.map_fixed_header);
         List<String> notes = new ArrayList<>();
-        if (origin == null || !origin.hasPosition()) notes.add("Origem sem posição informada");
-        if (destination != null && !destination.hasPosition()) notes.add("Destino sem posição informada");
-        if (unknown > 0) notes.add(unknown + (unknown == 1 ? " repetidor não identificado" : " repetidores não identificados"));
-        if (hops > 0 && tokens.isEmpty()) notes.add("O rádio não informou os repetidores deste pacote");
+        if (origin == null || !origin.hasPosition()) notes.add(getString(R.string.map_origin_no_position));
+        if (destination != null && !destination.hasPosition()) notes.add(getString(R.string.map_destination_no_position));
+        if (unknown > 0) notes.add(getResources().getQuantityString(R.plurals.map_unknown_relays, unknown, unknown));
+        if (hops > 0 && tokens.isEmpty()) notes.add(getString(R.string.map_no_relays));
         routeDetail = count + " • " + cost;
         routeWarnings = String.join("\n", notes);
         if (page != 2) openPage(2);
@@ -9255,7 +9448,7 @@ public final class MainActivity extends Activity {
         texts.addView(label(routeDetail, 12, lightTheme ? 0xff0089a3 : 0xff00e5ff, true));
         if (!routeWarnings.isEmpty()) texts.addView(label("⚠ " + routeWarnings.replace("\n", "\n⚠ "), 12, 0xffd97706, false));
         head.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(iconAction(R.drawable.ic_cancel, "Fechar percurso", DIM, PANEL, () -> {
+        head.addView(iconAction(R.drawable.ic_cancel, getString(R.string.map_close_route), DIM, PANEL, () -> {
             activeRoute = null;
             if (map != null) map.setRoute(null);
             renderRouteCard();
@@ -9277,7 +9470,7 @@ public final class MainActivity extends Activity {
         stopMapLocation();
         LocationManager manager = getSystemService(LocationManager.class);
         if (manager == null) {
-            mapMessage("Localização indisponível neste aparelho");
+            mapMessage(getString(R.string.map_location_unavailable_device));
             return;
         }
         boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -9285,7 +9478,7 @@ public final class MainActivity extends Activity {
         providers.remove(LocationManager.PASSIVE_PROVIDER);
         if (!fine) providers.remove(LocationManager.GPS_PROVIDER);
         if (providers.isEmpty()) {
-            mapMessage("Ative a localização do aparelho");
+            mapMessage(getString(R.string.map_enable_location));
             return;
         }
 
@@ -9323,17 +9516,17 @@ public final class MainActivity extends Activity {
             } catch (IllegalArgumentException | SecurityException ignored) { }
         }
         if (requested) {
-            mapMessage("Buscando sua localização…");
+            mapMessage(getString(R.string.map_finding_location));
             handler.postDelayed(mapLocationTimeout, 45_000);
         } else {
             stopMapLocation();
-            mapMessage("Localização indisponível no momento");
+            mapMessage(getString(R.string.map_location_unavailable_now));
         }
     }
 
     private void displayMapLocation(Location fix) {
         map.showMyLocation(fix);
-        mapMessage(fix.hasAccuracy() ? "Ver coordenadas · ±" + Math.round(fix.getAccuracy()) + " m" : "Ver coordenadas");
+        mapMessage(fix.hasAccuracy() ? getString(R.string.map_view_coordinates_accuracy, Math.round(fix.getAccuracy())) : getString(R.string.map_view_coordinates));
         mapStatus.setTextColor(ACCENT);
         mapStatus.setOnClickListener(v -> locationDetails(fix));
         mapStatus.setFocusable(true);
@@ -9364,18 +9557,18 @@ public final class MainActivity extends Activity {
     private void mapNodes() {
         List<Store.Node> known = new ArrayList<>();
         for (Store.Node node : nodes) if (node.hasPosition()) known.add(node);
-        if (known.isEmpty()) { say("Aguardando posições dos rádios"); return; }
+        if (known.isEmpty()) { say(getString(R.string.map_waiting_positions)); return; }
         String[] labels = new String[known.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = known.get(i).label() + " · " + known.get(i).net.title;
-        new FitDialog(this).setTitle("Últimas posições").setItems(labels, (dialog, item) -> map.center(known.get(item)))
-                .setNegativeButton("Fechar", null).show();
+        new FitDialog(this).setTitle(getString(R.string.map_last_positions)).setItems(labels, (dialog, item) -> map.center(known.get(item)))
+                .setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     private void locationDetails(Location fix) {
         LinearLayout fields = formFields();
-        if (fix.hasAccuracy()) fields.addView(label("Precisão estimada · ±" + Math.round(fix.getAccuracy()) + " m", 13, DIM, false));
-        addLocationActions(fields, "Minha localização", fix.getLatitude(), fix.getLongitude());
-        new FitDialog(this).setTitle("Minha localização").setView(scroll(fields)).setNegativeButton("Fechar", null).show();
+        if (fix.hasAccuracy()) fields.addView(label(getString(R.string.map_estimated_accuracy, Math.round(fix.getAccuracy())), 13, DIM, false));
+        addLocationActions(fields, "Minha localização", fix.getLatitude(), fix.getLongitude()); // protocolo
+        new FitDialog(this).setTitle(getString(R.string.map_my_location)).setView(scroll(fields)).setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     // ---- Shared locations: Meshtastic waypoint or MeshCore text with geo: ----
@@ -9390,7 +9583,7 @@ public final class MainActivity extends Activity {
             return;
         }
         LocationManager manager = getSystemService(LocationManager.class);
-        if (manager == null) { say("Localização indisponível neste aparelho"); return; }
+        if (manager == null) { say(getString(R.string.map_location_unavailable_device)); return; }
         boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         List<String> providers = new ArrayList<>(manager.getProviders(true));
         providers.remove(LocationManager.PASSIVE_PROVIDER);
@@ -9405,7 +9598,7 @@ public final class MainActivity extends Activity {
         if (best != null && System.currentTimeMillis() - best.getTime() < 2 * 60_000L) { got.accept(best); return; }
         if (providers.isEmpty()) {
             if (best != null) got.accept(best);
-            else say("Ative a localização do aparelho");
+            else say(getString(R.string.map_enable_location));
             return;
         }
         stopShareLocation();
@@ -9434,15 +9627,15 @@ public final class MainActivity extends Activity {
         if (!requested) {
             stopShareLocation();
             if (older != null) got.accept(older);
-            else say("Localização indisponível no momento");
+            else say(getString(R.string.map_location_unavailable_now));
             return;
         }
-        say("Buscando sua localização…");
+        say(getString(R.string.map_finding_location));
         handler.postDelayed(() -> {
             if (shareLocationListener != listener) return;
             stopShareLocation();
             if (older != null && net == network && target.equals(peer) && ch == channel) got.accept(older);
-            else if (older == null) say("Sem sinal de localização agora. Tente perto de uma janela ou ao ar livre.");
+            else if (older == null) say(getString(R.string.map_no_location_signal));
         }, 25_000);
     }
 
@@ -9500,40 +9693,40 @@ public final class MainActivity extends Activity {
         };
 
         String phoneAge = phone == null ? null : relativeTime(phone.getTime());
-        sourceOption(fields, options, marks, R.drawable.ic_gps_phone, ACCENT, "GPS do celular", true,
+        sourceOption(fields, options, marks, R.drawable.ic_gps_phone, ACCENT, getString(R.string.map_phone_gps), true,
                 phone != null && phone.hasAccuracy() ? "± " + Math.round(phone.getAccuracy()) + " m" : null, null,
-                phone == null ? (canShowMapLocation() ? "busca a posição ao enviar" : "pede permissão ao enviar") : phoneAge,
+                phone == null ? (canShowMapLocation() ? getString(R.string.map_fetch_on_send) : getString(R.string.map_ask_permission_on_send)) : phoneAge,
                 () -> { chosen[0] = 0; paint.run(); });
         String precision = value(ownExtra, "precision");
         String sats = value(ownExtra, "sats");
-        String radioNote = gps == GPS_OFFLINE ? "rádio " + net.title + " desconectado"
-                : gps == GPS_ABSENT ? "este rádio não tem GPS"
-                : gps == GPS_DISABLED ? "GPS do rádio desligado"
-                : radioFix ? (own.positionTime > 0 ? relativeTime(own.positionTime) : "horário desconhecido")
-                : "aguardando sinal de GPS · leve o rádio para céu aberto";
+        String radioNote = gps == GPS_OFFLINE ? getString(R.string.map_radio_disconnected, net.title)
+                : gps == GPS_ABSENT ? getString(R.string.map_radio_no_gps)
+                : gps == GPS_DISABLED ? getString(R.string.map_radio_gps_off)
+                : radioFix ? (own.positionTime > 0 ? relativeTime(own.positionTime) : getString(R.string.map_time_unknown))
+                : getString(R.string.map_waiting_gps);
         sourceOption(fields, options, marks, R.drawable.ic_gps_radio, networkColor(net),
-                "GPS do rádio" + (radio != null && !radio.model.isEmpty() ? " · " + radio.model : ""), radioFix,
-                precision == null ? null : "0".equals(precision) ? "exata" : "± " + kmText(Long.parseLong(precision) / 1000d),
+                getString(R.string.map_radio_gps) + (radio != null && !radio.model.isEmpty() ? " · " + radio.model : ""), radioFix,
+                precision == null ? null : "0".equals(precision) ? getString(R.string.map_exact) : "± " + kmText(Long.parseLong(precision) / 1000d),
                 sats, radioNote, () -> { chosen[0] = 1; paint.run(); });
         if (!radioFix && gps == GPS_DISABLED) {
             // A quiet link under the option: asks the firmware to turn the GPS module on.
-            TextView enable = label("↻ Religar o GPS do rádio", 13, ACCENT, true);
+            TextView enable = label(getString(R.string.map_reenable_gps_link), 13, ACCENT, true);
             enable.setGravity(Gravity.CENTER_VERTICAL);
             enable.setMinHeight(dp(40));
             enable.setPadding(dp(12), 0, dp(12), 0);
             enable.setBackground(ripple(shape(0, 0, 8)));
-            enable.setContentDescription("Religar o GPS do rádio " + net.title);
+            enable.setContentDescription(getString(R.string.map_reenable_gps_cd, net.title));
             enable.setOnClickListener(v -> enableRadioGps(net, enable));
             LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-2, -2);
             under.setMargins(dp(4), -dp(4), 0, dp(6));
             fields.addView(enable, fields.indexOfChild(options.get(1)) + 1, under);
         }
-        sourceOption(fields, options, marks, R.drawable.ic_map_pick, BLUE, "Escolher no mapa", true, null, null,
-                "marcar um ponto", () -> { chosen[0] = 2; paint.run(); });
+        sourceOption(fields, options, marks, R.drawable.ic_map_pick, BLUE, getString(R.string.map_pick_on_map), true, null, null,
+                getString(R.string.map_mark_point), () -> { chosen[0] = 2; paint.run(); });
         if (phone == null && radioFix) chosen[0] = 1;
         paint.run();
 
-        EditText name = field("Nome do local", "Minha localização");
+        EditText name = field(getString(R.string.map_place_name), "Minha localização"); // protocolo
         name.setFilters(new android.text.InputFilter[]{(source, start, end, dest, dstart, dend) -> {
             String next = dest.subSequence(0, dstart) + source.subSequence(start, end).toString() + dest.subSequence(dend, dest.length());
             return Wire.utf(next).length <= RadioPackets.WAYPOINT_NAME_BYTES ? null : "";
@@ -9541,13 +9734,13 @@ public final class MainActivity extends Activity {
         addOption(fields, name);
         boolean waypoint = net == Wire.Network.MESHTASTIC && !(BROADCAST.equals(target) && ch >= ManagedGroups.FIRST_CHANNEL);
         fields.addView(label(waypoint
-                ? "Vai como waypoint: aparece no mapa e na conversa do app Meshtastic oficial por 24 h, e como cartão no Mesh Unity."
-                : "O MeshCore não tem waypoint: vai como texto com as coordenadas, que o Mesh Unity mostra como cartão.",
+                ? getString(R.string.map_waypoint_note)
+                : getString(R.string.map_meshcore_no_waypoint),
                 11, DIM, false));
 
         Location phoneFix = phone;
-        AlertDialog dialog = new FitDialog(this).setTitle("Compartilhar localização").setView(scroll(fields))
-                .setNegativeButton("Cancelar", null).setPositiveButton("Enviar localização", null).create();
+        AlertDialog dialog = new FitDialog(this).setTitle(getString(R.string.map_share_location)).setView(scroll(fields))
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.map_send_location), null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String label = name.getText().toString();
@@ -9611,42 +9804,37 @@ public final class MainActivity extends Activity {
      */
     private void enableRadioGps(Wire.Network net, TextView link) {
         RadioSession device = radio(net);
-        if (device == null || !device.ready) { say("Conecte o rádio " + net.title + " para religar o GPS"); return; }
-        new FitDialog(this).setTitle("Religar o GPS do rádio")
+        if (device == null || !device.ready) { say(getString(R.string.map_connect_radio_for_gps, net.title)); return; }
+        new FitDialog(this).setTitle(getString(R.string.map_reenable_gps_title))
                 .setMessage(net == Wire.Network.MESHTASTIC
-                        ? "O app pede ao rádio para ligar o módulo GPS. O Meshtastic reinicia para aplicar: a conexão cai por alguns "
-                        + "segundos e volta sozinha.\n\nCom o GPS ligado o rádio gasta mais bateria. A primeira posição pode levar "
-                        + "alguns minutos, mais rápido a céu aberto."
-                        : "O app pede ao rádio para ligar o módulo GPS.\n\nCom o GPS ligado o rádio gasta mais bateria. A primeira "
-                        + "posição pode levar alguns minutos, mais rápido a céu aberto.")
-                .setPositiveButton("Religar", (d, w) -> {
-                    link.setText("Ligando o GPS…");
+                        ? getString(R.string.map_gps_enable_message_mt)
+                        : getString(R.string.map_gps_enable_message_mc))
+                .setPositiveButton(getString(R.string.map_reenable), (d, w) -> {
+                    link.setText(getString(R.string.map_gps_turning_on));
                     link.setEnabled(false);
                     Consumer<Boolean> done = ok -> runOnUiThread(() -> {
                         if (!ok) {
-                            link.setText("↻ Religar o GPS do rádio");
+                            link.setText(getString(R.string.map_reenable_gps_link));
                             link.setEnabled(true);
-                            new FitDialog(this).setTitle("GPS não ativado")
-                                    .setMessage("O rádio " + net.title + " não confirmou a ativação do GPS. Confira a conexão e tente de novo.")
-                                    .setPositiveButton("Fechar", null).show();
+                            new FitDialog(this).setTitle(getString(R.string.map_gps_not_enabled_title))
+                                    .setMessage(getString(R.string.map_gps_not_confirmed, net.title))
+                                    .setPositiveButton(getString(R.string.action_close), null).show();
                             return;
                         }
                         String p = net.name() + ":";
                         prefs.edit().putString(p + "gps-source", "radio").apply();
                         if (mesh != null) mesh.powerSettingsChanged();
-                        link.setText("✓ GPS ligado · aguardando sinal de satélites");
-                        new FitDialog(this).setTitle("GPS do rádio ativado")
-                                .setMessage("O firmware do rádio " + net.title + " confirmou: o GPS está ligado. Em Ajustes → " + net.title
-                                        + " → Posição, a fonte agora é o GPS do rádio.\n\nA opção \"GPS do rádio\" fica disponível assim que ele "
-                                        + "captar a primeira posição.")
-                                .setPositiveButton("Entendi", null).show();
+                        link.setText(getString(R.string.map_gps_on_waiting));
+                        new FitDialog(this).setTitle(getString(R.string.map_gps_enabled_title))
+                                .setMessage(getString(R.string.map_gps_enabled_message, net.title))
+                                .setPositiveButton(getString(R.string.map_got_it), null).show();
                     });
                     if (net == Wire.Network.MESHTASTIC) {
                         // The position change restarts the radio, often before its answer arrives: without one, the app
                         // waits for the radio to come back and reads gps_mode from the configuration it sends again.
                         device.setMeshtasticConfig(2, new Wire.Proto().value(13, 1), new int[]{13}, ok -> {
                             if (ok) { done.accept(true); return; }
-                            runOnUiThread(() -> link.setText("Aguardando o rádio reiniciar…"));
+                            runOnUiThread(() -> link.setText(getString(R.string.map_waiting_radio_restart)));
                             long deadline = SystemClock.elapsedRealtime() + 90_000L;
                             Runnable[] check = new Runnable[1];
                             check[0] = () -> {
@@ -9667,7 +9855,7 @@ public final class MainActivity extends Activity {
                         });
                     }
                 })
-                .setNegativeButton("Cancelar", null).show();
+                .setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 
     private void sourceOption(LinearLayout into, List<LinearLayout> options, List<View> marks, int icon, int ink, String title,
@@ -9697,8 +9885,8 @@ public final class MainActivity extends Activity {
         line.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
         View mark = new View(this);
         line.addView(mark, new LinearLayout.LayoutParams(dp(18), dp(18)));
-        line.setContentDescription(title + ". " + (accuracy == null ? "" : "Precisão " + accuracy + ". ")
-                + (satellites == null ? "" : satellites + " satélites. ") + (age == null ? "" : age));
+        line.setContentDescription(title + ". " + (accuracy == null ? "" : getString(R.string.map_accuracy_cd, accuracy) + " ")
+                + (satellites == null ? "" : getString(R.string.map_satellites_cd, satellites) + " ") + (age == null ? "" : age));
         if (enabled) line.setOnClickListener(v -> pick.run());
         else line.setAlpha(.55f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -9759,12 +9947,12 @@ public final class MainActivity extends Activity {
         bar.setBackground(neonPanel(PANEL, 20));
         bar.setElevation(dp(10));
         bar.setClickable(true);
-        bar.addView(label("Mova o mapa até o ponto", 15, TEXT, true));
+        bar.addView(label(getString(R.string.map_move_to_point), 15, TEXT, true));
         bar.addView(label((String) mapPick[3], 12, DIM, false));
         LinearLayout buttons = row();
         buttons.setPadding(0, dp(8), 0, 0);
-        weight(buttons, action("Cancelar", false, () -> { mapPick = null; drawPage(); }));
-        weight(buttons, action("Enviar este ponto", true, () -> {
+        weight(buttons, action(getString(R.string.action_cancel), false, () -> { mapPick = null; drawPage(); }));
+        weight(buttons, action(getString(R.string.map_send_this_point), true, () -> {
             double[] point = map == null ? null : map.cameraTarget();
             Object[] pick = mapPick;
             mapPick = null;
@@ -9803,7 +9991,7 @@ public final class MainActivity extends Activity {
         String name = RadioPackets.locationName(chat.body);
         String coordinates = String.format(Locale.ROOT, "%.5f, %.5f", spot[0], spot[1]);
         double[] me = chat.outgoing ? null : phonePosition();
-        String detail = (me == null ? "" : kmText(km(me[0], me[1], spot[0], spot[1])) + " daqui · ") + coordinates;
+        String detail = (me == null ? "" : getString(R.string.map_from_here, kmText(km(me[0], me[1], spot[0], spot[1]))) + " · ") + coordinates;
 
         LinearLayout card = column();
         card.setMinimumWidth(Math.min(width, dp(230)));
@@ -9828,7 +10016,7 @@ public final class MainActivity extends Activity {
         texts.addView(sub);
         head.addView(texts, new LinearLayout.LayoutParams(-2, -2));
         card.addView(head);
-        Button open = action("Ver no mapa", true, () -> showOnMap(spot[0], spot[1], name));
+        Button open = action(getString(R.string.map_view_on_map), true, () -> showOnMap(spot[0], spot[1], name));
         open.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_tab_map, 0, 0, 0);
         open.setCompoundDrawablePadding(dp(6));
         open.setCompoundDrawableTintList(ColorStateList.valueOf(ON_ACCENT));
@@ -9836,18 +10024,18 @@ public final class MainActivity extends Activity {
         LinearLayout buttons = row();
         buttons.setPadding(0, dp(8), 0, 0);
         buttons.addView(open, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageButton external = iconAction(R.drawable.ic_navigation, "Abrir em app de mapas", ink, RAISED,
+        ImageButton external = iconAction(R.drawable.ic_navigation, getString(R.string.map_open_in_maps), ink, RAISED,
                 () -> openInMaps(name, spot[0], spot[1]));
         LinearLayout.LayoutParams externalSize = new LinearLayout.LayoutParams(dp(44), dp(44));
         externalSize.setMarginStart(dp(8));
         buttons.addView(external, externalSize);
-        ImageButton out = iconAction(R.drawable.ic_share, "Compartilhar localização", ink, RAISED,
+        ImageButton out = iconAction(R.drawable.ic_share, getString(R.string.map_share_location), ink, RAISED,
                 () -> shareLocationOut(name, spot[0], spot[1]));
         LinearLayout.LayoutParams outSize = new LinearLayout.LayoutParams(dp(44), dp(44));
         outSize.setMarginStart(dp(6));
         buttons.addView(out, outSize);
         card.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
-        card.setContentDescription("Localização " + name + ", " + detail);
+        card.setContentDescription(getString(R.string.map_location_cd, name, detail));
         return card;
     }
 
@@ -9865,10 +10053,10 @@ public final class MainActivity extends Activity {
     private void placeDetails(double lat, double lon, String name) {
         LinearLayout fields = formFields();
         double[] me = phonePosition();
-        if (me != null) fields.addView(label(kmText(km(me[0], me[1], lat, lon)) + " daqui", 13, DIM, false));
+        if (me != null) fields.addView(label(getString(R.string.map_from_here, kmText(km(me[0], me[1], lat, lon))), 13, DIM, false));
         addLocationActions(fields, name, lat, lon);
-        addOption(fields, action("Remover marcador", false, () -> { if (map != null) map.clearPlace(); }));
-        new FitDialog(this).setTitle(name).setView(scroll(fields)).setNegativeButton("Fechar", null).show();
+        addOption(fields, action(getString(R.string.map_remove_marker), false, () -> { if (map != null) map.clearPlace(); }));
+        new FitDialog(this).setTitle(name).setView(scroll(fields)).setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     private void addLocationActions(LinearLayout fields, String name, double latitude, double longitude) {
@@ -9876,9 +10064,9 @@ public final class MainActivity extends Activity {
         TextView text = label(coordinates, 16, TEXT, true);
         text.setTextIsSelectable(true);
         addOption(fields, text);
-        addOption(fields, action("Abrir em app de mapas", false, () -> openInMaps(name, latitude, longitude)));
-        addOption(fields, action("Copiar coordenadas", false, () -> copy("Coordenadas GPS", coordinates)));
-        addOption(fields, action("Compartilhar localização", false, () -> shareLocationOut(name, latitude, longitude)));
+        addOption(fields, action(getString(R.string.map_open_in_maps), false, () -> openInMaps(name, latitude, longitude)));
+        addOption(fields, action(getString(R.string.map_copy_coordinates), false, () -> copy(getString(R.string.map_coordinates_gps), coordinates)));
+        addOption(fields, action(getString(R.string.map_share_location), false, () -> shareLocationOut(name, latitude, longitude)));
     }
 
     /**
@@ -9901,7 +10089,7 @@ public final class MainActivity extends Activity {
 
     /** Opens the point in a maps app the user picks (or the default one). */
     private void openInMaps(String name, double latitude, double longitude) {
-        try { startActivity(Intent.createChooser(geoIntent(name, latitude, longitude), "Abrir com")); }
+        try { startActivity(Intent.createChooser(geoIntent(name, latitude, longitude), getString(R.string.map_open_with))); }
         catch (android.content.ActivityNotFoundException none) { openLink(mapsLink(latitude, longitude)); }
     }
 
@@ -9911,28 +10099,28 @@ public final class MainActivity extends Activity {
      */
     private void shareLocationOut(String name, double latitude, double longitude) {
         String coordinates = String.format(Locale.ROOT, "%.6f, %.6f", latitude, longitude);
-        String title = name == null || name.trim().isEmpty() ? "Localização" : name.trim();
+        String title = name == null || name.trim().isEmpty() ? "Localização" : name.trim(); // protocolo
         Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title)
                 .putExtra(Intent.EXTRA_TEXT, "📍 " + title + "\n" + coordinates + "\n" + mapsLink(latitude, longitude));
-        Intent chooser = Intent.createChooser(send, "Compartilhar localização");
+        Intent chooser = Intent.createChooser(send, getString(R.string.map_share_location));
         chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{geoIntent(title, latitude, longitude)});
         startActivity(chooser);
     }
 
     private void multicast(Store.Node node) {
         LinearLayout form = formFields();
-        form.addView(label("Compartilha a última posição deste nó com clientes CoT na rede local.", 14, DIM, false));
-        EditText host = field("Endereço multicast", prefs.getString("cot-host", "239.2.3.1"));
-        EditText port = number("Porta UDP", prefs.getInt("cot-port", 6969));
+        form.addView(label(getString(R.string.map_cot_note), 14, DIM, false));
+        EditText host = field(getString(R.string.map_multicast_address), prefs.getString("cot-host", "239.2.3.1"));
+        EditText port = number(getString(R.string.map_udp_port), prefs.getInt("cot-port", 6969));
         form.addView(host); form.addView(port);
-        form("Compartilhar posição por CoT", form, "Enviar", () -> {
+        form(getString(R.string.map_share_cot), form, getString(R.string.action_send), () -> {
             String address = host.getText().toString().trim();
             int val = bounded(port.getText().toString(), 1, 65535);
             prefs.edit().putString("cot-host", address).putInt("cot-port", val).apply();
             new Thread(() -> {
                 try {
                     Cot.multicast(node, address, val);
-                    runOnUiThread(() -> say("Posição CoT enviada na LAN"));
+                    runOnUiThread(() -> say(getString(R.string.map_cot_sent)));
                 }
                 catch (IOException e) { runOnUiThread(() -> say(e.getMessage())); }
             }, "cot-multicast").start();
@@ -14415,6 +14603,20 @@ public final class MainActivity extends Activity {
 
         entries.header("Sobre");
         entries.row(R.drawable.ic_info, TEXT, "Sobre o Mesh Unity", "Versão " + appVersion() + " · página do projeto e apoio", true, () -> aboutScreen(false));
+        int found = prefs.getInt("update-build", 0);
+        boolean notice = prefs.getBoolean("update-check", true);
+        entries.row(R.drawable.ic_download, found > installedBuild() ? ACCENT : TEXT, getString(R.string.settings_updates),
+                found > installedBuild() ? getString(R.string.settings_updates_ready, "Build " + found)
+                        : getString(notice ? R.string.settings_updates_auto : R.string.settings_updates_manual), true, () -> {
+            if (updateFound != null && updateFound.build > installedBuild()) updateDialog(updateFound);
+            else checkForUpdate(true);
+        });
+        entries.row(R.drawable.ic_bell, TEXT, getString(R.string.settings_update_notice),
+                getString(notice ? R.string.settings_update_notice_on : R.string.settings_off), true, () -> {
+            prefs.edit().putBoolean("update-check", !notice).remove("update-next").apply();
+            say(getString(notice ? R.string.update_notice_off : R.string.update_notice_on));
+            drawPage();
+        });
         boolean reminder = prefs.getBoolean("support-strip", true);
         entries.row(R.drawable.ic_bell, TEXT, "Lembrete de apoio", reminder ? "Ligado · faixa discreta no topo, no máximo 2 vezes"
                 : "Desligado", true, () -> {
@@ -15028,7 +15230,6 @@ public final class MainActivity extends Activity {
     }
 
     /** Shown right after the user confirms sending a voice clip or a picture, while it is encoded and queued. */
-    private static final String SENDING_NOTICE = "Processando o envio, aguarde...";
 
     private void say(String text) { Toast.makeText(this, text == null ? "Operação indisponível" : text, Toast.LENGTH_SHORT).show(); }
 

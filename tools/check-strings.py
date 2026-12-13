@@ -23,9 +23,14 @@ JAVA = ROOT / "app/src/main/java/org/meshunity/app"
 PROTOCOL_FILES = {
     "Reactions.java", "BridgeText.java", "Mentions.java", "GroupInvite.java", "GroupPacket.java", "Gateway.java",
     "Cot.java", "ContactLink.java", "OpenDirect.java", "Wire.java", "RadioPackets.java",
+    # Message states stored in the database: the Portuguese text is the key, the screen shows a string resource.
+    "StateText.java",
 }
-# A line ending with this comment holds a protocol text inside an ordinary file.
-PROTOCOL_MARK = "// protocolo"
+# A line ending with one of these comments holds a text that must not be translated inside an ordinary file: a protocol
+# text sent over the radio, or an internal key (a message state stored in the database and compared by the code).
+PROTOCOL_MARKS = ("// protocolo", "// chave interna")
+# Portuguese is the language of today's users: it must have every key. Other languages fall back to English.
+COMPLETE = {"pt"}
 
 PLACEHOLDER = re.compile(r"%(\d+\$)?[-#+ 0,(]*\d*(\.\d+)?[sdfxXc%]")
 LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
@@ -53,7 +58,7 @@ def placeholders(text):
 
 
 def check_resources():
-    errors = []
+    errors, missing = [], {}
     default = strings(RES / "values/strings.xml")
     for folder in sorted(RES.glob("values-*")):
         path = folder / "strings.xml"
@@ -61,8 +66,11 @@ def check_resources():
             continue
         local = strings(path)
         lang = folder.name[len("values-"):]
-        for key in sorted(set(default) - set(local)):
-            errors.append(f"{lang}: falta a chave {key}")
+        absent = sorted(set(default) - set(local))
+        if lang in COMPLETE:
+            errors.extend(f"{lang}: falta a chave {key}" for key in absent)
+        elif absent:
+            missing[lang] = len(absent)
         for key in sorted(set(local) - set(default)):
             errors.append(f"{lang}: chave {key} não existe no inglês")
         for key in sorted(set(default) & set(local)):
@@ -79,7 +87,7 @@ def check_resources():
                 for quantity, value in other.items():
                     if placeholders(value) != wanted:
                         errors.append(f"{lang}: {key}[{quantity}] tem marcadores {placeholders(value)}, no inglês {wanted}")
-    return errors
+    return errors, missing
 
 
 def code_texts():
@@ -90,7 +98,7 @@ def code_texts():
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             stripped = line.strip()
-            if stripped.startswith(("//", "*", "/*")) or stripped.endswith(PROTOCOL_MARK):
+            if stripped.startswith(("//", "*", "/*")) or stripped.endswith(PROTOCOL_MARKS):
                 continue
             code = line.split(" // ")[0]
             for match in LITERAL.finditer(code):
@@ -101,9 +109,11 @@ def code_texts():
 
 
 def main(args):
-    errors = check_resources()
+    errors, missing = check_resources()
     for error in errors:
         print("ERRO", error)
+    for lang, count in sorted(missing.items()):
+        print(f"Aviso: {count} textos ainda sem tradução em {lang} (aparecem em inglês)")
     texts = code_texts()
     per_file = {}
     for name, _, _ in texts:

@@ -1,0 +1,617 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.meshunity.app;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.location.Location;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.LruCache;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.View;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import javax.net.ssl.HttpsURLConnection;
+
+final class OfflineMap extends View {
+    private static final int TILE = 256, MAX_TILE_BYTES = 2 * 1024 * 1024;
+    private static final String DEFAULT_ATTRIBUTION = "© OpenStreetMap contributors";
+    private static final ExecutorService IO = Executors.newFixedThreadPool(2);
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final LruCache<String, Bitmap> tiles = new LruCache<>(64);
+    private final Set<String> requested = new HashSet<>();
+    private final Set<String> missing = new HashSet<>();
+    private final File storage, packageFile, regionDirectory;
+    private int mapBackground = 0xff0f1827, mapLine = 0xff26374d, mapLabels = 0xffa6b8cf;
+    private int meshtasticColor = 0xff7ee7e1, meshCoreColor = 0xffa5c8ff;
+    private volatile File[] regionFiles = new File[0];
+    private volatile String regionCredits = "";
+    private final Set<String> downloads = new HashSet<>();
+    private volatile String preferredBrazilMap;
+    private final GestureDetector gestures;
+    private final ScaleGestureDetector scale;
+    private double zoomFactor = 1;
+    private int generation;
+    private double x = .5, y = .55;
+    private int zoom = 3;
+    private String attribution = DEFAULT_ATTRIBUTION;
+    private List<Store.Node> nodes = Collections.emptyList();
+    private Location myLocation;
+    Consumer<Store.Node> nodeSelected = node -> { };
+    Consumer<Location> locationSelected = fix -> { };
+
+    OfflineMap(Context context) {
+        super(context);
+        storage = new File(context.getFilesDir(), "tiles");
+        packageFile = new File(context.getFilesDir(), "offline.mbtiles");
+        regionDirectory = new File(context.getFilesDir(), "map-regions");
+        preferredBrazilMap = context.getSharedPreferences("mesh-unity", Context.MODE_PRIVATE).getString("brazil-map", "");
+        loadRegions();
+        setContentDescription("Mapa offline com nós. Arraste para mover e use dois dedos para ampliar.");
+        setFocusable(true);
+        gestures = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent event) { return true; }
+            @Override public boolean onScroll(MotionEvent first, MotionEvent next, float dx, float dy) {
+                if (!scale.isInProgress()) {
+                    double world = TILE * (1 << zoom);
+                    x = wrap(x + dx / world);
+                    y = Math.max(0, Math.min(.999999, y + dy / world));
+                    invalidate();
+                }
+                return true;
+            }
+            @Override public boolean onDoubleTap(MotionEvent event) { zoomBy(1); return true; }
+            @Override public boolean onSingleTapConfirmed(MotionEvent event) {
+                double world = TILE * (1 << zoom);
+                if (myLocation != null && Math.hypot(event.getX() - screenX(myLocation.getLongitude(), world),
+                        event.getY() - screenY(myLocation.getLatitude(), world)) < 24 * getResources().getDisplayMetrics().density) {
+                    locationSelected.accept(myLocation);
+                } else {
+                    Store.Node selected = pick(event.getX(), event.getY());
+                    if (selected != null) nodeSelected.accept(selected);
+                }
+                performClick();
+                return true;
+            }
+        });
+        scale = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScale(ScaleGestureDetector detector) {
+                zoomFactor *= detector.getScaleFactor();
+                if (zoomFactor > 1.33 || zoomFactor < .75) {
+                    zoomBy(zoomFactor > 1 ? 1 : -1);
+                    zoomFactor = 1;
+                }
+                return true;
+            }
+
+            @Override public boolean onScaleBegin(ScaleGestureDetector detector) {
+                zoomFactor = 1;
+                return true;
+            }
+        });
+    }
+
+    void palette(int background, int line, int labels, int meshtastic, int meshCore) {
+        mapBackground = background;
+        mapLine = line;
+        mapLabels = labels;
+        meshtasticColor = meshtastic;
+        meshCoreColor = meshCore;
+        invalidate();
+    }
+
+    void setNodes(List<Store.Node> values) { nodes = values; invalidate(); }
+
+    void center(Store.Node node) {
+        x = mercX(node.lon);
+        y = mercY(node.lat);
+        zoom = positionZoom(node.lat, node.lon, 13);
+        invalidate();
+    }
+
+    void showMyLocation(Location fix) {
+        myLocation = new Location(fix);
+        x = mercX(fix.getLongitude());
+        y = mercY(fix.getLatitude());
+        int detail = fix.hasAccuracy() && fix.getAccuracy() > 3000 ? 10 : 13;
+        zoom = positionZoom(fix.getLatitude(), fix.getLongitude(), detail);
+        setContentDescription("Mapa offline com nós e marcador Minha localização. Arraste para mover e use dois dedos para ampliar.");
+        invalidate();
+    }
+
+    /** Centers and zooms so every node with a position is visible. Returns false when none has one. */
+    boolean fit(List<Store.Node> values) {
+        double minX = 2, maxX = -1, minY = 2, maxY = -1;
+        for (Store.Node node : values) {
+            if (!node.hasPosition()) continue;
+            double nx = mercX(node.lon), ny = mercY(node.lat);
+            minX = Math.min(minX, nx); maxX = Math.max(maxX, nx);
+            minY = Math.min(minY, ny); maxY = Math.max(maxY, ny);
+        }
+        if (maxX < 0) return false;
+        x = (minX + maxX) / 2;
+        y = (minY + maxY) / 2;
+        int width = Math.max(1, getWidth()), height = Math.max(1, getHeight());
+        int best = 2;
+        for (int z = 2; z <= 15; z++) {
+            double world = TILE * (double) (1 << z);
+            if ((maxX - minX) * world > width * 0.75 || (maxY - minY) * world > height * 0.65) break;
+            best = z;
+        }
+        zoom = best;
+        invalidate();
+        return true;
+    }
+
+    void zoomBy(int amount) { zoom = Math.max(1, Math.min(19, zoom + amount)); invalidate(); }
+
+    void setAttribution(String value) { attribution = value.trim().isEmpty() ? DEFAULT_ATTRIBUTION : value.trim(); invalidate(); }
+
+    @Override public boolean performClick() { super.performClick(); return true; }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        scale.onTouchEvent(event);
+        gestures.onTouchEvent(event);
+        return true;
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        canvas.drawColor(mapBackground);
+        double world = TILE * (1 << zoom);
+        int firstX = (int) Math.floor((x * world - getWidth() / 2d) / TILE);
+        int firstY = (int) Math.floor((y * world - getHeight() / 2d) / TILE);
+        boolean drawn = false;
+        int count = 1 << zoom;
+        for (int yy = firstY; yy <= firstY + getHeight() / TILE + 1; yy++) {
+            if (yy < 0 || yy >= count) continue;
+            for (int xx = firstX; xx <= firstX + getWidth() / TILE + 1; xx++) {
+                int xTile = Math.floorMod(xx, count);
+                Tile tile = new Tile(zoom, xTile, yy);
+                float left = (float) (xx * TILE - x * world + getWidth() / 2d);
+                float top = (float) (yy * TILE - y * world + getHeight() / 2d);
+                Bitmap bitmap = bitmap(tile);
+                RectF box = new RectF(left, top, left + TILE, top + TILE);
+                if (bitmap != null) {
+                    canvas.drawBitmap(bitmap, null, box, paint);
+                    drawn = true;
+                } else {
+                    paint.setColor(mapLine);
+                    paint.setStyle(Paint.Style.STROKE);
+                    canvas.drawRect(box, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
+            }
+        }
+        float density = getResources().getDisplayMetrics().density;
+        if (!drawn) {
+            paint.setColor(mapLabels);
+            paint.setTextSize(13 * density);
+            canvas.drawText("Sem mapa baixado nesta área e nível", 14 * density, 28 * density, paint);
+        }
+        for (Store.Node node : nodes) {
+            if (!node.hasPosition()) continue;
+            float px = screenX(node.lon, world), py = screenY(node.lat, world);
+            if (px < -32 || px > getWidth() + 32 || py < -32 || py > getHeight() + 32) continue;
+            paint.setColor(Color.rgb(9, 18, 29));
+            canvas.drawCircle(px, py, 8 * density, paint);
+            paint.setColor(node.net == Wire.Network.MESHTASTIC ? meshtasticColor : meshCoreColor);
+            canvas.drawCircle(px, py, 5 * density, paint);
+            paint.setTextSize(12 * density);
+            paint.setShadowLayer(2 * density, 0, 0, Color.BLACK);
+            canvas.drawText(node.label(), px + 10 * density, py - 6 * density, paint);
+            paint.clearShadowLayer();
+        }
+        if (myLocation != null) drawMyLocation(canvas, world, density);
+        paint.setTextSize(10 * density);
+        paint.setColor(0xee101918);
+        canvas.drawRect(0, getHeight() - 19 * density, getWidth(), getHeight(), paint);
+        paint.setColor(0xffedf4fb);
+        canvas.drawText("z" + zoom + "  •  " + attribution + regionCredits, 9 * density, getHeight() - 5 * density, paint);
+    }
+
+    private void drawMyLocation(Canvas canvas, double world, float density) {
+        double latitude = myLocation.getLatitude();
+        float px = screenX(myLocation.getLongitude(), world);
+        float py = screenY(latitude, world);
+        if (myLocation.hasAccuracy()) {
+            double metersPerPixel = 40_075_017 * Math.cos(Math.toRadians(Math.max(-85, Math.min(85, latitude)))) / world;
+            float radius = (float) (myLocation.getAccuracy() / metersPerPixel);
+            if (radius > 10 * density) {
+                paint.setColor(0x403b82f6);
+                canvas.drawCircle(px, py, radius, paint);
+            }
+        }
+        if (px < -48 || px > getWidth() + 48 || py < -48 || py > getHeight() + 48) return;
+        paint.setColor(0xfff0f6ff);
+        canvas.drawCircle(px, py, 9 * density, paint);
+        paint.setColor(0xff1e69da);
+        canvas.drawCircle(px, py, 6.5f * density, paint);
+        paint.setTextSize(12 * density);
+        paint.setColor(0xfff0f6ff);
+        paint.setShadowLayer(3 * density, 0, 0, Color.BLACK);
+        canvas.drawText("Minha localização", px + 13 * density, py - 8 * density, paint);
+        paint.clearShadowLayer();
+    }
+
+    private Store.Node pick(float px, float py) {
+        double best = 34 * getResources().getDisplayMetrics().density;
+        Store.Node winner = null;
+        double world = TILE * (1 << zoom);
+        for (Store.Node node : nodes) {
+            if (!node.hasPosition()) continue;
+            double distance = Math.hypot(px - screenX(node.lon, world), py - screenY(node.lat, world));
+            if (distance < best) { best = distance; winner = node; }
+        }
+        return winner;
+    }
+
+    private float screenX(double longitude, double world) {
+        double delta = mercX(longitude) - x;
+        delta -= Math.rint(delta);
+        return (float) (delta * world + getWidth() / 2d);
+    }
+
+    private float screenY(double latitude, double world) { return (float) ((mercY(latitude) - y) * world + getHeight() / 2d); }
+    private static double mercX(double lon) { return wrap((lon + 180) / 360); }
+    private static double wrap(double value) { return value - Math.floor(value); }
+
+    private static double mercY(double latitude) {
+        double sin = Math.sin(Math.toRadians(Math.max(-85.0511, Math.min(85.0511, latitude))));
+        return .5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI);
+    }
+
+    private Bitmap bitmap(Tile tile) {
+        String key = tile.key();
+        Bitmap bitmap = tiles.get(key);
+        if (missing.size() > 700) missing.clear();
+        if (bitmap == null && requested.size() < 36 && !missing.contains(key) && requested.add(key)) {
+            int requestGeneration = generation;
+            IO.execute(() -> {
+                Bitmap result = read(tile);
+                handler.post(() -> {
+                    if (requestGeneration != generation) return;
+                    requested.remove(key);
+                    if (result == null) missing.add(key);
+                    else tiles.put(key, result);
+                    invalidate();
+                });
+            });
+        }
+        return bitmap;
+    }
+
+    private Bitmap read(Tile tile) {
+        File preferred = preferredBrazilMap.isEmpty() ? null : new File(regionDirectory, preferredBrazilMap);
+        if (preferred != null && preferred.isFile()) {
+            Bitmap found = readPackage(preferred, tile);
+            if (found != null) return found;
+        }
+        File file = new File(storage, tile.key());
+        if (file.isFile()) {
+            Bitmap local = BitmapFactory.decodeFile(file.getPath());
+            if (local != null) return local;
+        }
+        for (File region : regionFiles) {
+            if (region.equals(preferred)) continue;
+            Bitmap found = readPackage(region, tile);
+            if (found != null) return found;
+        }
+        return packageFile.isFile() ? readPackage(packageFile, tile) : null;
+    }
+
+    private Bitmap readPackage(File source, Tile tile) {
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(source.getPath(), null, SQLiteDatabase.OPEN_READONLY);
+             Cursor row = db.rawQuery("SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?",
+                     new String[]{Integer.toString(tile.z), Integer.toString(tile.x), Integer.toString((1 << tile.z) - 1 - tile.y)})) {
+            if (!row.moveToFirst()) return null;
+            byte[] data = row.getBlob(0);
+            return safeBitmap(data);
+        } catch (RuntimeException ignored) { return null; }
+    }
+
+    boolean hasPackage(String file) { return new File(regionDirectory, file).isFile(); }
+
+    void removePackage(String file) {
+        new File(regionDirectory, file).delete();
+        if (file.equals(preferredBrazilMap)) preferBrazilMap("");
+        loadRegions();
+        refreshTiles();
+    }
+
+    private void loadRegions() {
+        File[] maps = regionDirectory.listFiles((dir, name) -> name.endsWith(".mbtiles"));
+        if (maps == null) maps = new File[0];
+        java.util.Arrays.sort(maps, (a,b) -> Long.compare(b.lastModified(), a.lastModified()));
+        regionFiles = maps;
+        Set<String> credits = new java.util.LinkedHashSet<>();
+        for (File file : maps) {
+            String name = file.getName();
+            if (name.startsWith("OAM-")) credits.add("OpenAndroMaps");
+            for (BrazilMaps.Source source : BrazilMaps.Source.values()) {
+                if (name.startsWith("BR-" + source.name() + "-")) credits.add(source.credit);
+            }
+        }
+        regionCredits = credits.isEmpty() ? "" : " · " + String.join(" · ", credits);
+    }
+
+    private int positionZoom(double latitude, double longitude, int fallback) {
+        int available = 0;
+        String preferred = preferredBrazilMap;
+        for (BrazilMaps.Region region : BrazilMaps.Region.values()) {
+            if (!region.covers(latitude, longitude)) continue;
+            for (BrazilMaps.Source source : BrazilMaps.Source.values()) {
+                String filename = source.file(region);
+                if (filename.equals(preferred) && hasPackage(filename)) return Math.min(fallback, region.zoom);
+                if (hasPackage(filename)) available = Math.max(available, region.zoom);
+            }
+        }
+        return available == 0 ? fallback : Math.min(fallback, available);
+    }
+
+    private void preferBrazilMap(String file) {
+        preferredBrazilMap = file;
+        getContext().getSharedPreferences("mesh-unity", Context.MODE_PRIVATE).edit().putString("brazil-map", file).apply();
+    }
+
+    void openBrazilMap(BrazilMaps.Source source, BrazilMaps.Region region) {
+        if (!hasPackage(source.file(region))) return;
+        preferBrazilMap(source.file(region));
+        x = mercX((region.east + region.west) / 2);
+        y = mercY((region.south + region.north) / 2);
+        zoom = region.zoom - 1;
+        refreshTiles();
+    }
+
+    void downloadBrazilMap(BrazilMaps.Source source, BrazilMaps.Region region, Consumer<String> progress) {
+        String name = source.file(region);
+        if (!downloads.add(name)) {
+            progress.accept("Este pacote já está em download");
+            return;
+        }
+        IO.execute(() -> {
+            File temp = null;
+            try {
+                if (!regionDirectory.isDirectory() && !regionDirectory.mkdirs()) throw new IOException("Armazenamento indisponível");
+                temp = File.createTempFile("brasil-", ".tmp", regionDirectory);
+                BrazilMaps.download(temp, source, region, status -> handler.post(() -> progress.accept(status)));
+                verifyRaster(temp);
+                replace(temp, new File(regionDirectory, name));
+                loadRegions();
+                handler.post(() -> {
+                    openBrazilMap(source, region);
+                    progress.accept(region.title + " disponível offline · " + source.credit);
+                });
+            } catch (IOException | RuntimeException error) {
+                handler.post(() -> progress.accept("Falha ao baixar mapa do Brasil · " + error.getMessage()));
+            } finally {
+                if (temp != null) temp.delete();
+                handler.post(() -> downloads.remove(name));
+            }
+        });
+    }
+
+    void downloadPackage(String file, Consumer<String> progress) {
+        if (!file.matches("OAM-[A-Za-z0-9-]+\\.mbtiles")) throw new IllegalArgumentException("Pacote inválido");
+        if (!downloads.add(file)) { progress.accept("Este pacote já está em download"); return; }
+        IO.execute(() -> {
+            File temp = null;
+            HttpsURLConnection connection = null;
+            try {
+                if (!regionDirectory.isDirectory() && !regionDirectory.mkdirs()) throw new IOException("Armazenamento indisponível");
+                temp = File.createTempFile("region-", ".tmp", regionDirectory);
+                URL url = new URL("https://osm.mathematik.tu-darmstadt.de/openstreetmap/openandromaps/world/" + file);
+                connection = (HttpsURLConnection) url.openConnection();
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(45000);
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestProperty("User-Agent", "Mesh Unity Android/0.2 offline maps");
+                long total = connection.getContentLengthLong();
+                if (total > 0 && total + 32L * 1024 * 1024 > regionDirectory.getUsableSpace()) {
+                    throw new IOException("Espaço insuficiente para este pacote");
+                }
+                long count = 0, shown = 0;
+                try (InputStream in = connection.getInputStream(); FileOutputStream out = new FileOutputStream(temp)) {
+                    byte[] buffer = new byte[96 * 1024];
+                    int n;
+                    while ((n = in.read(buffer)) >= 0) {
+                        out.write(buffer, 0, n);
+                        count += n;
+                        if (count - shown >= 10L * 1024 * 1024) {
+                            shown = count;
+                            long mb = count / (1024 * 1024);
+                            handler.post(() -> progress.accept("Pacote offline · " + mb + " MB baixados"
+                                    + (total > 0 ? " de " + total / (1024 * 1024) + " MB" : "")));
+                        }
+                    }
+                }
+                if (total > 0 && count != total) throw new IOException("Transferência incompleta");
+                verifyRaster(temp);
+                replace(temp, new File(regionDirectory, file));
+                loadRegions();
+                handler.post(() -> {
+                    refreshTiles();
+                    progress.accept("Pacote OpenAndroMaps disponível offline");
+                });
+            } catch (IOException | RuntimeException error) {
+                handler.post(() -> progress.accept("Falha ao baixar pacote · " + error.getMessage()));
+            } finally {
+                if (connection != null) connection.disconnect();
+                if (temp != null) temp.delete();
+                handler.post(() -> downloads.remove(file));
+            }
+        });
+    }
+
+    private void verifyRaster(File source) throws IOException {
+        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(source.getPath(), null, SQLiteDatabase.OPEN_READONLY);
+             Cursor sample = db.rawQuery("SELECT tile_data FROM tiles LIMIT 1", null)) {
+            if (!sample.moveToFirst() || safeBitmap(sample.getBlob(0)) == null) {
+                throw new IOException("O pacote não contém mapas raster MBTiles");
+            }
+        }
+    }
+
+    void importMap(Uri uri, Consumer<String> finished) {
+        IO.execute(() -> {
+            File temp = null;
+            try {
+                temp = File.createTempFile("map-", ".mbtiles", getContext().getFilesDir());
+                try (InputStream in = getContext().getContentResolver().openInputStream(uri); FileOutputStream out = new FileOutputStream(temp)) {
+                    if (in == null) throw new IOException("Arquivo indisponível");
+                    byte[] bytes = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(bytes)) >= 0) out.write(bytes, 0, n);
+                }
+                String credits = DEFAULT_ATTRIBUTION;
+                try (SQLiteDatabase db = SQLiteDatabase.openDatabase(temp.getPath(), null, SQLiteDatabase.OPEN_READONLY);
+                     Cursor sample = db.rawQuery("SELECT tile_data FROM tiles LIMIT 1", null)) {
+                    if (!sample.moveToFirst() || safeBitmap(sample.getBlob(0)) == null) throw new IOException("Selecione um MBTiles raster PNG, JPEG ou WebP");
+                    try (Cursor info = db.rawQuery("SELECT value FROM metadata WHERE name='attribution' LIMIT 1", null)) {
+                        if (info.moveToFirst()) credits = android.text.Html.fromHtml(info.getString(0), 0).toString().trim();
+                    } catch (RuntimeException ignored) { }
+                }
+                replace(temp, packageFile);
+                String finalCredits = credits;
+                handler.post(() -> {
+                    getContext().getSharedPreferences("mesh-unity", Context.MODE_PRIVATE).edit().putString("map-attribution", finalCredits).apply();
+                    setAttribution(finalCredits);
+                    refreshTiles();
+                    finished.accept("Pacote offline importado");
+                });
+            } catch (IOException | RuntimeException error) {
+                handler.post(() -> finished.accept("Falha ao importar: " + error.getMessage()));
+            } finally {
+                if (temp != null) temp.delete();
+            }
+        });
+    }
+
+    void download(String template, String credits, Consumer<String> progress) {
+        if (!template.startsWith("https://") || !template.contains("{z}") || !template.contains("{x}") || !template.contains("{y}")) {
+            throw new IllegalArgumentException("Informe um endereço HTTPS XYZ com {z}, {x} e {y}");
+        }
+        if (credits.trim().isEmpty()) throw new IllegalArgumentException("Informe a atribuição exigida pelo fornecedor");
+        String host;
+        try { host = new URL(template).getHost().toLowerCase(java.util.Locale.ROOT); }
+        catch (IOException e) { throw new IllegalArgumentException("Endereço inválido"); }
+        if (host.equals("tile.openstreetmap.org") || host.endsWith(".tile.openstreetmap.org")
+                || host.equals("vector.openstreetmap.org")) throw new IllegalArgumentException("Esta fonte não permite este download offline");
+        List<Tile> area = new ArrayList<>();
+        for (int z = Math.max(1, zoom - 1); z <= Math.min(19, zoom + 1); z++) {
+            int count = 1 << z;
+            int centerX = (int) (x * count), centerY = (int) (y * count);
+            int radius = z > zoom ? 3 : 2;
+            for (int yy = Math.max(0, centerY - radius); yy <= Math.min(count - 1, centerY + radius); yy++) {
+                for (int xx = centerX - radius; xx <= centerX + radius; xx++) area.add(new Tile(z, Math.floorMod(xx, count), yy));
+            }
+        }
+        IO.execute(() -> {
+            int okay = 0, done = 0;
+            for (Tile tile : new java.util.LinkedHashSet<>(area)) {
+                try { downloadTile(template, tile); okay++; }
+                catch (IOException | RuntimeException ignored) { }
+                done++;
+                if (done % 12 == 0) {
+                    int current = done;
+                    handler.post(() -> progress.accept("Download • " + current + " quadros consultados"));
+                }
+            }
+            int saved = okay, total = done;
+            handler.post(() -> {
+                if (saved > 0) {
+                    getContext().getSharedPreferences("mesh-unity", Context.MODE_PRIVATE).edit().putString("map-attribution", credits).apply();
+                    setAttribution(credits);
+                    refreshTiles();
+                }
+                progress.accept(saved + "/" + total + " quadros disponíveis offline");
+            });
+        });
+    }
+
+    private void downloadTile(String template, Tile tile) throws IOException {
+        File destination = new File(storage, tile.key());
+        if (destination.isFile()) return;
+        String address = template.replace("{z}", Integer.toString(tile.z)).replace("{x}", Integer.toString(tile.x)).replace("{y}", Integer.toString(tile.y));
+        HttpsURLConnection connection = (HttpsURLConnection) new URL(address).openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setRequestProperty("User-Agent", "Mesh Unity Android/0.1 offline raster");
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(5000);
+        byte[] image;
+        try (InputStream in = connection.getInputStream(); ByteArrayOutputStream data = new ByteArrayOutputStream()) {
+            byte[] bytes = new byte[8192];
+            int n;
+            while ((n = in.read(bytes)) >= 0) {
+                if (data.size() + n > MAX_TILE_BYTES) throw new IOException("Tile muito grande");
+                data.write(bytes, 0, n);
+            }
+            image = data.toByteArray();
+        } finally { connection.disconnect(); }
+        if (safeBitmap(image) == null) throw new IOException("Tile raster inválido");
+        File dir = destination.getParentFile();
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Armazenamento indisponível");
+        File temp = File.createTempFile("tile-", ".tmp", dir);
+        try {
+            Files.write(temp.toPath(), image);
+            replace(temp, destination);
+        } finally { temp.delete(); }
+    }
+
+    private void refreshTiles() {
+        generation++;
+        requested.clear();
+        tiles.evictAll();
+        missing.clear();
+        invalidate();
+    }
+
+    private static Bitmap safeBitmap(byte[] data) {
+        if (data == null || data.length <= 0 || data.length > MAX_TILE_BYTES) return null;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(data, 0, data.length, options);
+        if (options.outWidth < 1 || options.outHeight < 1 || options.outWidth > 1024 || options.outHeight > 1024) return null;
+        return BitmapFactory.decodeByteArray(data, 0, data.length);
+    }
+
+    private static void replace(File source, File destination) throws IOException {
+        try { Files.move(source.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
+        catch (AtomicMoveNotSupportedException e) { Files.move(source.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING); }
+    }
+
+    private static final class Tile {
+        final int z, x, y;
+        Tile(int z, int x, int y) { this.z = z; this.x = x; this.y = y; }
+        String key() { return z + "/" + x + "/" + y + ".img"; }
+        @Override public boolean equals(Object other) { return other instanceof Tile && key().equals(((Tile) other).key()); }
+        @Override public int hashCode() { return key().hashCode(); }
+    }
+}

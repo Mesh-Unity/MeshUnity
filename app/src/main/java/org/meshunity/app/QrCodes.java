@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.meshunity.app;
+
+import android.graphics.Bitmap;
+import android.graphics.Color;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
+import com.google.zxing.RGBLuminanceSource;
+import com.google.zxing.ReaderException;
+import com.google.zxing.WriterException;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.qrcode.QRCodeReader;
+import com.google.zxing.qrcode.QRCodeWriter;
+
+import java.io.IOException;
+import java.util.Collections;
+
+final class QrCodes {
+    static Bitmap render(String value) throws IOException {
+        try {
+            BitMatrix bits = new QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 600, 600);
+            int size = bits.getWidth();
+            int[] pixels = new int[size * size];
+            for (int y = 0; y < size; y++) {
+                for (int x = 0; x < size; x++) pixels[y * size + x] = bits.get(x, y) ? Color.BLACK : Color.WHITE;
+            }
+            Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            bitmap.setPixels(pixels, 0, size, 0, 0, size, size);
+            return bitmap;
+        } catch (WriterException e) { throw new IOException("Falha ao gerar o QR code", e); }
+    }
+
+    static String read(Bitmap bitmap) throws IOException {
+        if (bitmap == null) throw new IOException("Imagem indisponível");
+        int w = bitmap.getWidth(), h = bitmap.getHeight();
+        if (w <= 0 || h <= 0 || (long) w * h > 5_000_000) throw new IOException("Imagem de QR code muito grande");
+        int[] pixels = new int[w * h];
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
+        BinaryBitmap input = new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(w, h, pixels)));
+        try {
+            return new QRCodeReader().decode(input, Collections.singletonMap(DecodeHintType.TRY_HARDER, Boolean.TRUE)).getText();
+        } catch (ReaderException e) { throw new IOException("QR code de contato não encontrado", e); }
+    }
+}

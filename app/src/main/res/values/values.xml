@@ -1,0 +1,54 @@
+<resources>
+    <string name="app_name">Mesh Unity</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#7EE7E1</item>
+        <item name="android:windowBackground">#0D1420</item>
+        <item name="android:statusBarColor">#0D1420</item>
+        <item name="android:navigationBarColor">#151F2E</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <!-- Everything that opens over a screen uses the card blue (#151F2E) with the cards' border (#2B3D54)
+             instead of Material's grey: dialogs, pickers, menus, dropdowns and selectors. -->
+        <item name="android:colorBackgroundFloating">#151F2E</item>
+        <item name="android:alertDialogTheme">@style/AppDialogDark</item>
+        <item name="android:dialogTheme">@style/AppDialogDark</item>
+        <item name="android:datePickerDialogTheme">@style/AppDialogDark</item>
+        <item name="android:timePickerDialogTheme">@style/AppDialogDark</item>
+        <item name="android:popupMenuStyle">@style/AppPopupDark</item>
+        <item name="android:contextPopupMenuStyle">@style/AppPopupDark</item>
+        <item name="android:listPopupWindowStyle">@style/AppPopupDark</item>
+        <item name="android:spinnerStyle">@style/AppSpinnerDark</item>
+        <item name="android:autoCompleteTextViewStyle">@style/AppAutoCompleteDark</item>
+    </style>
+    <style name="AppDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#7EE7E1</item>
+        <item name="android:windowBackground">@drawable/overlay_dark</item>
+        <item name="android:colorBackground">#151F2E</item>
+        <item name="android:colorBackgroundFloating">#151F2E</item>
+        <item name="android:popupMenuStyle">@style/AppPopupDark</item>
+        <item name="android:listPopupWindowStyle">@style/AppPopupDark</item>
+        <item name="android:spinnerStyle">@style/AppSpinnerDark</item>
+        <item name="android:autoCompleteTextViewStyle">@style/AppAutoCompleteDark</item>
+    </style>
+    <style name="AppPopupDark" parent="android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/popup_dark</item>
+    </style>
+    <style name="AppSpinnerDark" parent="android:style/Widget.Material.Spinner">
+        <item name="android:popupBackground">@drawable/popup_dark</item>
+    </style>
+    <style name="AppAutoCompleteDark" parent="android:style/Widget.Material.AutoCompleteTextView">
+        <item name="android:popupBackground">@drawable/popup_dark</item>
+    </style>
+    <style name="AppThemeLight" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#13736F</item>
+        <item name="android:windowBackground">#F2F6FB</item>
+        <item name="android:statusBarColor">#F2F6FB</item>
+        <item name="android:navigationBarColor">#FBFDFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <item type="id" name="fit_text" />
+    <item type="id" name="reply_chat" />
+</resources>

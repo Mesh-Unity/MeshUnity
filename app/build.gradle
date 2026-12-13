@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+}
+android {
+    namespace 'org.meshunity.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.meshunity.app'
+        minSdk 26
+        targetSdk 34
+        versionCode 93
+        versionName 'Build 93'
+        // LiteRT and Codec2 ship native libraries; phones and LoRa companion devices are ARM.
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+            // Emulator test builds only (gradlew assembleDebug -PwithX86): adds the x86_64 libraries.
+            if (project.hasProperty('withX86')) abiFilters 'x86_64'
+        }
+    }
+    // Codec 2 voice codec, compiled from source (src/main/jni) with ndk-build.
+    ndkVersion '27.3.13750724'
+    externalNativeBuild {
+        ndkBuild { path file('src/main/jni/Android.mk') }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+}
+
+dependencies {
+    implementation files('libs/zxing-core-3.5.3.jar')
+    implementation 'com.google.ai.edge.litert:litert:1.4.2'
+    implementation 'org.maplibre.gl:android-sdk:13.8.0'
+}

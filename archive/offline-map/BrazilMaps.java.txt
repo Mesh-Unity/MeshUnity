@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.meshunity.app;
+
+import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.Locale;
+import java.util.function.Consumer;
+import javax.net.ssl.HttpsURLConnection;
+
+/** Downloads bounded WMS mosaics and stores their raster tiles in an offline package. */
+final class BrazilMaps {
+    private static final int TILE = 256, BLOCK = 4;
+    private static final double WEB_MERCATOR_EXTENT = 20_037_508.342789244;
+
+    enum Source {
+        IBGE("IBGE · Base cartográfica BC250", "IBGE/BC250", "https://geoservicos.ibge.gov.br/geoserver/wms",
+                "CCAR:BC250_2025_lml_unidade_federacao_a,CCAR:BC250_2025_hid_massa_dagua_a,"
+                        + "CCAR:BC250_2025_rod_trecho_rodoviario_l,CCAR:BC250_2025_lml_cidade_p"),
+        SGB("SGB · Geodiversidade do Brasil", "SGB", "https://geoservicos.sgb.gov.br/geoserver/ows",
+                "gestao-territorial:geodiversidade_1m");
+
+        final String title, credit, endpoint, layers;
+
+        Source(String title, String credit, String endpoint, String layers) {
+            this.title = title;
+            this.credit = credit;
+            this.endpoint = endpoint;
+            this.layers = layers;
+        }
+
+        String file(Region region) { return "BR-" + name() + "-" + region.name() + ".mbtiles"; }
+    }
+
+    enum Region {
+        BRASIL("Brasil inteiro", -74, -34, -28, 6, 7),
+        NORTE("Norte", -74, -14, -45, 6, 8),
+        NORDESTE("Nordeste", -49, -19, -32, -1, 8),
+        CENTRO_OESTE("Centro-Oeste", -62, -25, -45, -7, 8),
+        SUDESTE("Sudeste", -54, -26, -39, -13, 8),
+        SUL("Sul", -59, -35, -47, -22, 8);
+
+        final String title;
+        final double west, south, east, north;
+        final int zoom;
+
+        Region(String title, double west, double south, double east, double north, int zoom) {
+            this.title = title;
+            this.west = west;
+            this.south = south;
+            this.east = east;
+            this.north = north;
+            this.zoom = zoom;
+        }
+
+        boolean covers(double latitude, double longitude) {
+            return latitude >= south && latitude <= north && longitude >= west && longitude <= east;
+        }
+    }
+
+    static void download(File destination, Source source, Region region, Consumer<String> progress) throws IOException {
+        try (SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(destination, null)) {
+            db.execSQL("CREATE TABLE metadata (name TEXT PRIMARY KEY,value TEXT)");
+            db.execSQL("CREATE TABLE tiles (zoom_level INTEGER,tile_column INTEGER,tile_row INTEGER,tile_data BLOB,"
+                    + "PRIMARY KEY(zoom_level,tile_column,tile_row))");
+            metadata(db, "name", source.title + " · " + region.title);
+            metadata(db, "attribution", source.credit);
+            metadata(db, "format", "png");
+            metadata(db, "minzoom", Integer.toString(region.zoom - 1));
+            metadata(db, "maxzoom", Integer.toString(region.zoom));
+            metadata(db, "bounds", String.format(Locale.ROOT, "%s,%s,%s,%s", region.west, region.south, region.east, region.north));
+            db.beginTransaction();
+            try {
+                int count = 0;
+                for (int z = region.zoom - 1; z <= region.zoom; z++) {
+                    int size = 1 << z;
+                    int left = x(region.west, size), right = x(region.east, size);
+                    int top = y(region.north, size), bottom = y(region.south, size);
+                    for (int ty = top; ty <= bottom; ty += BLOCK) {
+                        for (int tx = left; tx <= right; tx += BLOCK) {
+                            int width = Math.min(BLOCK, right - tx + 1);
+                            int height = Math.min(BLOCK, bottom - ty + 1);
+                            Bitmap mosaic = raster(source, size, tx, ty, width, height);
+                            try {
+                                for (int row = 0; row < height; row++) {
+                                    for (int col = 0; col < width; col++) {
+                                        writeTile(db, mosaic, z, tx, ty, col, row);
+                                    }
+                                }
+                            } finally { mosaic.recycle(); }
+                            count += width * height;
+                            progress.accept(region.title + " · " + count + " quadros baixados");
+                        }
+                    }
+                }
+                db.setTransactionSuccessful();
+            } finally { db.endTransaction(); }
+        }
+    }
+
+    private static void metadata(SQLiteDatabase db, String name, String value) {
+        db.execSQL("INSERT INTO metadata VALUES(?,?)", new Object[]{name, value});
+    }
+
+    private static Bitmap raster(Source source, int size, int x, int y, int width, int height) throws IOException {
+        double step = 2 * WEB_MERCATOR_EXTENT / size;
+        String bounds = String.format(Locale.ROOT, "%.3f,%.3f,%.3f,%.3f",
+                -WEB_MERCATOR_EXTENT + x * step, WEB_MERCATOR_EXTENT - (y + height) * step,
+                -WEB_MERCATOR_EXTENT + (x + width) * step, WEB_MERCATOR_EXTENT - y * step);
+        URL address = new URL(source.endpoint + "?service=WMS&version=1.1.1&request=GetMap&layers="
+                + URLEncoder.encode(source.layers, "UTF-8") + "&styles=&srs=EPSG:3857&format=image/png&width="
+                + width * TILE + "&height=" + height * TILE + "&bbox=" + bounds);
+        HttpsURLConnection connection = (HttpsURLConnection) address.openConnection();
+        connection.setConnectTimeout(12_000);
+        connection.setReadTimeout(45_000);
+        connection.setRequestProperty("User-Agent", "Mesh Unity Android/0.3.0");
+        connection.setInstanceFollowRedirects(false);
+        try (InputStream in = connection.getInputStream(); ByteArrayOutputStream data = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[16_384];
+            for (int count; (count = in.read(buffer)) != -1;) {
+                if (data.size() + count > 8 * 1024 * 1024) throw new IOException("Imagem da fonte excedeu o tamanho esperado");
+                data.write(buffer, 0, count);
+            }
+            byte[] bytes = data.toByteArray();
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+            if (options.outWidth != width * TILE || options.outHeight != height * TILE) {
+                throw new IOException("A fonte não retornou um mapa válido");
+            }
+            Bitmap image = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            if (image == null) throw new IOException("A imagem não pôde ser aberta");
+            return image;
+        } finally { connection.disconnect(); }
+    }
+
+    private static void writeTile(SQLiteDatabase db, Bitmap mosaic, int z, int x, int y, int col, int row) throws IOException {
+        Bitmap tile = Bitmap.createBitmap(mosaic, col * TILE, row * TILE, TILE, TILE);
+        try {
+            ByteArrayOutputStream data = new ByteArrayOutputStream();
+            if (!tile.compress(Bitmap.CompressFormat.PNG, 100, data)) throw new IOException("Falha ao gravar o mapa");
+            db.execSQL("INSERT INTO tiles VALUES(?,?,?,?)", new Object[]{z, x + col, (1 << z) - 1 - (y + row), data.toByteArray()});
+        } finally {
+            if (tile != mosaic) tile.recycle();
+        }
+    }
+
+    private static int x(double longitude, int size) { return (int) Math.floor((longitude + 180) / 360 * size); }
+    private static int y(double latitude, int size) {
+        double sin = Math.sin(Math.toRadians(latitude));
+        return (int) Math.floor((.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * size);
+    }
+}

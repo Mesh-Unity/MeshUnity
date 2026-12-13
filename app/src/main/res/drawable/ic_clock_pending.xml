@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Pending message: outer ring with a fainter part, dial with four marks and two hands. Tinted by the app. -->
+    <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.35" android:strokeWidth="1.6" android:fillColor="#00000000"
+        android:pathData="M12,1.5 A10.5,10.5 0 1,0 12,22.5 A10.5,10.5 0 1,0 12,1.5" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M12,1.5 A10.5,10.5 0 0,1 16,21.7" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.6" android:fillColor="#00000000"
+        android:pathData="M12,4.5 A7.5,7.5 0 1,0 12,19.5 A7.5,7.5 0 1,0 12,4.5" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:pathData="M12,6.2 L12,7.5 M12,16.5 L12,17.8 M6.2,12 L7.5,12 M16.5,12 L17.8,12 M12,12 L14.8,9.2 M12,12 L14,14" />
+</vector>

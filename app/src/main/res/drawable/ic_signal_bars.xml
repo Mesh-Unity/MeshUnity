@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Four signal bars, drawn white so the app tints them by signal quality. -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M3,17h3.2v4H3z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M8.2,13h3.2v8H8.2z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M13.4,8.5h3.2V21h-3.2z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M18.6,3.5h3.2V21h-3.2z" />
+</vector>

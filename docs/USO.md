@@ -2,7 +2,7 @@
 
 ## Instalar e atualizar
 
-Cada build sai como release em [github.com/Mesh-Unity/MeshUnity/releases](https://github.com/Mesh-Unity/MeshUnity/releases), com o APK anexado. Para receber as builds novas sem procurar, use o [Obtainium](https://github.com/ImranR98/Obtainium): toque em **Add App**, cole `https://github.com/Mesh-Unity/MeshUnity` e toque em **Add**. Ele avisa quando sai uma build e instala por cima da atual. O README tem um selo que faz isso com um toque.
+Cada build sai como release em [github.com/Mesh-Unity/MeshUnity/releases](https://github.com/Mesh-Unity/MeshUnity/releases), com o APK anexado. Para receber as builds novas sem procurar, use o [Obtainium](https://github.com/ImranR98/Obtainium): toque em **Adicionar**, cole `https://github.com/Mesh-Unity/MeshUnity` e confirme. Ele avisa quando sai uma build e instala por cima da atual. O README tem um selo que faz isso com um toque.
 
 ## Conectar e conversar
 

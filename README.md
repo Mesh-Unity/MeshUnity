@@ -3,7 +3,8 @@
 <p align="center">
   <a href="https://github.com/Mesh-Unity/MeshUnity/releases/latest"><b>Download the APK / Baixar o APK</b></a> ·
   <a href="#english">English</a> ·
-  <a href="#português">Português</a>
+  <a href="#português">Português</a> ·
+  <a href="#support--apoie-o-mesh-unity">Support / Apoie</a>
 </p>
 
 <p align="center">
@@ -137,7 +138,7 @@ As capturas estão na [seção em inglês](#screenshots). O app é em português
 O [Obtainium](https://github.com/ImranR98/Obtainium) instala apps direto dos Releases do GitHub e avisa quando sai uma build nova. Cada nova build do Mesh Unity é publicada como release com o APK, então o Obtainium sempre a encontra.
 
 - **Com um toque:** no celular, com o Obtainium instalado, toque no selo **Get it on Obtainium** no topo desta página e confirme.
-- **Manualmente:** no Obtainium, toque em **Add App**, cole `https://github.com/Mesh-Unity/MeshUnity` e toque em **Add**.
+- **Manualmente:** no Obtainium, toque em **Adicionar**, cole `https://github.com/Mesh-Unity/MeshUnity` e confirme.
 
 O Obtainium lê a versão na tag do release (`build-93`) e a compara com a versão mostrada pelo app (`Build 93`), então sabe quando você está em dia. Se você já instalou o Mesh Unity à mão, o Obtainium o reconhece e só oferece builds mais novas.
 
@@ -157,6 +158,32 @@ Use o Android Studio, ou JDK 17+, Android SDK 35 e Build Tools 35.0.0. Na raiz, 
 ### Situação
 
 O Mesh Unity é experimental e está em desenvolvimento ativo, testado com rádios Meshtastic e MeshCore reais. O alcance, a entrega de voz e a recuperação após perdas ainda precisam de mais testes em campo. Veja o [histórico de mudanças](CHANGELOG.md) e o [roadmap](ROADMAP.md).
+
+---
+
+## Support / Apoie o Mesh Unity
+
+<p align="center"><img src="docs/images/pix-qrcode.png" alt="Pix QR code for Mesh Unity" width="300"></p>
+
+**English.** Mesh Unity is free, open source and has no ads. It is built in spare time and tested with real radios, which cost money to buy, power and take to the field. If the app is useful to you, a donation helps pay for test radios, antennas and the time to keep improving it. Donations are made by **Pix**, Brazil's instant payment system: scan the QR code with your bank app, or use the random key or the copy-and-paste code below.
+
+**Português.** O Mesh Unity é gratuito, de código aberto e sem anúncios. Ele é feito nas horas vagas e testado com rádios de verdade, que custam para comprar, alimentar e levar a campo. Se o app é útil para você, qualquer valor ajuda a pagar rádios de teste, antenas e o tempo para continuar melhorando. O apoio é por **Pix**: aponte a câmera do app do seu banco para o QR Code, ou use a chave aleatória ou o código copia e cola abaixo.
+
+**Pix · chave aleatória / random key**
+
+```
+1e12f9e1-2c4e-4159-be29-d1bbf3fe6166
+```
+
+**Pix copia e cola / copy and paste**
+
+```
+00020126580014br.gov.bcb.pix01361e12f9e1-2c4e-4159-be29-d1bbf3fe61665204000053039865802BR5910MESH UNITY6006BRASIL62070503***63046173
+```
+
+You choose the amount in your bank app. Before confirming, check the recipient's name shown by your bank. / Você escolhe o valor no app do banco. Antes de confirmar, confira o nome do recebedor que o banco mostra.
+
+Thank you! / Obrigado!
 
 ---
 

@@ -24,8 +24,39 @@ final class ProtocolTest {
         groupInvites();
         radioSettingsAndEnergy();
         airtimeAndConformance();
+        bridgeAcrossNetworks();
         HostSessionTest.run();
-        System.out.println("15 suites OK: contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, message paths and telemetry");
+        System.out.println("16 suites OK: contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, network bridge, message paths and telemetry");
+    }
+
+    /** Meshtastic ⇄ MeshCore bridge: the carried line, the same content seen by two bridges and the echo of an own message. */
+    private static void bridgeAcrossNetworks() {
+        String line = BridgeText.compose("Jacson - 6b97", Wire.Network.MESHTASTIC, " Teste ");
+        check(line.equals("↪ Jacson - 6b97 (Meshtastic): Teste"), "bridge line keeps author and origin");
+        String[] carried = BridgeText.parse(line);
+        check(carried != null && carried[0].equals("Jacson - 6b97") && carried[1].equals("Meshtastic") && carried[2].equals("Teste"),
+                "bridge line read back as author, network and text");
+        String[] quoted = BridgeText.parse(BridgeText.compose("Ana (casa)", Wire.Network.MESHCORE, "> Td certo?\nOk"));
+        check(quoted != null && quoted[0].equals("Ana (casa)") && quoted[2].equals("> Td certo?\nOk"), "bridged reply keeps its quote");
+        check(BridgeText.parse("↪ sem rede: texto") == null && BridgeText.parse("Teste") == null, "plain texts are not bridge lines");
+
+        // A location renamed by each bridge is still the same place: the second bridge does not send it back.
+        String original = RadioPackets.locationText("Minha localização", -29.381553, -50.871902);
+        String renamed = RadioPackets.locationText("B8C2 · Minha localização", -29.381553, -50.871902);
+        String twice = RadioPackets.locationText("Jacson - 6b97 · B8C2 · Minh…", -29.3815531, -50.8719019);
+        check(BridgeText.fingerprint(original).equals(BridgeText.fingerprint(renamed)) && BridgeText.fingerprint(renamed).equals(BridgeText.fingerprint(twice)),
+                "location known by its place, whatever the name");
+        check(!BridgeText.fingerprint(original).equals(BridgeText.fingerprint(RadioPackets.locationText("Minha localização", -29.3826, -50.8719))),
+                "another place is another location");
+        check(BridgeText.fingerprint("Teste (2/2)").equals(BridgeText.fingerprint("  teste ")), "text fingerprint ignores case, spaces and part numbers");
+
+        // Echo: the own message coming back from another bridge, whole or split for MeshCore.
+        check(BridgeText.sameContent("Teste", "Teste") && !BridgeText.sameContent("Teste de novo", "Teste"), "whole echo matches only the same text");
+        String longText = "Reunião amanhã às 18h no ponto B, levem rádio carregado e antena extra para o morro";
+        java.util.List<String> parts = java.util.Arrays.asList(longText.substring(0, 40) + " (1/2)", longText.substring(41) + " (2/2)");
+        check(BridgeText.sameContent(longText, parts.get(0)) && BridgeText.sameContent(longText, parts.get(1)), "split echo matches its parts");
+        check(BridgeText.part(parts.get(1)) == 2 && BridgeText.part("Teste") == 0, "part number of a split text");
+        check(BridgeText.sameContent(original, twice) && !BridgeText.sameContent(original, "Teste"), "location echo matches by place");
     }
 
     /** Time on air (Semtech formula), the hourly share of automatic traffic, and the app keeping to its own port and prefix. */

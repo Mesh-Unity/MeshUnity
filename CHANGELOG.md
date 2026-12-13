@@ -2,6 +2,16 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 96
+
+- **Ponte entre Meshtastic e MeshCore mais clara.**
+  - No Mesh Unity, a mensagem que chega pela ponte mostra quem a escreveu, na cor da rede de origem, seguido de "↪ ponte B8C2". Antes aparecia o rádio da ponte como autor e o texto "↪ Ana (Meshtastic): …". Os apps oficiais continuam vendo a linha como antes. O que a ponte do seu celular enviou aparece com o texto limpo e "↪ ponte · Ana (Meshtastic)" acima.
+  - O que você escreve num canal ligado à ponte, no celular que faz a ponte, também vai para a outra rede. Antes a ponte só repassava o que recebia pelo rádio.
+  - Quando a sua mensagem volta pela ponte de outro celular, ela não aparece de novo como mensagem nova. A sua mensagem ganha a marca "↪ MeshCore via B8C2" (ou "↪ MeshCore", se foi a ponte deste celular).
+  - Uma localização não vai mais e volta entre duas pontes: a ponte reconhece a localização pelo lugar, mesmo quando outra ponte mudou o nome.
+  - Com duas pontes na mesma região, cada uma espera de 3 a 7 segundos antes de repassar o que recebeu. Se a outra ponte já repassou, ela não repete, e a mensagem não chega duplicada do outro lado.
+  - A ponte mostra o nome que o rádio anuncia na malha, não o apelido que você deu ao contato neste celular.
+
 ## Build 95
 
 - **Reações nos grupos fechados.** Reagir a uma mensagem de grupo fechado agora mostra a reação aos outros membros; antes ela ficava só no seu celular.

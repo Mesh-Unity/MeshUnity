@@ -146,6 +146,8 @@ public final class MainActivity extends Activity {
     private ImageButton composeButton, emojiButton, locationButton, imageButton;
     /** Other people's reactions to the messages on screen: message id to {author, emoji}. */
     private Map<String, List<String[]>> chatReactions = Collections.emptyMap();
+    /** Own channel messages the bridge carried to the other network: message id to the radio that did it ("" this phone). */
+    private Map<String, String> chatBridged = Collections.emptyMap();
     private LocationListener shareLocationListener;
     private double[] phoneFix;
     private long phoneFixChecked = -60_000;
@@ -2053,9 +2055,12 @@ public final class MainActivity extends Activity {
         List<String> ids = new ArrayList<>();
         for (Store.Chat chat : list) ids.add(chat.id);
         chatReactions = mesh == null ? Collections.emptyMap() : mesh.store.reactions(ids);
+        chatBridged = mesh == null || !group ? Collections.emptyMap() : mesh.store.bridged(ids);
         StringBuilder signature = new StringBuilder(network.name()).append(peer).append(channel)
                 .append(radio != null && radio.ready);
         for (Store.Chat chat : list) {
+            String via = chatBridged.get(chat.id);
+            if (via != null) signature.append("↪").append(via);
             signature.append(chat.id).append(chat.state).append(chat.delivery).append(chat.hops)
                     .append(nodeName(chat.net, chat.author)).append(chat.flags).append(chat.reaction).append(chat.rssi);
             List<String[]> others = chatReactions.get(chat.id);
@@ -2390,12 +2395,37 @@ public final class MainActivity extends Activity {
         }
         LinearLayout stack = column();
         stack.setGravity(chat.outgoing ? Gravity.END : Gravity.START);
-        if (groupThread && !chat.outgoing) {
-            String memberTag = groupTags.get(chat.author);
-            TextView author = label(memberTag == null ? nodeName(chat.net, chat.author) : nodeName(chat.net, chat.author) + " · " + memberTag,
-                    12, networkColor(chat.net), true);
+        // Carried by a bridge from the other network ("↪ Ana (Meshtastic): text"): Ana is shown as the author, in
+        // the colour of her network, and the radio of the bridge after her name.
+        String[] carried = groupThread && chat.audio == null ? BridgeText.parse(chat.body) : null;
+        String body = carried != null ? carried[2] : chat.body;
+        if (groupThread && chat.outgoing && carried != null) {
+            // Sent by this phone's bridge: whose message it carried, above the bubble.
+            TextView author = label("↪ ponte · " + carried[0] + " (" + carried[1] + ")", 12, DIM, false);
             author.setPadding(dp(6), 0, dp(6), dp(2));
             author.setMaxWidth(max);
+            author.setSingleLine(true);
+            author.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            stack.addView(author, new LinearLayout.LayoutParams(-2, -2));
+        }
+        if (groupThread && !chat.outgoing) {
+            String memberTag = groupTags.get(chat.author);
+            CharSequence who = memberTag == null ? nodeName(chat.net, chat.author) : nodeName(chat.net, chat.author) + " · " + memberTag;
+            int whoColor = networkColor(chat.net);
+            if (carried != null) {
+                Wire.Network origin = carried[1].equals(Wire.Network.MESHCORE.title) ? Wire.Network.MESHCORE : Wire.Network.MESHTASTIC;
+                android.text.SpannableStringBuilder named = new android.text.SpannableStringBuilder(carried[0]);
+                int from = named.length();
+                named.append("  ↪ ponte ").append(nodeName(chat.net, chat.author));
+                named.setSpan(new android.text.style.ForegroundColorSpan(DIM), from, named.length(), 0);
+                who = named;
+                whoColor = networkColor(origin);
+            }
+            TextView author = label(who, 12, whoColor, true);
+            author.setPadding(dp(6), 0, dp(6), dp(2));
+            author.setMaxWidth(max);
+            author.setSingleLine(true);
+            author.setEllipsize(android.text.TextUtils.TruncateAt.END);
             stack.addView(author, new LinearLayout.LayoutParams(-2, -2));
         }
         LinearLayout bubble = card();
@@ -2403,14 +2433,14 @@ public final class MainActivity extends Activity {
         int fill = chat.outgoing ? OUTGOING : PANEL;
         bubble.setBackground(picked ? neonPanel(fill, 22) : shape(fill, chat.outgoing ? fill : LINE, 22));
         bubble.setPadding(dp(16), dp(10), dp(16), dp(10));
-        CharSequence messageText = Mentions.clean(chat.body);
-        int quoteEnd = chat.body.indexOf('\n');
-        if (chat.body.startsWith("> ") && quoteEnd > 2) {
-            android.text.SpannableString styled = new android.text.SpannableString(chat.body);
+        CharSequence messageText = Mentions.clean(body);
+        int quoteEnd = body.indexOf('\n');
+        if (body.startsWith("> ") && quoteEnd > 2) {
+            android.text.SpannableString styled = new android.text.SpannableString(body);
             styled.setSpan(new android.text.style.ForegroundColorSpan(chat.outgoing ? ACCENT : BLUE), 0, quoteEnd, 0);
             messageText = styled;
         }
-        java.util.regex.Matcher invite = GROUP_LINK.matcher(chat.body);
+        java.util.regex.Matcher invite = GROUP_LINK.matcher(body);
         String inviteLink = chat.audio == null && invite.find() ? invite.group() : null;
         // A contact link (both directions) is shown as a contact card; the raw link only when it cannot be read.
         java.util.regex.Matcher contact = ContactLink.IN_TEXT.matcher(messageText);
@@ -3143,7 +3173,11 @@ public final class MainActivity extends Activity {
             // Sent to a channel or group: which channel, then what the mesh did with it. Who confirmed is the
             // compact "👥 1/3" count before the checks, which opens the list.
             text.append(" · Canal ").append(Integer.toString(chat.channel));
-            if (confirmed) text.append(" · repetida pela malha");
+            String via = chatBridged.get(chat.id);
+            Wire.Network across = chat.net == Wire.Network.MESHCORE ? Wire.Network.MESHTASTIC : Wire.Network.MESHCORE;
+            // Carried to the other network by a bridge: this phone's own ("↪ MeshCore") or another radio's ("via B8C2").
+            if (via != null) text.append(" · ↪ ").append(across.title).append(via.isEmpty() ? "" : " via " + via);
+            else if (confirmed) text.append(" · repetida pela malha");
         }
         if (!chat.outgoing || confirmed && !channelMessage) {
             // Route and signal: of the packet received, or of the confirmation of the one sent.

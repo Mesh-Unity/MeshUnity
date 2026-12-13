@@ -1409,8 +1409,18 @@ public final class MeshService extends Service implements RadioSession.Sink {
         });
     }
 
-    /** Queues a text on the radio of {@code network} and returns the id of its bubble (null when nothing was queued). */
+    /**
+     * Queues a text written on this phone on the radio of {@code network} and returns the id of its bubble (null when
+     * nothing was queued). On a bridged channel the bridge also carries it to the other network.
+     */
     String sendText(Wire.Network network, String peer, int channel, String text, boolean reliable) {
+        String id = queueText(network, peer, channel, text, reliable);
+        if (id != null) bridgeOwn(network, peer, channel, text, id);
+        return id;
+    }
+
+    /** Queues a text on the radio of {@code network}; what the bridge sends comes through here, never bridged again. */
+    private String queueText(Wire.Network network, String peer, int channel, String text, boolean reliable) {
         String[] gateway = viaGateway(network, peer);
         if (gateway != null) return sendViaGateway(network, peer, text, gateway);
         wake(network);
@@ -1464,12 +1474,17 @@ public final class MeshService extends Service implements RadioSession.Sink {
      * Unity turns into the same card and other apps show as text.
      */
     void sendLocation(Wire.Network network, String peer, int channel, double lat, double lon, String name) {
+        String id = queueLocation(network, peer, channel, lat, lon, name);
+        if (id != null) bridgeOwn(network, peer, channel, locationText(clip(name == null ? "" : name.trim().replace('\n', ' '),
+                WAYPOINT_NAME_BYTES), lat, lon), id);
+    }
+
+    private String queueLocation(Wire.Network network, String peer, int channel, double lat, double lon, String name) {
         if (Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new IllegalArgumentException("Coordenadas inválidas");
         name = clip(name == null ? "" : name.trim().replace('\n', ' '), WAYPOINT_NAME_BYTES);
         boolean group = BROADCAST.equals(peer);
         if (network != Wire.Network.MESHTASTIC || group && channel >= ManagedGroups.FIRST_CHANNEL || viaGateway(network, peer) != null) {
-            sendText(network, peer, channel, locationText(name, lat, lon), false);
-            return;
+            return queueText(network, peer, channel, locationText(name, lat, lon), false);
         }
         wake(network);
         RadioSession radio = sessions.get(network);
@@ -1488,6 +1503,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         Store.Job job = new Store.Job(id, network, peer, channel, self, WAYPOINT, payload, mode, 0, attempts, period, now);
         store.queue(chat, java.util.Collections.singletonList(job));
         update();
+        return id;
     }
 
     /** Nodes of the network heard within the online window (twice the plan's presence interval, at least 5 min). */
@@ -2813,9 +2829,9 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 String text = Mentions.clean(Wire.str(data));
                 long now = System.currentTimeMillis();
                 String id = key(radio.network, "native:" + sender + ":" + channel + ":" + packetId + ":" + text.hashCode());
-                if (store.putIncoming(new Store.Chat(id, radio.network, BROADCAST, channel, sender, text, null,
+                if (!bridgeEcho(radio, sender, channel, text) && store.putIncoming(new Store.Chat(id, radio.network, BROADCAST, channel, sender, text, null,
                         false, now, "Recebida", "", null, radio.packetHops, 0).received(radio.packetRssi, radio.packetSnr, radio.packetRoute))) {
-                    bridge(radio, sender, channel, text);
+                    bridge(radio.network, sender, channel, text, null);
                 }
                 if (radio.network == Wire.Network.MESHTASTIC) store.addPacket(id, packetId);
                 if (prefs.getBoolean("channel-receipts", true) && allowedReceipt("channel:" + sender + ":" + packetId, now)) {
@@ -2846,9 +2862,11 @@ public final class MeshService extends Service implements RadioSession.Sink {
             } else if (port == TEXT) {
                 String text = Mentions.clean(Wire.str(data));
                 String id = key(radio.network, "native:" + sender + ":" + channel + ":" + packetId + ":" + text.hashCode());
-                if (store.putIncoming(new Store.Chat(id, radio.network, group ? BROADCAST : sender, channel, sender, text, null,
+                if (group && bridgeEcho(radio, sender, channel, text)) {
+                    update();
+                } else if (store.putIncoming(new Store.Chat(id, radio.network, group ? BROADCAST : sender, channel, sender, text, null,
                         false, System.currentTimeMillis(), "Recebida", "", null, radio.packetHops, 0).received(radio.packetRssi, radio.packetSnr, radio.packetRoute))) {
-                    if (group) bridge(radio, sender, channel, text);
+                    if (group) bridge(radio.network, sender, channel, text, null);
                     else gatewayReply(radio, sender, text);
                 }
                 if (radio.network == Wire.Network.MESHTASTIC) store.addPacket(id, packetId);
@@ -2866,10 +2884,11 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 if (!note.isEmpty()) name = name.isEmpty() ? note : name + " · " + note;
                 String id = key(radio.network, "wp:" + sender + ":" + Integer.toUnsignedString(waypoint.number(1))
                         + ":" + waypoint.number(2) + ":" + waypoint.number(3));
+                if (group && bridgeEcho(radio, sender, channel, locationText(name, lat, lon))) return;
                 boolean fresh = store.putIncoming(new Store.Chat(id, radio.network, group ? BROADCAST : sender, channel, sender,
                         locationText(name, lat, lon), null, false, now, "Recebida", "", null, radio.packetHops, 0)
                         .received(radio.packetRssi, radio.packetSnr, radio.packetRoute));
-                if (fresh && group) bridge(radio, sender, channel, locationText(name, lat, lon));
+                if (fresh && group) bridge(radio.network, sender, channel, locationText(name, lat, lon), null);
                 update();
             }
         } catch (IOException | IllegalArgumentException ignored) {
@@ -3024,26 +3043,21 @@ public final class MeshService extends Service implements RadioSession.Sink {
         prefs.edit().putString("bridge-links", text.toString()).apply();
     }
 
-    /** A text that some Mesh Unity bridge already carried: "↪ Ana (Meshtastic): …". */
-    private static final java.util.regex.Pattern BRIDGED = java.util.regex.Pattern.compile("^↪ .{1,48}? \\((Meshtastic|MeshCore)\\): (.*)$",
-            java.util.regex.Pattern.DOTALL);
-    private static final java.util.regex.Pattern PART = java.util.regex.Pattern.compile(" \\(\\d+/\\d+\\)$");
     /** Content already present on a network ("MESHCORE:fingerprint" → when): what another bridge carried is not sent twice. */
     private final Map<String, Long> bridgeSeen = new java.util.HashMap<>();
 
-    private static String fingerprint(String text) {
-        String plain = PART.matcher(text.trim()).replaceAll("").replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
-        return plain.length() > 40 ? plain.substring(0, 40) : plain;
-    }
-
     private boolean seenOn(Wire.Network net, String print, long now) {
-        Long when = bridgeSeen.get(net.name() + ":" + print);
-        return when != null && now - when < 3_600_000L;
+        synchronized (bridgeSeen) {
+            Long when = bridgeSeen.get(net.name() + ":" + print);
+            return when != null && now - when < 3_600_000L;
+        }
     }
 
     private void markSeen(Wire.Network net, String print, long now) {
-        if (bridgeSeen.size() > 500) bridgeSeen.values().removeIf(when -> now - when > 3_600_000L);
-        bridgeSeen.put(net.name() + ":" + print, now);
+        synchronized (bridgeSeen) {
+            if (bridgeSeen.size() > 500) bridgeSeen.values().removeIf(when -> now - when > 3_600_000L);
+            bridgeSeen.put(net.name() + ":" + print, now);
+        }
     }
 
     private String nodeLabel(Wire.Network net, String id) {
@@ -3051,27 +3065,62 @@ public final class MeshService extends Service implements RadioSession.Sink {
         return id;
     }
 
+    /** The name a node announces on the mesh (never the nickname given on this phone): what the bridge shows. */
+    private String publicName(Wire.Network net, String id) {
+        RadioSession radio = sessions.get(net);
+        if (radio != null && id.equals(radio.self) && !radio.deviceName.trim().isEmpty()) return radio.deviceName.trim();
+        for (Store.Node node : store.nodes()) {
+            if (node.net == net && node.id.equals(id)) return node.name.trim().isEmpty() ? id : node.name.trim();
+        }
+        return id;
+    }
+
+    private static Wire.Network other(Wire.Network net) {
+        return net == Wire.Network.MESHCORE ? Wire.Network.MESHTASTIC : Wire.Network.MESHCORE;
+    }
+
+    /** A message written on this phone to an open channel: the bridge of this phone carries it too. */
+    private void bridgeOwn(Wire.Network network, String peer, int channel, String text, String chatId) {
+        if (!BROADCAST.equals(peer) || channel >= ManagedGroups.FIRST_CHANNEL) return;
+        RadioSession radio = sessions.get(network);
+        String self = radio != null && !radio.self.isEmpty() ? radio.self : prefs.getString(network.name() + ":last-self", "");
+        if (!self.isEmpty()) bridge(network, self, channel, text.trim(), chatId);
+    }
+
     /**
      * Carries a channel message to the linked channel of the other network. It always leaves through the radio of the
-     * target network (MeshService.sendText/sendLocation queue it there): while that radio is away the message waits
-     * in its queue. Text keeps its author and origin and is split for the target's limit; a location goes as a
-     * location (Meshtastic waypoint, MeshCore geo: text). What another bridge already carried is not repeated.
+     * target network (queueText/queueLocation queue it there): while that radio is away the message waits in its
+     * queue. Text keeps its author (the name the node announces) and origin and is split for the target's limit; a
+     * location goes as a location (Meshtastic waypoint, MeshCore geo: text). What another bridge already carried is
+     * not repeated, and a location is known by its place, so it never goes back and forth between two bridges.
+     * {@code ownChat}: the own message being carried, marked once it is queued on the other network.
      */
-    private void bridge(RadioSession from, String sender, int channel, String text) {
+    private void bridge(Wire.Network source, String sender, int channel, String text, String ownChat) {
         if (!prefs.getBoolean("bridge", false) || text == null || text.trim().isEmpty() || text.startsWith("[MU↔] ")) return;
         long now = System.currentTimeMillis();
-        Wire.Network source = from.network;
-        Wire.Network target = source == Wire.Network.MESHCORE ? Wire.Network.MESHTASTIC : Wire.Network.MESHCORE;
-        java.util.regex.Matcher carried = BRIDGED.matcher(text);
-        if (carried.matches()) {
+        Wire.Network target = other(source);
+        String[] carried = BridgeText.parse(text);
+        if (carried != null) {
             // Arrived through another bridge: its content now exists here; it is never bridged again (no loops).
-            markSeen(source, fingerprint(carried.group(2)), now);
+            markSeen(source, BridgeText.fingerprint(carried[2]), now);
             return;
         }
-        String print = fingerprint(text);
+        String print = BridgeText.fingerprint(text);
         markSeen(source, print, now);
         if (seenOn(target, print, now)) return;
-        String author = nodeLabel(source, sender);
+        if (ownChat == null) {
+            // Received: waits 3 to 7 s, so a copy that another bridge (or the author's other radio) already sent to
+            // the other network arrives first and this bridge does not send it twice.
+            handler.postDelayed(() -> carry(source, target, sender, channel, text, print, null), 3000 + RANDOM.nextInt(4000));
+        } else {
+            carry(source, target, sender, channel, text, print, ownChat);
+        }
+    }
+
+    private void carry(Wire.Network source, Wire.Network target, String sender, int channel, String text, String print, String ownChat) {
+        long now = System.currentTimeMillis();
+        if (seenOn(target, print, now)) return;
+        String author = publicName(source, sender);
         for (BridgeLink link : bridgeLinks(prefs)) {
             if (link.channel(source) != channel || !link.from(source)) continue;
             int to = link.channel(target);
@@ -3079,17 +3128,58 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 double[] spot = RadioPackets.location(text);
                 if (spot != null) {
                     String place = author + " · " + RadioPackets.locationName(text);
-                    sendLocation(target, BROADCAST, to, spot[0], spot[1], place.length() > 28 ? place.substring(0, 27) + "…" : place);
+                    queueLocation(target, BROADCAST, to, spot[0], spot[1], place.length() > 28 ? place.substring(0, 27) + "…" : place);
                 } else {
-                    String body = "↪ " + author + " (" + source.title + "): " + text.trim();
-                    for (String part : MainActivity.forwardParts(body, target, true)) sendText(target, BROADCAST, to, part, false);
+                    String body = BridgeText.compose(author, source, text);
+                    for (String part : MainActivity.forwardParts(body, target, true)) queueText(target, BROADCAST, to, part, false);
                 }
                 markSeen(target, print, now);
+                if (ownChat != null) store.markBridged(ownChat, "", now);
             } catch (RuntimeException unavailable) {
                 // Target radio never connected on this phone: nothing to queue it on.
                 android.util.Log.w("MeshUnity", "Ponte " + source.title + " → " + target.title + ": " + unavailable.getMessage());
             }
         }
+    }
+
+    /**
+     * An own channel message coming back from another bridge (this phone has both radios): it is not shown again as a
+     * new message; the own message gets the mark "↪ MeshCore via B8C2" instead. True when it was such an echo.
+     */
+    private boolean bridgeEcho(RadioSession radio, String sender, int channel, String text) {
+        if (channel >= ManagedGroups.FIRST_CHANNEL || text == null) return false;
+        Wire.Network origin = other(radio.network);
+        String[] carried = BridgeText.parse(text);
+        String piece;
+        if (carried != null) {
+            if (!carried[1].equals(origin.title) || !ownName(origin, carried[0])) return false;
+            piece = carried[2];
+        } else if (RadioPackets.location(text) != null || BridgeText.part(text) > 1) {
+            piece = text;
+        } else {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        for (String[] own : store.ownChannelTexts(origin, now - 3_600_000L)) {
+            if (!BridgeText.sameContent(own[1], piece)) continue;
+            store.markBridged(own[0], publicName(radio.network, sender), now);
+            markSeen(radio.network, BridgeText.fingerprint(piece), now);
+            update();
+            return true;
+        }
+        return false;
+    }
+
+    /** True when a bridge named this phone's own radio of {@code net} ("Ana - 6b97", or its node id). */
+    private boolean ownName(Wire.Network net, String name) {
+        RadioSession radio = sessions.get(net);
+        String self = radio != null && !radio.self.isEmpty() ? radio.self : prefs.getString(net.name() + ":last-self", "");
+        if (self.isEmpty()) return false;
+        name = name.trim();
+        if (name.equalsIgnoreCase(self) || radio != null && name.equalsIgnoreCase(radio.deviceName.trim())) return true;
+        if (name.equalsIgnoreCase(publicName(net, self)) || name.equalsIgnoreCase(nodeLabel(net, self))) return true;
+        String tail = self.length() >= 4 ? self.substring(self.length() - 4) : self;
+        return name.toLowerCase(java.util.Locale.ROOT).endsWith(tail.toLowerCase(java.util.Locale.ROOT));
     }
 
     // ---- Gateway entre redes (usuários Mesh Unity) -------------------------------------------------------------

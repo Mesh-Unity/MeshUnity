@@ -30,7 +30,7 @@ final class Store extends SQLiteOpenHelper {
     /** Node kind shown on the map: client (phone/handheld), router or repeater, tracker or sensor. */
     static final int KIND_CLIENT = RadioPackets.KIND_CLIENT, KIND_ROUTER = RadioPackets.KIND_ROUTER, KIND_TRACKER = RadioPackets.KIND_TRACKER;
 
-    static final int VERSION = 15;
+    static final int VERSION = 16;
 
     Store(Context context) { super(context, "mesh-unity.db", null, VERSION); }
 
@@ -62,6 +62,7 @@ final class Store extends SQLiteOpenHelper {
         upgradeTo13(db);
         upgradeTo14(db);
         upgradeTo15(db);
+        upgradeTo16(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
@@ -79,6 +80,42 @@ final class Store extends SQLiteOpenHelper {
         if (oldVersion < 13) upgradeTo13(db);
         if (oldVersion < 14) upgradeTo14(db);
         if (oldVersion < 15) upgradeTo15(db);
+        if (oldVersion < 16) upgradeTo16(db);
+    }
+
+    /**
+     * Own channel messages that reached the other network through the bridge: the radio that carried them there
+     * ("" when it was this phone's own bridge). The copy that comes back is not shown as a new message.
+     */
+    private void upgradeTo16(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE bridged (chat TEXT PRIMARY KEY, via TEXT NOT NULL, time INTEGER NOT NULL)");
+    }
+
+    void markBridged(String chatId, String via, long time) {
+        getWritableDatabase().execSQL("INSERT OR REPLACE INTO bridged(chat, via, time) VALUES(?,?,?)", new Object[]{chatId, via, time});
+    }
+
+    /** Bridge marks of these messages: message id to the radio that carried it ("" for this phone). */
+    Map<String, String> bridged(List<String> chatIds) {
+        Map<String, String> found = new HashMap<>();
+        if (chatIds.isEmpty()) return found;
+        StringBuilder marks = new StringBuilder();
+        for (int i = 0; i < chatIds.size(); i++) marks.append(i == 0 ? "?" : ",?");
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT chat, via FROM bridged WHERE chat IN (" + marks + ")",
+                chatIds.toArray(new String[0]))) {
+            while (c.moveToNext()) found.put(c.getString(0), c.getString(1));
+        }
+        return found;
+    }
+
+    /** {id, text} of the own channel messages of a network since a moment, newest first. */
+    List<String[]> ownChannelTexts(Wire.Network net, long since) {
+        List<String[]> found = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id, body FROM chat WHERE net=? AND peer=? AND sent=1 AND time>=? "
+                + "AND audio IS NULL ORDER BY time DESC LIMIT 50", new String[]{net.name(), RadioPackets.BROADCAST, Long.toString(since)})) {
+            while (c.moveToNext()) found.add(new String[]{c.getString(0), c.getString(1)});
+        }
+        return found;
     }
 
     /**

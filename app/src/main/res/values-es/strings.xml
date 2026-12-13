@@ -4,7 +4,6 @@
     <string name="settings_language">Idioma de la app</string>
     <string name="language_auto">Automático</string>
     <string name="language_auto_now">Automático · %1$s</string>
-    <string name="language_partial">%1$s (parcial)</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_ok">Aceptar</string>
     <string name="action_save">Guardar</string>

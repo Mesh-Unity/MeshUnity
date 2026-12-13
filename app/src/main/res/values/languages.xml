@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Written by tools/translate.py: the languages offered in Ajustes › Aplicativo (Lang.java). -->
+<resources>
+    <string-array name="app_languages" translatable="false">
+        <item>pt</item>
+        <item>en</item>
+        <item>es</item>
+    </string-array>
+</resources>

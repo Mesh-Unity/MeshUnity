@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- Languages offered in Android 13+ Settings › Apps › Mesh Unity › Language. Keep in step with Lang.CODES. -->
+<!-- Written by tools/translate.py: languages offered in Android 13+ Settings › Apps › Mesh Unity › Language. -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="pt-BR" />
     <locale android:name="en" />

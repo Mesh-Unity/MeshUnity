@@ -10224,21 +10224,17 @@ public final class MainActivity extends Activity {
         return slider;
     }
 
-    /**
-     * Idioma do app: automatic or one of the translated languages. While the texts are still moving out of the code,
-     * English and Spanish are marked as partial (see {@link Lang#READY}).
-     */
+    /** Idioma do app: automatic or one of the translated languages (res/values/languages.xml). */
     private void pickLanguage() {
-        String[] names = new String[Lang.CODES.length];
+        String[] codes = Lang.codes(this);
+        String[] names = new String[codes.length];
         for (int i = 0; i < names.length; i++) {
-            String code = Lang.CODES[i];
-            names[i] = code.isEmpty() ? getString(R.string.language_auto)
-                    : !Lang.READY && !code.equals("pt") ? getString(R.string.language_partial, Lang.name(this, code)) : Lang.name(this, code);
+            names[i] = codes[i].isEmpty() ? getString(R.string.language_auto) : Lang.name(this, codes[i]);
         }
-        int selected = java.util.Arrays.asList(Lang.CODES).indexOf(Lang.picked(this));
+        int selected = java.util.Arrays.asList(codes).indexOf(Lang.picked(this));
         new FitDialog(this).setTitle(getString(R.string.settings_language)).setSingleChoiceItems(names, selected, (dialog, i) -> {
             dialog.dismiss();
-            if (i != selected) Lang.pick(this, Lang.CODES[i]);
+            if (i != selected) Lang.pick(this, codes[i]);
         }).setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 

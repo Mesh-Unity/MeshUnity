@@ -47,12 +47,17 @@ Classe `Text` para os arquivos que também rodam nos testes sem Android (`tools/
 - Nomes próprios não se traduzem: Mesh Unity, Meshtastic, MeshCore, LoRa, Pix, Lyra, Codec2.
 - O inglês da etapa 1 eu escrevo ao separar os textos. O espanhol entra junto, gerado pela primeira execução do script da etapa 2 e conferido nas telas.
 
-## Etapa 2 · tradução automática no GitHub (prévia)
-- `tools/translate.py` lê o inglês, traduz **só as chaves novas ou alteradas** e grava `values-xx/strings.xml`. Um cache (`tools/i18n/cache.json`) guarda o texto de origem de cada tradução, para saber o que mudou.
-- Glossário fixo (termos de rádio e nomes próprios) e conferência automática: mesmos marcadores, XML válido, apóstrofos escapados e alerta quando a tradução de um botão fica muito mais longa que o inglês.
-- Correções feitas à mão (`tools/i18n/overrides/xx.json`) têm prioridade e nunca são sobrescritas.
-- GitHub Action a cada push na `main`: roda o script e abre um pull request com as traduções. Precisa de uma chave de API de tradução (Claude ou DeepL) guardada como segredo do repositório, criada por você.
-- Novo idioma = acrescentar o código numa lista. Proposta inicial: en, es, pt, de, fr, it, pl, ru, uk, ja, zh.
+## Etapa 2 · tradução automática no GitHub (feita, aguardando a chave)
+- `tools/translate.py` lê o inglês (`values/strings.xml`), traduz **só as chaves novas ou alteradas** e grava `values-xx/strings.xml`. `tools/i18n/cache.json` guarda uma impressão do inglês de cada tradução, para saber o que mudou. Uma chave que já existe no arquivo do idioma e não está no cache conta como tradução feita à mão (é o caso do espanhol atual): fica como está.
+- Tradutor: API do Claude (`claude-opus-5-5`, esforço baixo, resposta em JSON validado). O DeepL ficou de fora: o plano gratuito (500 mil caracteres por mês) não cobre a primeira tradução de oito idiomas (cerca de 760 mil caracteres) e não escreve as formas de plural de polonês, russo e ucraniano.
+- Glossário (`tools/i18n/glossary.json`): nomes que nunca se traduzem e termos fixos por idioma. Estilo de cada idioma em `tools/i18n/languages.json` (tú, du, vous...).
+- Conferência antes de gravar: mesmos marcadores, XML válido, escapes do Android. Chave com problema fica em inglês e aparece no relatório; botão muito mais longo que o inglês também.
+- Correções à mão: `tools/i18n/overrides/xx.json` (`{"chave": "texto"}`), sempre têm prioridade.
+- Lista de idiomas do app: `res/values/languages.xml` e `res/xml/locales_config.xml`, reescritos pelo script com cada idioma com pelo menos 98% traduzido. Um idioma novo aparece no seletor assim que o pull request entra.
+- GitHub Action (`.github/workflows/translate.yml`): a cada push na `main` que muda o inglês, roda o script e abre ou atualiza o pull request "Tradução automática". Também roda à mão (aba Actions › Tradução automática › Run workflow), com a opção de escolher só alguns idiomas.
+- Novo idioma = acrescentar o código em `tools/i18n/languages.json`. Idiomas: es, de, fr, it, pl, ru, uk, ja, zh (pt e en são escritos à mão).
+- Teste sem chave: `python tools/translate.py --dry-run` lista o que falta; `--fake` grava cópias marcadas do inglês.
+- Custo estimado: cerca de US$ 3 por idioma na primeira vez (uns US$ 25 para os oito novos); depois, centavos por build.
 
 ## Etapa 3 · conferência das telas por idioma (prévia)
 No emulador `MeshUnityTeste`, um roteiro abre as telas principais em cada idioma e aponta qualquer texto que quebre linha ou saia do espaço, seguindo a regra de interface do projeto.

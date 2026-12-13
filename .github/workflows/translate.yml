@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Automatic translation (docs/plano-traducao.md, stage 2): after a push to main that changes the English texts, translate
+# the new or changed keys into every language of tools/i18n/languages.json and open (or update) a pull request.
+# Needs the repository secret ANTHROPIC_API_KEY and, in Settings › Actions › General, "Allow GitHub Actions to create
+# and approve pull requests". Without the secret the job only prints a notice.
+name: Tradução automática
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - app/src/main/res/values/strings.xml
+      - tools/i18n/**
+      - tools/translate.py
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Só estes idiomas, separados por vírgula (ex.: de,fr). Vazio = todos."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: translate
+  cancel-in-progress: false
+
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: traducao-automatica
+    steps:
+      - name: Sem chave da API
+        if: env.ANTHROPIC_API_KEY == ''
+        run: echo "::notice::Segredo ANTHROPIC_API_KEY ausente; tradução automática não executada."
+
+      - uses: actions/checkout@v4
+        if: env.ANTHROPIC_API_KEY != ''
+
+      - uses: actions/setup-python@v5
+        if: env.ANTHROPIC_API_KEY != ''
+        with:
+          python-version: "3.12"
+
+      - name: Traduzir textos novos ou alterados
+        if: env.ANTHROPIC_API_KEY != ''
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          pip install --quiet anthropic
+          python tools/translate.py --report "$RUNNER_TEMP/report.md" ${ONLY:+--only "$ONLY"}
+          python tools/check-strings.py
+
+      - name: Abrir ou atualizar o pull request
+        if: env.ANTHROPIC_API_KEY != ''
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Nada novo para traduzir."
+            exit 0
+          fi
+          {
+            echo "Traduções geradas por \`tools/translate.py\` a partir do inglês (\`values/strings.xml\`)."
+            echo "Correções à mão vão em \`tools/i18n/overrides/<idioma>.json\` e nunca são sobrescritas."
+            echo
+            cat "$RUNNER_TEMP/report.md"
+          } > "$RUNNER_TEMP/body.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add -A app/src/main/res tools/i18n
+          git commit -q -m "Tradução automática a partir de ${GITHUB_SHA::7}"
+          git push -q --force origin "$BRANCH"
+          if gh pr view "$BRANCH" --json state -q .state 2>/dev/null | grep -q OPEN; then
+            gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base main --head "$BRANCH" --title "Tradução automática" --body-file "$RUNNER_TEMP/body.md"
+          fi

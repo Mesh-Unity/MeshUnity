@@ -1,0 +1,18 @@
+{
+ "auto": ["es", "de", "fr", "it", "pl", "ru", "uk", "ja", "zh"],
+ "names": {
+  "es": "Spanish", "de": "German", "fr": "French", "it": "Italian", "pl": "Polish",
+  "ru": "Russian", "uk": "Ukrainian", "ja": "Japanese", "zh": "Simplified Chinese"
+ },
+ "styles": {
+  "es": "Neutral Spanish for Latin America and Spain; address the person as tú. 'Radio' (the device) is feminine: la radio.",
+  "de": "Address the person as du, as modern German apps do.",
+  "fr": "Address the person as vous.",
+  "it": "Address the person as tu.",
+  "pl": "Use the neutral imperative usual in Polish apps.",
+  "ru": "Use the neutral, polite style usual in Russian apps.",
+  "uk": "Use the neutral, polite style usual in Ukrainian apps.",
+  "ja": "Polite, concise UI Japanese (です/ます where a sentence is needed).",
+  "zh": "Simplified Chinese (mainland conventions), concise UI wording."
+ }
+}

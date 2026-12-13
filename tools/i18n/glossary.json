@@ -1,0 +1,12 @@
+{
+ "keep": ["Mesh Unity", "Meshtastic", "MeshCore", "LoRa", "Pix", "Lyra", "Codec2", "AudioDec", "Voicetastic",
+          "Bluetooth", "Wi-Fi", "USB", "GPS", "BLE", "SNR", "RSSI", "MQTT", "PIN", "QR code", "RTTTL", "PWM",
+          "GitHub", "Android", "Store & Forward", "Real-ESRGAN"],
+ "terms": {
+  "es": {"radio (the device)": "radio (femenino)", "mesh": "malla", "Economy (energy profile)": "Economía"},
+  "de": {"mesh": "Mesh", "radio (the device)": "Funkgerät"},
+  "fr": {"mesh": "maillage", "radio (the device)": "radio"},
+  "it": {"mesh": "mesh", "radio (the device)": "radio"},
+  "pt": {}
+ }
+}

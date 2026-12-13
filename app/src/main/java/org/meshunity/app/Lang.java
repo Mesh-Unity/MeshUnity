@@ -18,15 +18,18 @@ import java.util.Locale;
  * {@link #wrap} so all of them follow the same choice.
  */
 final class Lang {
-    /** Languages offered, in the picker's order; "" is automatic. Keep in step with res/xml/locales_config.xml. */
-    static final String[] CODES = {"", "pt", "en", "es"};
-
     /**
-     * Every screen reads its texts from the resources (stage 1 of docs/plano-traducao.md is done), so "automatic"
-     * follows the phone's language; a language without a translation shows English. Kept as a switch for a future
-     * language that is still being moved.
+     * Languages offered, in the picker's order; "" is automatic. The list is res/values/languages.xml, which
+     * tools/translate.py rewrites with every language that is translated (docs/plano-traducao.md, stage 2), so a new
+     * language appears here, and in res/xml/locales_config.xml, as soon as its translation is merged.
      */
-    static final boolean READY = true;
+    static String[] codes(Context context) {
+        String[] listed = context.getResources().getStringArray(R.array.app_languages);
+        String[] codes = new String[listed.length + 1];
+        codes[0] = "";
+        System.arraycopy(listed, 0, codes, 1, listed.length);
+        return codes;
+    }
 
     private static final String PREF = "language";
 
@@ -45,9 +48,8 @@ final class Lang {
     /** The language the screens use now, or null to follow the phone. */
     static Locale effective(Context context) {
         String code = picked(context);
-        if (code.isEmpty() && !READY) code = "pt";
         if (code.isEmpty()) return null;
-        return code.equals("pt") ? new Locale("pt", "BR") : new Locale(code);
+        return locale(code);
     }
 
     /** A context whose resources are in the chosen language; the context itself when the phone's language applies. */
@@ -75,15 +77,19 @@ final class Lang {
         activity.recreate();
     }
 
+    /** The locale of a language code: Portuguese is Brazil's; the others are the language alone ("de", "zh"). */
+    static Locale locale(String code) {
+        return code.equals("pt") ? new Locale("pt", "BR") : Locale.forLanguageTag(code);
+    }
+
     /**
-     * The name of a language in that language ("Português", "English", "Español"). A language without a translation
-     * shows English, the default resources, so its name is English too.
+     * The name of a language in that language ("Português", "English", "Deutsch", "日本語"). A language the app has
+     * no translation for shows English, the default resources, so its name is English too.
      */
     static String name(Context context, String code) {
-        switch (code) {
-            case "pt": return context.getString(R.string.language_pt);
-            case "es": return context.getString(R.string.language_es);
-            default: return context.getString(R.string.language_en);
-        }
+        if (!java.util.Arrays.asList(context.getResources().getStringArray(R.array.app_languages)).contains(code)) code = "en";
+        Locale locale = locale(code);
+        String name = locale.getDisplayLanguage(locale);
+        return name.isEmpty() ? code : name.substring(0, 1).toUpperCase(locale) + name.substring(1);
     }
 }

@@ -21,24 +21,23 @@ Decisões: **inglês como idioma padrão** (quem usa um idioma sem tradução v�
 
 Cada parte vira uma build com release, como de costume. O português precisa ficar idêntico ao de hoje: confiro as telas no moto (claro) e no S21 (escuro).
 
-### 1a · Estrutura (1 build)
-- Pastas `res/values/strings.xml` (inglês) e `res/values-pt/strings.xml` (português).
-- Classe `Text` para os arquivos que também rodam nos testes sem Android (`tools/test-protocol.ps1`): no app ela lê `R.string`; nos testes, devolve o texto em português, e os 16 conjuntos de testes continuam passando.
-- **Idioma do app** em Ajustes › Aplicativo › Geral: *Automático (idioma do celular)*, Português, English, Español.
+### 1a · Estrutura (Build 99, feita)
+- Pastas `res/values/strings.xml` (inglês), `res/values-pt/strings.xml` (português) e `res/values-es/strings.xml` (espanhol).
+- **Idioma do app** em Ajustes › Aplicativo › Geral: *Automático* (segue o idioma do celular), Português, English, Español.
   - Android 13 ou mais novo: usa o idioma por app do sistema (`locales_config.xml` + `LocaleManager`). Também aparece em Configurações do Android › Apps › Mesh Unity › Idioma.
   - Android 8 a 12: o app aplica o idioma escolhido em `attachBaseContext` da tela e do serviço, para as notificações saírem no mesmo idioma.
-- `StateText`: tabela de exibição dos estados de mensagem.
+- Classe `Lang`: aplica a escolha na tela, no serviço e no app. Enquanto `Lang.READY` for falso, o Automático fica em português e English/Español aparecem como "(parcial)".
 - Verificação `tools/check-strings`: lista os textos em português que ainda estão no código fora dos trechos de protocolo. Ela mede o avanço e, ao fim da etapa 1, passa a barrar textos novos fora do `strings.xml`.
 - Teste de consistência: todo `values-xx` tem as mesmas chaves e os mesmos marcadores (`%1$s`, `%2$d`) que o inglês.
 
 ### 1b · Telas principais (1 build)
-Conversas (lista, conversa, rodapés, menus, reações, seleção), Contatos e Mapa.
+Conversas (lista, conversa, rodapés, menus, reações, seleção), Contatos e Mapa, com a tabela `StateText` que traduz na tela os estados de mensagem gravados no banco.
 
 ### 1c · Ajustes, Conexões e avisos (1 a 2 builds)
 Todas as páginas de Ajustes, Conexões e pareamento, Sobre e apoio (faixa e cartão Pix), diálogos, avisos (`say`), notificações (`MeshService`, `MessageNotifier`) e mensagens de erro.
 
 ### 1d · Restante (1 build)
-`RadioSession`, `RadioLink`, `LoraPlans` (nomes das regiões e predefinições), `ManagedGroups`, `PowerPolicy` e os demais. No fim, `check-strings` deve dar zero.
+Classe `Text` para os arquivos que também rodam nos testes sem Android (`tools/test-protocol.ps1`): no app ela lê `R.string`; nos testes, devolve o texto em português, e os 16 conjuntos de testes continuam passando. Depois, `RadioSession`, `RadioLink`, `LoraPlans` (nomes das regiões e predefinições), `ManagedGroups`, `PowerPolicy` e os demais. No fim, `check-strings` deve dar zero e `Lang.READY` passa a verdadeiro.
 
 ### Regras da separação
 - Frases montadas por partes viram uma frase com marcadores, porque a ordem das palavras muda de um idioma para outro:

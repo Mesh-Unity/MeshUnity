@@ -26,6 +26,7 @@ Usage: python tools/translate.py [--dry-run | --fake] [--only xx,yy] [--report f
 import concurrent.futures
 import hashlib
 import json
+import os
 import pathlib
 import re
 import sys
@@ -287,6 +288,8 @@ def main(args):
     portuguese = read_resources(RES / "values-pt/strings.xml")
     report = []
     changed_any = False
+    broken = []  # languages where nothing could be translated
+    actions = os.environ.get("GITHUB_ACTIONS") == "true"
 
     for lang in config["auto"]:
         if only and lang not in only:
@@ -377,11 +380,20 @@ def main(args):
         for key, source, value in long:
             report.append(f"- 📏 `{key}` ficou longo para um botão: \"{source}\" → \"{value}\"")
         print(f"{lang}: {len(translated)} traduzidos, {len(failed)} com problema, {len(long)} longos")
+        if actions:
+            # Annotations show on the run page (and in the API) without opening the log.
+            for problem in sorted({problem for _, problem in failed})[:5]:
+                print(f"::warning title=Tradução {lang}::{problem}".replace("\n", " "))
+        if pending and not translated:
+            broken.append(lang)
 
     if mode != "dry":
         write_language_list(config, english)
     if report_path:
         report_path.write_text("\n".join(report) + "\n", encoding="utf-8")
+    if broken:
+        print(("::error::" if actions else "ERRO: ") + "nada traduzido em " + ", ".join(broken))
+        return 1
     return 0
 
 

@@ -2,6 +2,14 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 109
+
+- **Aviso de mensagens não lidas, como em outros mensageiros:** um círculo vermelho com o número de mensagens não lidas aparece no canto do ícone da aba Conversas.
+  - O número conta as mensagens diretas. Quando só há mensagens de grupo não lidas, aparece um ponto vermelho sem número.
+  - Os botões Meshtastic, MeshCore e Híbrido mostram o mesmo aviso no canto, cada um com as mensagens do seu protocolo. O Híbrido soma os dois.
+  - A aba Mensagens Diretas mostra o número em vermelho, e a aba Grupos mostra a contagem em cinza.
+  - Conversas silenciadas não entram nos avisos. Acima de 99, o aviso mostra "99+".
+
 ## Build 108
 
 - **Correção do hash de caminho na tela de LoRa do MeshCore:** ao abrir a tela com o plano Brasil, o campo mostrava 2 bytes mesmo com o rádio em 1 byte, e o botão "Salvar e aplicar" ficava ativo sem mudança. Agora o campo mostra o valor do rádio, e só a troca de plano para Brasil sugere 2 bytes.

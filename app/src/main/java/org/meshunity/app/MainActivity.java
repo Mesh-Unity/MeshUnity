@@ -521,7 +521,20 @@ public final class MainActivity extends Activity {
             icon.setImageResource(icons[i]);
             icon.setColorFilter(selected ? ACCENT : DIM);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            tab.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+            if (i == 0) {
+                // Conversas: red count of unread direct messages over the icon's corner, as in other messengers.
+                android.widget.FrameLayout holder = new android.widget.FrameLayout(this);
+                holder.setClipChildren(false);
+                holder.addView(icon, new android.widget.FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+                navChatBadge = alertBadge(selected ? RAISED : PANEL);
+                navChatTab = tab;
+                // Its left edge at the icon's middle: the icon spans 14 to 36 dp of the 50 dp holder.
+                android.widget.FrameLayout.LayoutParams corner = new android.widget.FrameLayout.LayoutParams(-2, dp(18), Gravity.TOP | Gravity.START);
+                corner.setMargins(dp(26), -dp(7), 0, 0);
+                holder.addView(navChatBadge, corner);
+                tab.setClipChildren(false);
+                tab.addView(holder, new LinearLayout.LayoutParams(dp(50), dp(22)));
+            } else tab.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
             TextView title = label(titles[i], 10, selected ? ACCENT : DIM, selected);
             title.setSingleLine(true);
             shrinkToFit(title, 7);
@@ -533,6 +546,8 @@ public final class MainActivity extends Activity {
             lp.setMargins(dp(2), 0, dp(2), 0);
             nav.addView(tab, lp);
         }
+        nav.setClipChildren(false);
+        refreshUnreadBadges();
         switch (page) {
             case 0: conversation(); break;
             case 1: contactsPage(); break;
@@ -587,6 +602,7 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         updateVisibleConversation();
+        refreshUnreadBadges();
         if (mesh != null) nodes = mesh.store.nodes();
         if (refreshContactProfile != null) refreshContactProfile.run();
         int connected = 0;
@@ -1356,6 +1372,8 @@ public final class MainActivity extends Activity {
         networkArea = null;
         threadArea = null;
         if (!threadOpen) {
+            top.setClipChildren(false);
+            top.setPadding(dp(14), dp(6), dp(14), dp(7));
             top.addView(networkSwitch());
             // No "Conversas" title: the tab bar already names the page; a little air takes its place.
             top.addView(new View(this), new LinearLayout.LayoutParams(-1, dp(16)));
@@ -1773,7 +1791,7 @@ public final class MainActivity extends Activity {
             view.setCompoundDrawablePadding(dp(6));
             view.setGravity(Gravity.CENTER);
             fitSegment(view);
-            weight(networks, view);
+            networkBadges.put(item, segmentWithBadge(networks, view));
         }
         // Both protocols in one list: the two marks side by side.
         Button both = action(getString(R.string.conv_hybrid), false, this::switchHybrid);
@@ -1793,7 +1811,11 @@ public final class MainActivity extends Activity {
         both.setGravity(Gravity.CENTER);
         both.setContentDescription(getString(R.string.conv_hybrid_desc));
         fitSegment(both);
-        weight(networks, both);
+        hybridBadge = segmentWithBadge(networks, both);
+        // The badges sit on the segments' corners, over the selector's edge.
+        networks.setClipChildren(false);
+        networks.setClipToPadding(false);
+        refreshUnreadBadges();
         return networks;
     }
 
@@ -2923,6 +2945,115 @@ public final class MainActivity extends Activity {
         parent.addView(raster, space);
     }
 
+    // ---- Unread badges: red count of direct messages, a red dot when only groups wait, grey count on the Grupos tab ----
+
+    private TextView navChatBadge, directTabBadge, groupsTabBadge, hybridBadge;
+    private View navChatTab;
+    private final Map<Wire.Network, TextView> networkBadges = new java.util.EnumMap<>(Wire.Network.class);
+    private static final int ALERT_RED = 0xffe24b4a;
+
+    /** Unread received messages of a network outside muted conversations: {direct, groups}. */
+    private int[] unreadSummary(Wire.Network net) {
+        int[] out = new int[2];
+        if (mesh == null) return out;
+        for (Map.Entry<String, Integer> entry : mesh.store.unreadCounts(net).entrySet()) {
+            String key = entry.getKey();
+            int cut = key.lastIndexOf(':');
+            String peer = key.substring(0, cut);
+            int channel = Integer.parseInt(key.substring(cut + 1));
+            if (mesh.notifier.muted(MessageNotifier.key(net, peer, channel))) continue;
+            out[BROADCAST.equals(peer) ? 1 : 0] += entry.getValue();
+        }
+        return out;
+    }
+
+    /** An unread badge, hidden until there is something to show; {@code ring} is the colour around it. */
+    private TextView alertBadge(int ring) {
+        TextView badge = new TextView(this);
+        badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 11);
+        badge.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        badge.setIncludeFontPadding(false);
+        badge.setGravity(Gravity.CENTER);
+        badge.setSingleLine(true);
+        badge.setTag(ring);
+        badge.setVisibility(View.GONE);
+        badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Above the raised buttons it sits on (they draw over lower siblings), without a shadow of its own.
+        badge.setOutlineProvider(null);
+        badge.setTranslationZ(dp(12));
+        return badge;
+    }
+
+    /** Place of a badge on a corner: top-right of its holder, moved by {@code dx}, {@code dy}. */
+    private android.widget.FrameLayout.LayoutParams alertPlace(int dx, int dy) {
+        android.widget.FrameLayout.LayoutParams place = new android.widget.FrameLayout.LayoutParams(-2, dp(18), Gravity.TOP | Gravity.END);
+        place.setMargins(0, dy, -dx, 0);
+        return place;
+    }
+
+    /** A segment of the network selector with a badge on its top-right corner. */
+    private TextView segmentWithBadge(LinearLayout networks, Button segment) {
+        android.widget.FrameLayout holder = new android.widget.FrameLayout(this);
+        holder.setClipChildren(false);
+        holder.addView(segment, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        TextView badge = alertBadge(BG);
+        holder.addView(badge, alertPlace(dp(3), -dp(9)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        networks.addView(holder, lp);
+        return badge;
+    }
+
+    /** Shows {@code count} (red, or grey when {@code quiet}); a red dot when {@code dot} and the count is 0; else hides. */
+    private void showAlert(TextView badge, int count, boolean dot, boolean quiet) {
+        if (badge == null) return;
+        if (count <= 0 && !dot) { badge.setVisibility(View.GONE); return; }
+        int ring = badge.getTag() instanceof Integer ? (Integer) badge.getTag() : BG;
+        int fill = quiet ? withAlpha(DIM, 0.45f) : ALERT_RED;
+        GradientDrawable face = shape(fill, quiet ? fill : ring, 10);
+        if (!quiet) face.setStroke(dp(2), ring);
+        badge.setBackground(face);
+        ViewGroup.LayoutParams lp = badge.getLayoutParams();
+        if (count > 0) {
+            badge.setText(count > 99 ? "99+" : Integer.toString(count));
+            badge.setTextColor(quiet ? TEXT : 0xffffffff);
+            badge.setMinWidth(dp(18));
+            badge.setPadding(dp(5), 0, dp(5), 0);
+            if (lp != null) { lp.width = -2; lp.height = dp(18); }
+        } else {
+            badge.setText("");
+            badge.setMinWidth(0);
+            badge.setPadding(0, 0, 0, 0);
+            if (lp != null) { lp.width = dp(12); lp.height = dp(12); }
+        }
+        if (lp != null) badge.setLayoutParams(lp);
+        badge.setVisibility(View.VISIBLE);
+    }
+
+    /** Recounts the unread messages and updates the badges of the tab bar, the network selector and the list tabs. */
+    private void refreshUnreadBadges() {
+        Map<Wire.Network, int[]> byNet = new java.util.EnumMap<>(Wire.Network.class);
+        int direct = 0, groups = 0;
+        for (Wire.Network net : Wire.Network.values()) {
+            int[] summary = unreadSummary(net);
+            byNet.put(net, summary);
+            direct += summary[0];
+            groups += summary[1];
+        }
+        showAlert(navChatBadge, direct, groups > 0, false);
+        if (navChatTab != null) {
+            navChatTab.setContentDescription(getString(R.string.tab_chats) + (direct + groups > 0 ? ", " + unreadText(direct + groups) : ""));
+        }
+        for (Map.Entry<Wire.Network, TextView> entry : networkBadges.entrySet()) {
+            int[] summary = byNet.get(entry.getKey());
+            showAlert(entry.getValue(), summary[0], summary[1] > 0, false);
+        }
+        showAlert(hybridBadge, direct, groups > 0, false);
+        int[] shown = hybrid ? new int[]{direct, groups} : byNet.get(network);
+        showAlert(directTabBadge, shown[0], false, false);
+        showAlert(groupsTabBadge, shown[1], false, true);
+    }
+
     private void chatTab(LinearLayout tabs, String name, boolean groups) {
         boolean selected = groupThreads == groups;
         LinearLayout tab = column();
@@ -2934,9 +3065,19 @@ public final class MainActivity extends Activity {
         TextView title = label(name, 15, selected ? ACCENT : DIM, selected);
         title.setGravity(Gravity.CENTER);
         title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setPadding(dp(4), 0, dp(4), 0);
         shrinkToFit(title, 11);
-        tab.addView(title, new LinearLayout.LayoutParams(-1, dp(42)));
+        // Unread count beside the name: red for direct messages, grey for groups (many senders, less urgent).
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER);
+        heading.addView(title, new LinearLayout.LayoutParams(-2, -2));
+        TextView badge = alertBadge(BG);
+        LinearLayout.LayoutParams badgeSize = new LinearLayout.LayoutParams(-2, dp(18));
+        badgeSize.setMarginStart(dp(2));
+        heading.addView(badge, badgeSize);
+        if (groups) groupsTabBadge = badge; else directTabBadge = badge;
+        tab.addView(heading, new LinearLayout.LayoutParams(-1, dp(42)));
         View indicator = new View(this);
         indicator.setBackgroundColor(selected ? ACCENT : LINE);
         tab.addView(indicator, new LinearLayout.LayoutParams(-1, dp(selected ? 3 : 1)));

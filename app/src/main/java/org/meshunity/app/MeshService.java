@@ -200,7 +200,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
             for (Wire.Network network : Wire.Network.values()) {
                 RadioSession session = sessions.get(network);
                 if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF) {
-                    if (session != null && !session.stopped && session.link instanceof RadioLink.Ble) session.link.failed("Bluetooth desligado");
+                    if (session != null && !session.stopped && session.link instanceof RadioLink.Ble) session.link.failed(getString(R.string.svc_bluetooth_off));
                 } else if (state == BluetoothAdapter.STATE_ON
                         && prefs.getString(network.name() + ":endpoint", "").startsWith("ble|") && !sleeping.containsKey(network)) {
                     reconnectNow(network);
@@ -292,7 +292,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         prefs.edit().remove(pinKey(address)).apply();
         PinFailure failure = pinFailures.get(network);
         if (failure == null) {
-            failure = new PinFailure(prefs.getString(network.name() + ":endpoint-name", address), "Pareamento sendo refeito", false);
+            failure = new PinFailure(prefs.getString(network.name() + ":endpoint-name", address), getString(R.string.svc_pairing_redoing), false);
             pinFailures.put(network, failure);
         }
         failure.handedToSystem = true;
@@ -312,17 +312,17 @@ public final class MeshService extends Service implements RadioSession.Sink {
     }
 
     /** Android's reasons for a bonding that ended without a bond (BluetoothDevice.UNBOND_REASON_*). */
-    private static String unbondReason(int reason) {
+    private String unbondReason(int reason) {
         switch (reason) {
-            case 1: return "o PIN digitado não confere (falha de autenticação)";
-            case 2: return "o rádio recusou o pareamento";
-            case 3: return "o pareamento foi cancelado no celular";
-            case 6: return "o tempo para digitar o PIN acabou";
-            case 7: return "tentativas demais: espere um pouco antes de parear de novo";
-            case 8: return "o rádio cancelou o pareamento";
+            case 1: return getString(R.string.svc_unbond_auth);
+            case 2: return getString(R.string.svc_unbond_radio_refused);
+            case 3: return getString(R.string.svc_unbond_phone_cancelled);
+            case 6: return getString(R.string.svc_unbond_timeout);
+            case 7: return getString(R.string.svc_unbond_too_many);
+            case 8: return getString(R.string.svc_unbond_radio_cancelled);
             // Several phones (moto g04s) report "removed" for a failed authentication too.
-            case 9: return "o pareamento não foi concluído (PIN recusado ou pareamento interrompido)";
-            default: return "o rádio recusou o PIN (motivo " + reason + ")";
+            case 9: return getString(R.string.svc_unbond_not_completed);
+            default: return getString(R.string.svc_unbond_other, reason);
         }
     }
 
@@ -370,7 +370,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         android.util.Log.i("MeshUnity", "Pareamento de " + network + " recusado (" + detail + "): refazendo com o PIN guardado");
         handshakeLosses.remove(network);
         RadioSession session = sessions.get(network);
-        if (session != null) session.status = "Refazendo o pareamento com o PIN guardado";
+        if (session != null) session.status = getString(R.string.svc_repairing_saved_pin);
         retryPin(network, pin);
         return true;
     }
@@ -443,9 +443,8 @@ public final class MeshService extends Service implements RadioSession.Sink {
             try { scanner.stopScan(callback); } catch (RuntimeException gone) { /* Bluetooth turned off meanwhile */ }
             if (closed || sessions.get(network) != radio || !radio.stopped || radio.status == null) return;
             radio.status = seen[0]
-                    ? radio.status + ". O rádio está por perto (anunciando no Bluetooth), mas não aceitou a conexão"
-                    : "Rádio não encontrado por perto: nenhum sinal Bluetooth dele em 5 s. Está desligado, fora de alcance "
-                    + "ou conectado a outro celular";
+                    ? getString(R.string.svc_radio_nearby_refused, radio.status)
+                    : getString(R.string.svc_radio_not_found);
             update();
         }, 5000);
     }
@@ -504,7 +503,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 PinFailure waiting = pinFailures.get(network);
                 if (waiting != null && waiting.handedToSystem) return; // the user is pairing in Android's screen
                 boolean answered = pinAnswered.contains(address.toUpperCase(java.util.Locale.ROOT));
-                pinFailed(network, answered ? "o PIN guardado no app (enviado automaticamente ao Android) não foi aceito pelo rádio"
+                pinFailed(network, answered ? getString(R.string.svc_saved_pin_refused)
                         : unbondReason(reason), false);
             }
         }
@@ -537,10 +536,9 @@ public final class MeshService extends Service implements RadioSession.Sink {
     String reconnectStatus(Wire.Network network) {
         if (!reconnecting(network)) return null;
         Long wake = sleeping.get(network);
-        if (wake != null) return "Economia de energia · rádio desconectado até "
-                + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(wake))
-                + " (as mensagens ficam guardadas no rádio)";
-        return "Reconectando ao último rádio · tentativa " + reconnectAttempts.getOrDefault(network, 1);
+        if (wake != null) return getString(R.string.svc_sleeping_until,
+                new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(wake)));
+        return getString(R.string.svc_reconnecting_attempt, reconnectAttempts.getOrDefault(network, 1));
     }
 
     /** Describes the remembered radio, such as "Bluetooth · AA:BB:…", or an empty string. */
@@ -669,7 +667,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         RadioSession session = sessions.get(network);
         if (session != null && session.ready && !session.stopped) { openDeadline.remove(network); return; }
         String cause = session != null && session.stopped && session.status != null && !session.status.isEmpty() ? session.status + "." : null;
-        failOpen(network, cause != null ? cause : "O rádio não respondeu. Confira se está ligado e perto do celular.");
+        failOpen(network, cause != null ? cause : getString(R.string.svc_radio_no_answer));
     }
 
     private void failOpen(Wire.Network network, String why) {
@@ -695,7 +693,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 RadioSession current = sessions.get(network);
                 if (!autoReconnect(network) || (current != null && !current.stopped)) return;
                 if (!reopen(network)) {
-                    failOpen(network, reopenProblems.getOrDefault(network, "Não foi possível abrir a conexão com o rádio."));
+                    failOpen(network, reopenProblems.getOrDefault(network, getString(R.string.svc_open_failed)));
                     scheduleReconnect(network, -1);
                 }
             }
@@ -715,13 +713,13 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 case "ble": {
                     if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
                             != PackageManager.PERMISSION_GRANTED) {
-                        reopenProblems.put(network, "O app não tem permissão para usar o Bluetooth.");
+                        reopenProblems.put(network, getString(R.string.svc_no_bt_permission));
                         return false;
                     }
                     BluetoothManager bluetooth = getSystemService(BluetoothManager.class);
                     BluetoothAdapter adapter = bluetooth == null ? null : bluetooth.getAdapter();
                     if (adapter == null || !adapter.isEnabled()) {
-                        reopenProblems.put(network, "O Bluetooth do celular está desligado.");
+                        reopenProblems.put(network, getString(R.string.svc_phone_bt_off));
                         return false;
                     }
                     openBle(network, adapter.getRemoteDevice(part[1]));
@@ -736,7 +734,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
                             return true;
                         }
                     }
-                    reopenProblems.put(network, "O rádio USB não está conectado ao celular.");
+                    reopenProblems.put(network, getString(R.string.svc_usb_not_connected));
                     return false;
                 }
                 case "tcp":
@@ -761,11 +759,11 @@ public final class MeshService extends Service implements RadioSession.Sink {
         List<String> parts = new ArrayList<>();
         for (Wire.Network network : Wire.Network.values()) {
             RadioSession session = sessions.get(network);
-            if (reconnecting(network)) parts.add(network.title + " reconectando");
-            else if (session != null && session.ready) parts.add(network.title + " conectado");
-            else if (session != null && !session.stopped) parts.add(network.title + " conectando");
+            if (reconnecting(network)) parts.add(getString(R.string.svc_fg_reconnecting, network.title));
+            else if (session != null && session.ready) parts.add(getString(R.string.svc_fg_connected, network.title));
+            else if (session != null && !session.stopped) parts.add(getString(R.string.svc_fg_connecting, network.title));
         }
-        return parts.isEmpty() ? "Sessão de rádio ativa" : String.join(" · ", parts);
+        return parts.isEmpty() ? getString(R.string.svc_fg_active) : String.join(" · ", parts);
     }
 
     private Notification foregroundNotification(String text) {
@@ -779,7 +777,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (reconnecting) {
             PendingIntent stop = PendingIntent.getService(this, 3, new Intent(this, MeshService.class).setAction(ACTION_STOP_RECONNECT),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            builder.addAction(new Notification.Action.Builder(null, "Parar reconexão", stop).build());
+            builder.addAction(new Notification.Action.Builder(null, getString(R.string.svc_stop_reconnect), stop).build());
         }
         return builder.build();
     }
@@ -793,7 +791,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
             RadioSession session = sessions.get(chat.net);
             String name = managedGroup != null ? managedGroup.name
                     : session == null ? "" : session.channels.getOrDefault(chat.channel, "");
-            title = name.isEmpty() ? "Canal " + chat.channel : name;
+            title = name.isEmpty() ? getString(R.string.chat_channel_number, chat.channel) : name;
         }
         RadioSession own = sessions.get(chat.net);
         boolean mention = !chat.outgoing && own != null && Mentions.mentions(chat.body, own.deviceName, own.shortName);
@@ -811,7 +809,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     private void ensureForeground() {
         if (foreground) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel("radios", "Conexões mesh", NotificationManager.IMPORTANCE_LOW));
+        manager.createNotificationChannel(new NotificationChannel("radios", getString(R.string.svc_channel_radios), NotificationManager.IMPORTANCE_LOW));
         startForegroundWithTypes(foregroundNotification(foregroundSummary()));
         foreground = true;
     }
@@ -1027,9 +1025,9 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 manager.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY), manager.isCharging(), threshold);
         if (active == phoneSaverActive) return;
         phoneSaverActive = active;
-        powerNotice(null, active ? "Bateria do celular baixa" : "Perfis de energia restaurados",
-                active ? "Os dois rádios passaram para o perfil Economia até o celular recarregar."
-                        : "Cada rádio voltou ao perfil escolhido nos ajustes.");
+        powerNotice(null, active ? getString(R.string.svc_phone_battery_low) : getString(R.string.svc_power_restored),
+                active ? getString(R.string.svc_phone_battery_low_text)
+                        : getString(R.string.svc_power_restored_text));
         powerSettingsChanged();
     }
 
@@ -1064,7 +1062,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     private void checkBattery(Wire.Network network, RadioSession radio) {
         String mismatch = batteryMismatch(network);
         if (mismatch != null && mismatchWarned.add(network))
-            powerNotice(network, "Bateria do rádio " + network.title + ": confira a tecnologia", mismatch);
+            powerNotice(network, getString(R.string.svc_radio_battery_check_type, network.title), mismatch);
         int percent = batteryPercent(network);
         if (percent < 0 || radio.externalPower) return;
         String p = network.name() + ":";
@@ -1072,15 +1070,15 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (minimum > 0 && percent <= minimum) {
             if (lowWarned.add(network)) {
                 boolean shutdown = prefs.getBoolean(p + "battery-shutdown", false) && network == Wire.Network.MESHTASTIC;
-                powerNotice(network, "Bateria do rádio " + network.title + " em " + percent + "%",
-                        shutdown ? "Limite mínimo de " + minimum + "% atingido. O rádio será desligado para proteger a célula."
-                                : "Limite mínimo de " + minimum + "% atingido. Recarregue ou desligue o rádio.");
+                powerNotice(network, getString(R.string.svc_radio_battery_at, network.title, percent),
+                        shutdown ? getString(R.string.svc_battery_min_shutdown, minimum)
+                                : getString(R.string.svc_battery_min, minimum));
                 if (shutdown) radio.meshtasticAction(98, 5, ok -> { });
             }
         } else if (percent > minimum + 5) lowWarned.remove(network);
         if (maximum < 100 && percent >= maximum) {
-            if (highWarned.add(network)) powerNotice(network, "Rádio " + network.title + " com " + percent + "% de carga",
-                    "Limite máximo de " + maximum + "% atingido. Desconecte o carregador para preservar a bateria.");
+            if (highWarned.add(network)) powerNotice(network, getString(R.string.svc_radio_charge_at, network.title, percent),
+                    getString(R.string.svc_battery_max, maximum));
         } else if (percent < maximum - 5) highWarned.remove(network);
     }
 
@@ -1401,12 +1399,12 @@ public final class MeshService extends Service implements RadioSession.Sink {
 
     private void cancelVoice(Wire.Network network) {
         ArrayDeque<VoiceTx> queue = voiceQueues.remove(network);
-        if (queue != null) for (VoiceTx tx : queue) if (tx.chatId != null) store.status(tx.chatId, "Envio de voz interrompido");
+        if (queue != null) for (VoiceTx tx : queue) if (tx.chatId != null) store.status(tx.chatId, "Envio de voz interrompido"); // chave interna
         sentVoice.entrySet().removeIf(entry -> {
             if (entry.getValue().radio.network != network) return false;
             Store.Chat chat = store.chat(entry.getKey());
-            if (chat != null && chat.delivery < 2 && (chat.state.contains("aguardando confirmação do áudio") || chat.state.contains("aguardando confirmação da imagem"))) {
-                store.status(chat.id, "Envio de voz interrompido");
+            if (chat != null && chat.delivery < 2 && (chat.state.contains("aguardando confirmação do áudio") || chat.state.contains("aguardando confirmação da imagem"))) { // chave interna
+                store.status(chat.id, "Envio de voz interrompido"); // chave interna
             }
             return true;
         });
@@ -1429,8 +1427,8 @@ public final class MeshService extends Service implements RadioSession.Sink {
         wake(network);
         RadioSession radio = sessions.get(network);
         String self = radio != null && radio.ready ? radio.self : prefs.getString(network.name() + ":last-self", "");
-        if (self.isEmpty()) throw new IllegalStateException("Conecte um rádio " + network.title + " pela primeira vez");
-        if (self.equals(peer)) throw new IllegalArgumentException("Escolha outro rádio como destino");
+        if (self.isEmpty()) throw new IllegalStateException(getString(R.string.svc_connect_radio_first, network.title));
+        if (self.equals(peer)) throw new IllegalArgumentException(getString(R.string.svc_pick_other_radio));
         if (BROADCAST.equals(peer) && channel >= ManagedGroups.FIRST_CHANNEL) {
             managed.send(requireRadio(network), managed.at(network, channel), text.trim());
             update();
@@ -1448,9 +1446,9 @@ public final class MeshService extends Service implements RadioSession.Sink {
         List<String> expected = !reliable && group && network == Wire.Network.MESHTASTIC && prefs.getBoolean("channel-receipts", true)
                 ? onlinePeers(network, self) : java.util.Collections.emptyList();
         boolean channelReceipt = !expected.isEmpty();
-        if ((!reliable || plainReceipt) && Wire.utf(text).length > max) throw new IllegalArgumentException("Limite de " + max + " bytes UTF-8");
+        if ((!reliable || plainReceipt) && Wire.utf(text).length > max) throw new IllegalArgumentException("Limite de " + max + " bytes UTF-8"); // chave interna
         Group policy = reliable && group ? group(network, channel) : null;
-        if (reliable && group && policy == null) throw new IllegalArgumentException("Configure o grupo de recibos neste canal");
+        if (reliable && group && policy == null) throw new IllegalArgumentException(getString(R.string.svc_setup_receipt_group));
         Reliable packet = !reliable || plainReceipt ? null : group ? Reliable.group(policy.code, policy.secret, self, text) : Reliable.text(text);
         String id = key(network, packet == null ? Wire.hex(Reliable.id(), 0, 8) : packet.key());
         long now = System.currentTimeMillis();
@@ -1460,7 +1458,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         int mode = trackedGroup ? Store.TRACKED_GROUP : group ? Store.SEND_ONCE : reliable ? Store.APPLICATION : Store.NATIVE;
         int attempts = mode == Store.SEND_ONCE ? 1 : prefs.getInt("tries", 4);
         long period = prefs.getInt("period", 45) * 1000L;
-        Store.Chat chat = new Store.Chat(id, network, peer, channel, self, text, null, true, now, "Na fila",
+        Store.Chat chat = new Store.Chat(id, network, peer, channel, self, text, null, true, now, "Na fila", // chave interna
                 policy == null ? "" : policy.key, policy == null ? null : payload);
         Store.Job job = new Store.Job(id, network, peer, channel, self, plainReceipt || channelReceipt ? TEXT_RECEIPT : reliable ? UNITY : TEXT, payload,
                 mode, 0, attempts, period, now);
@@ -1483,7 +1481,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     }
 
     private String queueLocation(Wire.Network network, String peer, int channel, double lat, double lon, String name) {
-        if (Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new IllegalArgumentException("Coordenadas inválidas");
+        if (Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new IllegalArgumentException(getString(R.string.svc_invalid_coordinates));
         name = clip(name == null ? "" : name.trim().replace('\n', ' '), WAYPOINT_NAME_BYTES);
         boolean group = BROADCAST.equals(peer);
         if (network != Wire.Network.MESHTASTIC || group && channel >= ManagedGroups.FIRST_CHANNEL || viaGateway(network, peer) != null) {
@@ -1492,17 +1490,17 @@ public final class MeshService extends Service implements RadioSession.Sink {
         wake(network);
         RadioSession radio = sessions.get(network);
         String self = radio != null && radio.ready ? radio.self : prefs.getString(network.name() + ":last-self", "");
-        if (self.isEmpty()) throw new IllegalStateException("Conecte um rádio " + network.title + " pela primeira vez");
-        if (self.equals(peer)) throw new IllegalArgumentException("Escolha outro rádio como destino");
+        if (self.isEmpty()) throw new IllegalStateException(getString(R.string.svc_connect_radio_first, network.title));
+        if (self.equals(peer)) throw new IllegalArgumentException(getString(R.string.svc_pick_other_radio));
         long now = System.currentTimeMillis();
         int waypointId = RANDOM.nextInt() | 1;
-        byte[] payload = mtWaypoint(waypointId, lat, lon, name.isEmpty() ? "Localização" : name, now + 24 * 3_600_000L);
+        byte[] payload = mtWaypoint(waypointId, lat, lon, name.isEmpty() ? "Localização" : name, now + 24 * 3_600_000L); // protocolo
         String id = key(network, Wire.hex(Reliable.id(), 0, 8));
         int mode = group ? Store.SEND_ONCE : Store.NATIVE;
         int attempts = group ? 1 : prefs.getInt("tries", 4);
         long period = prefs.getInt("period", 45) * 1000L;
         Store.Chat chat = new Store.Chat(id, network, peer, channel, self, locationText(name, lat, lon), null, true, now,
-                "Na fila", "", null);
+                "Na fila", "", null); // chave interna
         Store.Job job = new Store.Job(id, network, peer, channel, self, WAYPOINT, payload, mode, 0, attempts, period, now);
         store.queue(chat, java.util.Collections.singletonList(job));
         update();
@@ -1525,11 +1523,11 @@ public final class MeshService extends Service implements RadioSession.Sink {
 
     static String voiceLabel(byte[] audio) {
         if (ImageClip.matches(audio)) return IMAGE_LABEL;
-        return AudioDecClip.matches(audio) ? "Mensagem de voz AudioDec" : LyraClip.matches(audio) ? "Mensagem de voz Lyra"
-                : Codec2Clip.matches(audio) ? "Mensagem de voz Codec2" : "Mensagem de voz";
+        return AudioDecClip.matches(audio) ? "Mensagem de voz AudioDec" : LyraClip.matches(audio) ? "Mensagem de voz Lyra" // protocolo
+                : Codec2Clip.matches(audio) ? "Mensagem de voz Codec2" : "Mensagem de voz"; // protocolo
     }
 
-    static final String IMAGE_LABEL = "Imagem";
+    static final String IMAGE_LABEL = "Imagem"; // protocolo
 
     /**
      * After an automatic reconnection the radio has a new session object. A transfer started on the old one
@@ -1542,7 +1540,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     }
 
     private static String kind(List<Voice.Frame> frames) {
-        return !frames.isEmpty() && frames.get(0).codec == ImageClip.CODEC ? "da imagem" : "do áudio";
+        return !frames.isEmpty() && frames.get(0).codec == ImageClip.CODEC ? "da imagem" : "do áudio"; // chave interna
     }
 
     boolean encodingVoice() { return encodingQuickVoice; }
@@ -1556,14 +1554,14 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 byte[] encoded;
                 try { encoded = encoder.call(); }
                 catch (IOException | RuntimeException error) { throw error; }
-                catch (Exception other) { throw new IOException("Falha ao codificar o áudio", other); }
+                catch (Exception other) { throw new IOException(getString(R.string.svc_encode_failed), other); }
                 handler.post(() -> {
                     if (closed) return;
                     encodingQuickVoice = false;
                     try {
                         // After an automatic reconnection the session object changes; the same radio is accepted.
                         RadioSession current = session(radio.network);
-                        if (current == null || !radio.self.equals(current.self)) throw new IOException("O rádio mudou durante a gravação");
+                        if (current == null || !radio.self.equals(current.self)) throw new IOException(getString(R.string.svc_radio_changed_recording));
                         sendVoice(radio.network, peer, channel, encoded);
                     } catch (IOException | RuntimeException error) {
                         Toast.makeText(this, error.getMessage(), Toast.LENGTH_SHORT).show();
@@ -1581,27 +1579,27 @@ public final class MeshService extends Service implements RadioSession.Sink {
 
     void sendVoice(Wire.Network network, String peer, int channel, byte[] audio) throws IOException {
         if (BROADCAST.equals(peer) && channel >= ManagedGroups.FIRST_CHANNEL) {
-            throw new IOException("Grupos fechados por convite aceitam mensagens de texto");
+            throw new IOException(getString(R.string.svc_closed_groups_text));
         }
         RadioSession radio = requireRadio(network);
         boolean group = BROADCAST.equals(peer);
-        if (group && !radio.meshCoreGroupVoice()) throw new IOException("Atualize o firmware MeshCore Companion para datagramas de canal");
+        if (group && !radio.meshCoreGroupVoice()) throw new IOException(getString(R.string.svc_update_mc_firmware));
         int limit = voiceFrameLimit(radio, group);
-        if (limit < Voice.HEADER + 16) throw new IOException("O tamanho de pacote do enlace atual é insuficiente para áudio");
+        if (limit < Voice.HEADER + 16) throw new IOException(getString(R.string.svc_packet_too_small));
         int id = RANDOM.nextInt();
         List<Voice.Frame> frames = Voice.split(audio, limit, id, sequence++, group);
         ArrayDeque<VoiceTx> queue = voiceQueue(network);
-        if (queue.size() >= 8) throw new IOException("A fila de voz está cheia");
+        if (queue.size() >= 8) throw new IOException(getString(R.string.svc_voice_queue_full));
         if (sentVoice.size() >= 32) {
             sentVoice.entrySet().removeIf(entry -> entry.getValue().deadline == 0 && !entry.getValue().held
                     && !sendingInQueue(entry.getKey(), entry.getValue().radio.network));
         }
-        if (sentVoice.size() >= 32) throw new IOException("Ainda há áudios aguardando a rede");
+        if (sentVoice.size() >= 32) throw new IOException(getString(R.string.svc_voice_waiting));
         String chatId = key(network, "voice:" + radio.self + ":" + Integer.toUnsignedString(id));
         Group policy = group ? group(network, channel) : null;
         store.put(new Store.Chat(chatId, network, peer, channel, radio.self,
                 voiceLabel(audio), audio, true,
-                System.currentTimeMillis(), (ImageClip.matches(audio) ? "Imagem na fila • " : "Voz na fila • ") + frames.size() + " fragmentos",
+                System.currentTimeMillis(), (ImageClip.matches(audio) ? "Imagem na fila • " : "Voz na fila • ") + frames.size() + " fragmentos", // chave interna
                 policy == null ? "" : policy.key, null));
         if (policy != null) for (String member : policy.members) if (!member.equals(radio.self)) store.expect(chatId, member);
         long now = SystemClock.elapsedRealtime();
@@ -1645,7 +1643,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
             again.relays = clip.relays + 1;
             sentVoice.put(entry.getKey(), again);
             voiceQueue(radio.network).add(new VoiceTx(radio, clip.peer, clip.channel, clip.frames, entry.getKey()));
-            store.status(entry.getKey(), "Contato voltou • reenviando áudio (" + again.relays + "/3)");
+            store.status(entry.getKey(), "Contato voltou • reenviando áudio (" + again.relays + "/3)"); // chave interna
             update();
         }
     }
@@ -1701,16 +1699,16 @@ public final class MeshService extends Service implements RadioSession.Sink {
         SentVoice sent = sentVoice.remove(chat.id);
         if (queue != null) queue.removeIf(tx -> chat.id.equals(tx.chatId) || (sent != null
                 && !tx.frames.isEmpty() && tx.frames.get(0).id == sent.frames.get(0).id));
-        store.status(chat.id, "Envio cancelado");
+        store.status(chat.id, "Envio cancelado"); // chave interna
         update();
     }
 
     void resendVoice(Store.Chat chat, byte[] audio) throws IOException {
         RadioSession radio = requireRadio(chat.net);
-        if (!radio.self.equals(chat.author)) throw new IllegalStateException("Reconecte o rádio que enviou a mensagem");
+        if (!radio.self.equals(chat.author)) throw new IllegalStateException(getString(R.string.svc_reconnect_sender_radio));
         sendVoice(chat.net, chat.peer, chat.channel, audio);
         stopVoice(chat);
-        store.status(chat.id, "Substituída por nova tentativa");
+        store.status(chat.id, "Substituída por nova tentativa"); // chave interna
         update();
     }
 
@@ -1718,12 +1716,12 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (chat.id.startsWith(chat.net.name() + ":gw:")) {
             // Through a gateway: a new request (a new id), since the gateway already answered the old one.
             String[] route = viaGateway(chat.net, chat.peer);
-            if (route == null) throw new IllegalStateException("Nenhum rádio ao alcance para repassar a mensagem agora");
+            if (route == null) throw new IllegalStateException(getString(R.string.svc_no_relay_radio));
             store.deleteChats(java.util.Collections.singletonList(chat.id));
             sendViaGateway(chat.net, chat.peer, chat.body, route);
             return;
         }
-        if (!store.retryChat(chat.id)) throw new IllegalStateException("A mensagem já está na fila");
+        if (!store.retryChat(chat.id)) throw new IllegalStateException(getString(R.string.svc_already_queued));
         update();
     }
 
@@ -1797,12 +1795,12 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (chat == null || emoji.equals(before)) return null;
         boolean group = BROADCAST.equals(chat.peer);
         RadioSession radio = sessions.get(chat.net);
-        if (radio == null || !radio.ready) return "Reação salva neste celular · conecte o rádio " + chat.net.title + " para enviá-la";
+        if (radio == null || !radio.ready) return getString(R.string.svc_reaction_saved_connect, chat.net.title);
         if (group && chat.channel >= ManagedGroups.FIRST_CHANNEL) {
             try {
                 managed.react(radio, managed.at(chat.net, chat.channel), chat, emoji);
             } catch (IllegalArgumentException refused) {
-                return "Reação salva neste celular · " + refused.getMessage();
+                return getString(R.string.svc_reaction_saved_reason, refused.getMessage());
             }
             return null;
         }
@@ -1818,7 +1816,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 radio.send(chat.peer, chat.channel, TEXT, Wire.utf(line), !group, ignore);
             }
         } catch (RuntimeException failed) {
-            return "Reação salva neste celular · o rádio não aceitou o envio";
+            return getString(R.string.svc_reaction_saved_refused);
         }
         return null;
     }
@@ -1883,7 +1881,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
 
     private RadioSession requireRadio(Wire.Network network) {
         RadioSession radio = session(network);
-        if (radio == null || !radio.ready) throw new IllegalStateException("Conecte um rádio " + network.title);
+        if (radio == null || !radio.ready) throw new IllegalStateException(getString(R.string.svc_connect_radio, network.title));
         return radio;
     }
 
@@ -1908,7 +1906,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     private void prepareOpen(RadioSession radio) {
         if (radio.network != Wire.Network.MESHCORE || sessions.get(radio.network) != radio || !radio.ready || radio.stopped) return;
         if (!radio.meshCoreGroupVoice()) {
-            openProblem = "o firmware MeshCore deste rádio não envia datagramas de canal (atualize o firmware)";
+            openProblem = getString(R.string.svc_open_no_datagrams);
             update();
             return;
         }
@@ -1920,23 +1918,23 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (radio.openChannel() == null) {
             int slot = radio.freeChannel();
             if (slot < 0) {
-                openProblem = "não há vaga de canal no rádio para " + OpenDirect.CHANNEL;
+                openProblem = getString(R.string.svc_open_no_slot, OpenDirect.CHANNEL);
                 update();
                 return;
             }
             radio.setChannel(slot, OpenDirect.CHANNEL, OpenDirect.channelSecret(), true, ok -> {
-                if (!ok) { openProblem = "o rádio não aceitou o canal " + OpenDirect.CHANNEL; update(); }
+                if (!ok) { openProblem = getString(R.string.svc_open_channel_refused, OpenDirect.CHANNEL); update(); }
             });
         }
         radio.readPrivateKey(key -> {
             if (sessions.get(radio.network) != radio) return;
             if (key == null || key.length < 32) {
-                openProblem = "o firmware não permite ao app usar a chave do rádio";
+                openProblem = getString(R.string.svc_open_no_key);
             } else {
                 if (openKey != null) Arrays.fill(openKey, (byte) 0);
                 openKey = key;
                 openKeyRadio = radio;
-                if (openProblem != null && openProblem.startsWith("o firmware não permite")) openProblem = null;
+                if (openProblem != null && openProblem.equals(getString(R.string.svc_open_no_key))) openProblem = null;
             }
             update();
         });
@@ -1959,9 +1957,9 @@ public final class MeshService extends Service implements RadioSession.Sink {
     String openProblem(Wire.Network net) {
         if (net != Wire.Network.MESHCORE) return null;
         RadioSession radio = sessions.get(net);
-        if (radio == null || !radio.ready) return "o rádio MeshCore está desconectado";
+        if (radio == null || !radio.ready) return getString(R.string.svc_open_mc_disconnected);
         if (openReady(net)) return null;
-        return openProblem == null ? "preparando o canal " + OpenDirect.CHANNEL + "…" : openProblem;
+        return openProblem == null ? getString(R.string.svc_open_preparing, OpenDirect.CHANNEL) : openProblem;
     }
 
     /** MeshCore private conversation: 0 both radios keep each other, 1 via #meshunity (Mesh Unity on both), 2 the other must save this radio. */
@@ -1974,7 +1972,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     String openNote(Wire.Network net, String peer) {
         Long until = openNotes.get(net.name() + ":" + peer);
         if (until == null || until < System.currentTimeMillis()) return null;
-        return "salvou você no rádio · a conversa agora é direta";
+        return getString(R.string.svc_open_note);
     }
 
     /** "Rafa quer conversar": the sender's name while the question is open, else null. */
@@ -2016,17 +2014,17 @@ public final class MeshService extends Service implements RadioSession.Sink {
 
     private String openSendText(RadioSession radio, Wire.Network network, String self, String peer, String text) {
         String hex = store.publicKey(network, peer);
-        if (hex.length() != 64) throw new IllegalArgumentException("Falta a chave pública do contato para enviar pelo canal Mesh Unity");
+        if (hex.length() != 64) throw new IllegalArgumentException(getString(R.string.svc_open_missing_key));
         byte[] id = OpenDirect.newId();
         byte[] frame;
         try {
             frame = OpenDirect.seal(OpenDirect.MESSAGE, radio.publicKey, openKey, Wire.fromHex(hex), id, OpenDirect.messageBody(radio.deviceName, text));
         } catch (java.security.GeneralSecurityException e) {
-            throw new IllegalStateException("Não foi possível cifrar a mensagem");
+            throw new IllegalStateException(getString(R.string.svc_open_encrypt_failed));
         }
         String chatId = key(network, Wire.hex(id, 0, 8));
         long now = System.currentTimeMillis();
-        Store.Chat chat = new Store.Chat(chatId, network, peer, 0, self, text, null, true, now, "Na fila · canal Mesh Unity", "", null);
+        Store.Chat chat = new Store.Chat(chatId, network, peer, 0, self, text, null, true, now, "Na fila · canal Mesh Unity", "", null); // chave interna
         Store.Job job = new Store.Job(chatId, network, peer, 0, self, OPEN, frame, Store.APPLICATION, 0, 3, 60_000L, now);
         store.queue(chat, java.util.Collections.singletonList(job));
         update();
@@ -2046,7 +2044,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
             byte[] frame = OpenDirect.seal(OpenDirect.MESSAGE, radio.publicKey, openKey, Wire.fromHex(hex), Wire.fromHex(idHex),
                     OpenDirect.messageBody(radio.deviceName, chat.body));
             store.convertJob(job, OPEN, frame, Store.APPLICATION, 2, System.currentTimeMillis());
-            store.status(job.id, "Sem confirmação direta · tentando pelo canal Mesh Unity");
+            store.status(job.id, "Sem confirmação direta · tentando pelo canal Mesh Unity"); // chave interna
             return true;
         } catch (java.security.GeneralSecurityException | IllegalArgumentException e) {
             return false;
@@ -2058,17 +2056,16 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (job.net != Wire.Network.MESHCORE || BROADCAST.equals(job.peer) || (job.port != TEXT && job.port != OPEN)) return;
         if (store.mutual(job.net, job.peer)) return;
         boolean app = store.usesApp(job.net, job.peer);
-        if (!app) store.status(job.id, "Não entregue · o contato precisa salvar você no rádio dele");
+        if (!app) store.status(job.id, "Não entregue · o contato precisa salvar você no rádio dele"); // chave interna
         String gate = "open-warned:" + job.net.name() + ":" + job.peer;
         long now = System.currentTimeMillis();
         if (app || now - prefs.getLong(gate, 0) < 6 * 3_600_000L) return;
         prefs.edit().putLong(gate, now).apply();
         String name = store.nodeName(job.net, job.peer);
         if (name.isEmpty()) name = job.peer;
-        openNotice(job.net, job.peer, 31, name + " precisa salvar você nos contatos",
-                name + " usa outro app MeshCore: a mensagem só chega quando os dois rádios tiverem um ao outro salvo. "
-                        + "Envie seu anúncio ou peça para ler seu QR code.",
-                new String[]{"Enviar anúncio", "advert", "Ver meu QR", "qr"});
+        openNotice(job.net, job.peer, 31, getString(R.string.svc_open_must_save_title, name),
+                getString(R.string.svc_open_must_save_text, name),
+                new String[]{getString(R.string.conv_send_advert), "advert", getString(R.string.svc_show_my_qr), "qr"});
     }
 
     private void openNotice(Wire.Network net, String peer, int id, String title, String text, String[] actions) {
@@ -2119,7 +2116,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
             store.node(new Store.Node(net, sender, store.nodeName(net, sender).isEmpty() ? name : "", Double.NaN, Double.NaN, now, 0));
             String id = key(net, "open:" + sender + ":" + envelope.idHex());
             boolean fresh = store.putIncoming(new Store.Chat(id, net, sender, 0, sender, Mentions.clean(envelope.text()), null, false, now,
-                    "Recebida pelo canal Mesh Unity", "", null, radio.packetHops, 0));
+                    "Recebida pelo canal Mesh Unity", "", null, radio.packetHops, 0)); // chave interna
             sendOpenControl(radio, sender, OpenDirect.RECEIPT, envelope.id);
             if (fresh) openAsk(radio, sender, name.isEmpty() ? sender : name);
         } else if (envelope.kind == OpenDirect.RECEIPT && envelope.body.length >= 8) {
@@ -2146,10 +2143,9 @@ public final class MeshService extends Service implements RadioSession.Sink {
         }
         if (prefs.getBoolean("open-declined:" + net.name() + ":" + sender, false) || openRequest(net, sender) != null) return;
         prefs.edit().putString("open-request:" + net.name() + ":" + sender, name).apply();
-        openNotice(net, sender, 30, name + " quer conversar: salvar no rádio?",
-                name + " usa o Mesh Unity e escreveu pelo canal " + OpenDirect.CHANNEL + ". Salvar no rádio MeshCore deixa a conversa direta, "
-                        + "com confirmação do rádio. Ocupa uma vaga na memória do rádio.",
-                new String[]{"Salvar no rádio", "save", "Agora não", "decline"});
+        openNotice(net, sender, 30, getString(R.string.svc_open_ask_title, name),
+                getString(R.string.svc_open_ask_text, name, OpenDirect.CHANNEL),
+                new String[]{getString(R.string.conv_save_on_radio), "save", getString(R.string.action_not_now), "decline"});
     }
 
     // ---- Contacts in the radios' memory ----------------------------------------------------------------------
@@ -2380,8 +2376,8 @@ public final class MeshService extends Service implements RadioSession.Sink {
                     values.put("state", Store.RADIO_APP_ONLY);
                     values.put("radio_fav", 0);
                     values.put("error", net == Wire.Network.MESHTASTIC
-                            ? "O rádio apagou este nó da memória (cheia) ou foi removido por outro app"
-                            : "O rádio não tem mais este contato (memória cheia ou apagado por outro app)");
+                            ? getString(R.string.svc_contact_gone_mt)
+                            : getString(R.string.svc_contact_gone_mc));
                 } else if (row.state == Store.RADIO_PENDING_REMOVE) {
                     values.put("state", Store.RADIO_APP_ONLY);
                     values.put("error", "");
@@ -2419,7 +2415,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         } else {
             if (row == null || row.state != Store.RADIO_ON) return;
             values.put("state", Store.RADIO_APP_ONLY);
-            values.put("error", "O rádio apagou este contato para abrir espaço para outro");
+            values.put("error", getString(R.string.svc_contact_evicted));
             store.putRadioContact(net, radio.self, id, row.state, values);
         }
         update();
@@ -2464,13 +2460,13 @@ public final class MeshService extends Service implements RadioSession.Sink {
             radio.removeContact(row.id, key, ok -> {
                 if (ok) { values.put("state", Store.RADIO_APP_ONLY); values.put("radio_fav", 0); values.put("want_fav", -1); }
                 done.accept(values, ok ? null : key == null && net == Wire.Network.MESHCORE
-                        ? "Falta a chave pública do contato" : "O rádio não confirmou a remoção");
+                        ? getString(R.string.svc_contact_missing_key) : getString(R.string.svc_contact_remove_unconfirmed));
             });
         } else if (row.state == Store.RADIO_PENDING_ADD) {
-            if (key == null) { done.accept(values, "Falta a chave pública do contato: importe-a pelo QR code"); return; }
+            if (key == null) { done.accept(values, getString(R.string.svc_contact_missing_key_qr)); return; }
             int slots = radio.contactSlots();
             if (slots > 0 && radio.radioContacts.size() >= slots && net == Wire.Network.MESHCORE) {
-                done.accept(values, "Memória do rádio cheia (" + radio.radioContacts.size() + " de " + slots + "): remova algum contato do rádio");
+                done.accept(values, getString(R.string.svc_radio_memory_full_count, radio.radioContacts.size(), slots));
                 return;
             }
             String name = store.nodeName(net, row.id);
@@ -2480,14 +2476,14 @@ public final class MeshService extends Service implements RadioSession.Sink {
                     values.put("seen", System.currentTimeMillis());
                     handler.post(() -> openAccepted(radio, row.id));
                 }
-                done.accept(values, ok ? null : radio.lastError == 3 ? "Memória do rádio cheia: remova algum contato do rádio"
-                        : "O rádio não confirmou o cadastro");
+                done.accept(values, ok ? null : radio.lastError == 3 ? getString(R.string.svc_radio_memory_full)
+                        : getString(R.string.svc_contact_add_unconfirmed));
             });
         } else {
             boolean favorite = row.wantFavorite == 1;
             radio.setFavorite(row.id, favorite, ok -> {
                 if (ok) { values.put("radio_fav", favorite ? 1 : 0); values.put("want_fav", -1); }
-                done.accept(values, ok ? null : "O rádio não confirmou o favorito");
+                done.accept(values, ok ? null : getString(R.string.svc_contact_fav_unconfirmed));
             });
         }
     }
@@ -2588,8 +2584,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         radio.setMeshtasticModule(3, changes, written, ok -> {
             if (!ok) return;
             prefs.edit().putBoolean(done, true).putBoolean(brief, true).apply();
-            Toast.makeText(this, (turnedOn ? "Buzzer do rádio ligado para mensagens recebidas, com alerta breve de " : "Alerta sonoro do rádio ajustado para ")
-                    + ALERT_SECONDS + " s (padrão do app). O rádio reinicia uma vez; para mudar, use Ajustes › Avisos no dispositivo.",
+            Toast.makeText(this, getString(turnedOn ? R.string.svc_buzzer_on : R.string.svc_buzzer_adjusted, ALERT_SECONDS),
                     Toast.LENGTH_LONG).show();
         });
     }
@@ -2664,9 +2659,9 @@ public final class MeshService extends Service implements RadioSession.Sink {
     }
 
     private void autoToast(RadioSession radio, boolean on) {
-        Toast.makeText(this, on ? "Som automático: o celular voltou a tocar, o som do " + radio.network.title + " foi religado"
-                : "Som automático: o celular está em silêncio, o som do " + radio.network.title + " foi desligado"
-                + (radio.network == Wire.Network.MESHTASTIC ? " (o rádio reinicia uma vez)" : ""), Toast.LENGTH_LONG).show();
+        Toast.makeText(this, on ? getString(R.string.svc_auto_sound_on, radio.network.title)
+                : getString(radio.network == Wire.Network.MESHTASTIC ? R.string.svc_auto_sound_off_restart : R.string.svc_auto_sound_off,
+                radio.network.title), Toast.LENGTH_LONG).show();
     }
 
     /** Default length of a radio's sound alert, in seconds (External Notification nag_timeout). */
@@ -2732,8 +2727,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         current.giveUp = () -> {
             if (configChecks.get(network) != current) return;
             configChecks.remove(network);
-            String text = "Não foi possível conferir a configuração do " + network.title
-                    + ": o rádio não voltou a conectar. Confira os ajustes quando ele conectar.";
+            String text = getString(R.string.svc_config_check_failed, network.title);
             configOutcomes.put(network, new ConfigOutcome(text, false));
             Toast.makeText(this, text, Toast.LENGTH_LONG).show();
             update();
@@ -2760,16 +2754,16 @@ public final class MeshService extends Service implements RadioSession.Sink {
             if (!same) {
                 String title = RadioSession.fieldTitle(write.module, write.section, field);
                 wrong.add(sent.bytes(field).length > 0 || kept.bytes(field).length > 0 ? title
-                        : title + " (enviado " + sent.number(field) + ", no rádio " + kept.number(field) + ")");
+                        : getString(R.string.svc_config_field_values, title, sent.number(field), kept.number(field)));
             }
         }
         String message = wrong.isEmpty()
-                ? "Configuração do " + radio.network.title + " conferida: o rádio está com os valores enviados"
-                : "O " + radio.network.title + " não ficou com: " + String.join("; ", wrong) + ". Revise e salve de novo.";
+                ? getString(R.string.svc_config_ok, radio.network.title)
+                : getString(R.string.svc_config_wrong, radio.network.title, String.join("; ", wrong));
         configOutcomes.put(radio.network, new ConfigOutcome(message, wrong.isEmpty()));
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
         // A mismatch must not depend on the toast being seen.
-        if (!wrong.isEmpty()) powerNotice(radio.network, "Configuração do " + radio.network.title + " diferente do enviado", message);
+        if (!wrong.isEmpty()) powerNotice(radio.network, getString(R.string.svc_config_differs, radio.network.title), message);
         update();
     }
 
@@ -2787,15 +2781,15 @@ public final class MeshService extends Service implements RadioSession.Sink {
             // The destination radio decrypted a MeshCore direct message: it keeps this radio as a contact.
             if (radio.network == Wire.Network.MESHCORE && !BROADCAST.equals(job.peer) && job.port != OPEN) store.setMutual(radio.network, job.peer, true);
             if (job.mode == Store.NATIVE) {
-                store.success(job, "Confirmada pelo rádio de destino");
+                store.success(job, "Confirmada pelo rádio de destino"); // chave interna
                 store.markDelivery(job.id, 2, radio.packetHops, radio.packetRssi, radio.packetSnr, radio.packetHops > 0 ? radio.packetRoute : "");
             }
             else if (job.mode == Store.APPLICATION) {
                 // An app receipt may have already arrived; never regress that status.
                 store.markDelivery(job.id, 2, radio.packetHops, radio.packetRssi, radio.packetSnr, radio.packetHops > 0 ? radio.packetRoute : "");
-                if (store.receipts(job.id, true).isEmpty()) store.status(job.id, "Confirmada pelo rádio • aguardando app");
+                if (store.receipts(job.id, true).isEmpty()) store.status(job.id, "Confirmada pelo rádio • aguardando app"); // chave interna
             }
-        } else if (job.mode == Store.NATIVE) store.status(job.id, "Sem ACK do rádio • nova tentativa programada");
+        } else if (job.mode == Store.NATIVE) store.status(job.id, "Sem ACK do rádio • nova tentativa programada"); // chave interna
         update();
     }
 
@@ -2833,7 +2827,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 long now = System.currentTimeMillis();
                 String id = key(radio.network, "native:" + sender + ":" + channel + ":" + packetId + ":" + text.hashCode());
                 if (!bridgeEcho(radio, sender, channel, text) && store.putIncoming(new Store.Chat(id, radio.network, BROADCAST, channel, sender, text, null,
-                        false, now, "Recebida", "", null, radio.packetHops, 0).received(radio.packetRssi, radio.packetSnr, radio.packetRoute))) {
+                        false, now, "Recebida", "", null, radio.packetHops, 0).received(radio.packetRssi, radio.packetSnr, radio.packetRoute))) { // chave interna
                     bridge(radio.network, sender, channel, text, null);
                 }
                 if (radio.network == Wire.Network.MESHTASTIC) store.addPacket(id, packetId);
@@ -2851,7 +2845,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 if (before == null || before + 15 * 60_000L < now) {
                     String id = key(radio.network, "native:" + sender + ":" + channel + ":" + packetId + ":" + text.hashCode());
                     if (store.putIncoming(new Store.Chat(id, radio.network, sender, channel, sender, text, null, false, now,
-                            "Recebida pelo app", "", null, radio.packetHops, 0).received(radio.packetRssi, radio.packetSnr, radio.packetRoute))) {
+                            "Recebida pelo app", "", null, radio.packetHops, 0).received(radio.packetRssi, radio.packetSnr, radio.packetRoute))) { // chave interna
                         gatewayReply(radio, sender, text);
                     }
                     if (radio.network == Wire.Network.MESHTASTIC) store.addPacket(id, packetId);
@@ -2868,7 +2862,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 if (group && bridgeEcho(radio, sender, channel, text)) {
                     update();
                 } else if (store.putIncoming(new Store.Chat(id, radio.network, group ? BROADCAST : sender, channel, sender, text, null,
-                        false, System.currentTimeMillis(), "Recebida", "", null, radio.packetHops, 0).received(radio.packetRssi, radio.packetSnr, radio.packetRoute))) {
+                        false, System.currentTimeMillis(), "Recebida", "", null, radio.packetHops, 0).received(radio.packetRssi, radio.packetSnr, radio.packetRoute))) { // chave interna
                     if (group) bridge(radio.network, sender, channel, text, null);
                     else gatewayReply(radio, sender, text);
                 }
@@ -2889,7 +2883,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
                         + ":" + waypoint.number(2) + ":" + waypoint.number(3));
                 if (group && bridgeEcho(radio, sender, channel, locationText(name, lat, lon))) return;
                 boolean fresh = store.putIncoming(new Store.Chat(id, radio.network, group ? BROADCAST : sender, channel, sender,
-                        locationText(name, lat, lon), null, false, now, "Recebida", "", null, radio.packetHops, 0)
+                        locationText(name, lat, lon), null, false, now, "Recebida", "", null, radio.packetHops, 0) // chave interna
                         .received(radio.packetRssi, radio.packetSnr, radio.packetRoute));
                 if (fresh && group) bridge(radio.network, sender, channel, locationText(name, lat, lon), null);
                 update();
@@ -2942,7 +2936,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (packet.type == Reliable.DIRECT) {
             if (!authenticatedDirect) return;
             if (store.putIncoming(new Store.Chat(id, radio.network, sender, channel, sender, packet.displayText(), null, false, now,
-                    "Recebida pelo app", "", null, radio.packetHops, 0).received(radio.packetRssi, radio.packetSnr, radio.packetRoute))) {
+                    "Recebida pelo app", "", null, radio.packetHops, 0).received(radio.packetRssi, radio.packetSnr, radio.packetRoute))) { // chave interna
                 gatewayReply(radio, sender, packet.displayText());
             }
             receipt(radio, sender, channel, packet.id);
@@ -2974,7 +2968,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         String groupText = packet.groupText(policy.secret);
         if (broadcast && radio.network == Wire.Network.MESHTASTIC && !author.equals(sender)) return;
         store.putIncoming(new Store.Chat(id, radio.network, BROADCAST, policy.channel, author,
-                groupText, null, false, now, broadcast ? "Recebida no grupo" : "Recuperada do histórico",
+                groupText, null, false, now, broadcast ? "Recebida no grupo" : "Recuperada do histórico", // chave interna
                 policy.key, packet.encode(), radio.packetHops, 0).received(radio.packetRssi, radio.packetSnr, radio.packetRoute));
         if (policy.confirm && !author.equals(radio.self)
                 && !store.isHidden(id) && allowedReceipt("group:" + id, now)) {
@@ -2999,8 +2993,8 @@ public final class MeshService extends Service implements RadioSession.Sink {
     void requestHistory(Wire.Network network, int channel, String peer) {
         RadioSession radio = requireRadio(network);
         Group policy = group(network, channel);
-        if (policy == null) throw new IllegalArgumentException("Configure o grupo de recibos neste canal");
-        if (!policy.members.contains(peer) || peer.equals(radio.self)) throw new IllegalArgumentException("Escolha outro membro do grupo");
+        if (policy == null) throw new IllegalArgumentException(getString(R.string.svc_setup_receipt_group));
+        if (!policy.members.contains(peer) || peer.equals(radio.self)) throw new IllegalArgumentException(getString(R.string.svc_pick_other_member));
         List<String> known = new ArrayList<>();
         for (Store.Chat recent : store.history(network, policy.key, System.currentTimeMillis() - GROUP_KEEP, 8)) {
             known.add(recent.id.substring(recent.id.lastIndexOf(':') + 1));
@@ -3240,7 +3234,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
             Reliable packet = new Reliable(Gateway.SEND, Reliable.id(), Gateway.send(target, node, part));
             String chatId = key(target, "gw:" + packet.key());
             Store.Chat chat = new Store.Chat(chatId, target, node, 0, radio.self, part, null, true, now,
-                    "Enviando pelo gateway " + name, "", null);
+                    "Enviando pelo gateway " + name, "", null); // chave interna
             Store.Job job = new Store.Job(chatId, via, gateway, 0, radio.self, UNITY, packet.encode(), Store.SEND_ONCE, 0, 1, 20_000, now);
             store.queue(chat, java.util.Collections.singletonList(job));
             gatewayWaits.put(packet.key(), new GatewayWait(via, gateway, packet, chatId, now + 60_000));
@@ -3331,12 +3325,12 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 String chatId = wait != null && wait.chatId != null ? wait.chatId : key(target, "gw:" + packet.key());
                 if (store.chat(chatId) == null) return;
                 String name = nodeLabel(radio.network, sender);
-                if (status == Gateway.ACCEPTED) store.status(chatId, "Com o gateway " + name + " • aguardando entrega");
+                if (status == Gateway.ACCEPTED) store.status(chatId, "Com o gateway " + name + " • aguardando entrega"); // chave interna
                 else if (status == Gateway.DELIVERED) {
                     store.markDelivery(chatId, 2, -1);
-                    store.status(chatId, "Entregue pelo gateway " + name);
-                } else if (status == Gateway.FAILED) store.status(chatId, "O gateway " + name + " não confirmou a entrega");
-                else if (status == Gateway.REFUSED) store.status(chatId, "Recusada pelo gateway " + name);
+                    store.status(chatId, "Entregue pelo gateway " + name); // chave interna
+                } else if (status == Gateway.FAILED) store.status(chatId, "O gateway " + name + " não confirmou a entrega"); // chave interna
+                else if (status == Gateway.REFUSED) store.status(chatId, "Recusada pelo gateway " + name); // chave interna
                 update();
                 break;
             }
@@ -3351,7 +3345,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 store.node(new Store.Node(source, node, name, Double.NaN, Double.NaN, now, 0L));
                 prefs.edit().putString("gwr:" + source.name() + ":" + node, radio.network.name() + ":" + sender).apply();
                 store.putIncoming(new Store.Chat(key(source, "gw:" + packet.key()), source, node, 0, node, text, null, false, now,
-                        "Recebida via gateway " + nodeLabel(radio.network, sender), "", null, -1, 0));
+                        "Recebida via gateway " + nodeLabel(radio.network, sender), "", null, -1, 0)); // chave interna
                 gatewayStatus(radio, sender, packet.id, source, Gateway.RECEIVED);
                 update();
                 break;
@@ -3430,7 +3424,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
             if (wait.tries >= 3 || radio == null || !radio.ready) {
                 if (wait.tries >= 3) {
                     it.remove();
-                    if (wait.chatId != null) { store.status(wait.chatId, "O gateway não respondeu"); update(); }
+                    if (wait.chatId != null) { store.status(wait.chatId, "O gateway não respondeu"); update(); } // chave interna
                 }
                 continue;
             }
@@ -3443,7 +3437,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
             GatewayOut out = entry.getValue();
             Store.Chat chat = store.chat(entry.getKey());
             int status = chat == null ? 0 : chat.delivery >= 2 ? Gateway.DELIVERED
-                    : chat.state.startsWith("Tentativas encerradas") || chat.state.startsWith("Envio sem confirmação") ? Gateway.FAILED : 0;
+                    : chat.state.startsWith("Tentativas encerradas") || chat.state.startsWith("Envio sem confirmação") ? Gateway.FAILED : 0; // chave interna
             if (status == 0 && chat != null && now - out.time < 2 * 3_600_000L) continue;
             it.remove();
             RadioSession radio = sessions.get(out.from);
@@ -3547,7 +3541,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         InVoice input = assembling.get(id);
         if (input == null) {
             Store.Chat previous = store.chat(id);
-            if (previous != null && (previous.state.equals("Voz recebida") || previous.state.equals("Imagem recebida"))) {
+            if (previous != null && (previous.state.equals("Voz recebida") || previous.state.equals("Imagem recebida"))) { // chave interna
                 completed.put(id, now + VOICE_KEEP);
                 if (frame.type == Voice.DATA && frame.index == frame.total - 1) acknowledgeVoice(radio, sender, group, channel, frame);
                 return;
@@ -3587,11 +3581,11 @@ public final class MeshService extends Service implements RadioSession.Sink {
         Voice.Assembly assembly = input.assembly;
         if (assembly.shards.length < 4) return;
         long left = (long) (assembly.shards.length - assembly.have) * input.radio.pacingMs() / 1000;
-        String state = "Recebendo voz • " + assembly.have + "/" + assembly.shards.length + (left > 0 ? " • faltam cerca de " + left + " s" : "");
+        String state = "Recebendo voz • " + assembly.have + "/" + assembly.shards.length + (left > 0 ? " • faltam cerca de " + left + " s" : ""); // chave interna
         if (!input.preview) {
             input.preview = true;
-            String label = codec == Codec2Clip.CODEC ? "Mensagem de voz Codec2" : codec == LyraClip.CODEC ? "Mensagem de voz Lyra"
-                    : codec == AudioDecClip.CODEC ? "Mensagem de voz AudioDec" : "Mensagem de voz";
+            String label = codec == Codec2Clip.CODEC ? "Mensagem de voz Codec2" : codec == LyraClip.CODEC ? "Mensagem de voz Lyra" // protocolo
+                    : codec == AudioDecClip.CODEC ? "Mensagem de voz AudioDec" : "Mensagem de voz"; // protocolo
             store.putIncoming(new Store.Chat(id, input.radio.network, input.group ? BROADCAST : input.sender, input.channel,
                     input.sender, label, null, false, System.currentTimeMillis(), state, "", null, input.hops, 0)
                     .received(input.rssi, input.snr, input.route));
@@ -3626,7 +3620,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     private void imageArriving(String id, InVoice input) {
         Voice.Assembly assembly = input.assembly;
         long left = (long) (assembly.shards.length - assembly.have) * input.radio.pacingMs() / 1000;
-        String state = "Imagem chegando • " + assembly.have + "/" + assembly.shards.length + " fragmentos" + (left > 0 ? " • faltam cerca de " + left + " s" : "");
+        String state = "Imagem chegando • " + assembly.have + "/" + assembly.shards.length + " fragmentos" + (left > 0 ? " • faltam cerca de " + left + " s" : ""); // chave interna
         if (!input.preview) {
             byte[] preview = ImageClip.partial(assembly.shards[0]);
             if (preview == null) return;
@@ -3646,14 +3640,14 @@ public final class MeshService extends Service implements RadioSession.Sink {
         Voice.Assembly assembly = input.assembly;
         byte[] audio;
         if (!complete && assembly.first.codec != ImageClip.CODEC && input.preview) {
-            store.status(id, "Voz incompleta • " + assembly.have + "/" + assembly.shards.length + " fragmentos");
+            store.status(id, "Voz incompleta • " + assembly.have + "/" + assembly.shards.length + " fragmentos"); // chave interna
             update();
         }
         if (assembly.first.codec == ImageClip.CODEC) {
             if (!complete) {
                 Store.Chat shown = input.preview ? store.chat(id) : null;
                 if (shown != null && shown.audio != null) {
-                    store.updateVoice(id, shown.audio, "Imagem incompleta • " + assembly.have + "/" + assembly.shards.length + " fragmentos", input.hops);
+                    store.updateVoice(id, shown.audio, "Imagem incompleta • " + assembly.have + "/" + assembly.shards.length + " fragmentos", input.hops); // chave interna
                     update();
                 }
                 return;
@@ -3676,7 +3670,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
             audio = assembly.amr();
             if (audio.length <= Voice.AMR.length || (!complete && !prefs.getBoolean("voice-partial", true))) return;
         }
-        String state = ImageClip.matches(audio) ? "Imagem recebida" : complete ? "Voz recebida" : "Voz parcial • " + assembly.have + "/" + assembly.shards.length + " fragmentos";
+        String state = ImageClip.matches(audio) ? "Imagem recebida" : complete ? "Voz recebida" : "Voz parcial • " + assembly.have + "/" + assembly.shards.length + " fragmentos"; // chave interna
         boolean saved = store.putIncoming(new Store.Chat(id, input.radio.network, input.group ? BROADCAST : input.sender, input.channel,
                 input.sender, voiceLabel(audio), audio, false, System.currentTimeMillis(), state, "", null, input.hops, 0)
                 .received(input.rssi, input.snr, input.route));
@@ -3759,15 +3753,15 @@ public final class MeshService extends Service implements RadioSession.Sink {
                     if (relayVoice(clip)) {
                         clip.held = true;
                         clip.heldAt = elapsed;
-                        store.status(entry.getKey(), (kind(clip.frames).equals("da imagem") ? "Imagem guardada" : "Áudio guardado") + " • reenvia quando o contato voltar");
-                    } else store.status(entry.getKey(), "Tentativas encerradas • " + (kind(clip.frames).equals("da imagem") ? "imagem" : "áudio") + " sem confirmação");
+                        store.status(entry.getKey(), (kind(clip.frames).equals("da imagem") ? "Imagem guardada" : "Áudio guardado") + " • reenvia quando o contato voltar"); // chave interna
+                    } else store.status(entry.getKey(), "Tentativas encerradas • " + (kind(clip.frames).equals("da imagem") ? "imagem" : "áudio") + " sem confirmação"); // chave interna
                     clip.deadline = 0;
                     update();
                 }
             }
             if (clip.held && clip.heldAt + VOICE_HOLD < elapsed) {
                 clip.held = false;
-                store.status(entry.getKey(), "Tentativas encerradas • o contato não voltou");
+                store.status(entry.getKey(), "Tentativas encerradas • o contato não voltou"); // chave interna
                 update();
             }
             if (clip.deadline == 0 && !clip.held && clip.created + VOICE_KEEP < elapsed && !sendingInQueue(entry.getKey(), clip.radio.network)) awaiting.remove();
@@ -3791,7 +3785,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (kind.automatic() && !airtimeAllows(radio, kind, radio.airtimeMs(job.payload.length))) {
             store.defer(job, now + AIRTIME_WAIT);
             if (kind == AirtimeBudget.Kind.RESEND && store.chat(job.id) != null && store.receipts(job.id, true).isEmpty()) {
-                store.status(job.id, "Canal ocupado • nova tentativa em breve");
+                store.status(job.id, "Canal ocupado • nova tentativa em breve"); // chave interna
             }
             return;
         }
@@ -3816,27 +3810,27 @@ public final class MeshService extends Service implements RadioSession.Sink {
             inFlight.remove(pending);
             if (ok) store.markDelivery(job.id, 1, -1);
             if (ok && job.mode == Store.TRACKED_GROUP) {
-                if (store.allConfirmed(job.id)) store.success(job, "Entregue aos membros cadastrados");
-                else store.status(job.id, "Enviada • aguardando confirmações do grupo");
+                if (store.allConfirmed(job.id)) store.success(job, "Entregue aos membros cadastrados"); // chave interna
+                else store.status(job.id, "Enviada • aguardando confirmações do grupo"); // chave interna
             } else if (ok && job.mode == Store.MANAGED_CONFIRM) {
-                if (store.chat(job.id) != null && store.chat(job.id).delivery < 2) store.status(job.id, "Enviada • aguardando confirmação do grupo");
+                if (store.chat(job.id) != null && store.chat(job.id).delivery < 2) store.status(job.id, "Enviada • aguardando confirmação do grupo"); // chave interna
             } else if (ok && job.mode == Store.SEND_ONCE) {
                 int[] count = store.receiptCount(job.id);
-                store.success(job, count[1] == 0 ? "Aceita pelo rádio" : "Recebida por " + count[0] + " de " + count[1]);
+                store.success(job, count[1] == 0 ? "Aceita pelo rádio" : "Recebida por " + count[0] + " de " + count[1]); // chave interna
                 if (job.port == TEXT_RECEIPT && token != 0) textReceipts.put(key(job.net, "*:" + token), job.id);
             } else if (ok && job.port == OPEN) {
-                if (store.receipts(job.id, true).isEmpty()) store.status(job.id, "Enviada pelo canal Mesh Unity • aguardando app");
+                if (store.receipts(job.id, true).isEmpty()) store.status(job.id, "Enviada pelo canal Mesh Unity • aguardando app"); // chave interna
             } else if (ok && token != 0) {
                 long firmwareDue = now + suggestion + 1500;
                 if (firmwareDue > now + job.period) store.defer(job, firmwareDue);
                 nativeAcks.put(key(job.net, radio.self + ":" + token),
                         new NativeAck(job, SystemClock.elapsedRealtime() + Math.max(job.period, suggestion + 5000)));
                 if (job.port == TEXT_RECEIPT) textReceipts.put(key(job.net, job.peer + ":" + token), job.id);
-                if (store.receipts(job.id, true).isEmpty()) store.status(job.id, "Aceita pelo rádio • aguardando confirmação");
+                if (store.receipts(job.id, true).isEmpty()) store.status(job.id, "Aceita pelo rádio • aguardando confirmação"); // chave interna
             } else if (job.mode == Store.SEND_ONCE) {
                 store.failure(job);
             } else if (store.receipts(job.id, true).isEmpty()) {
-                store.status(job.id, "Nova tentativa programada");
+                store.status(job.id, "Nova tentativa programada"); // chave interna
             }
             update();
         });
@@ -3901,12 +3895,12 @@ public final class MeshService extends Service implements RadioSession.Sink {
                     boolean tracked = !BROADCAST.equals(tx.peer) || !store.receipts(tx.chatId, false).isEmpty();
                     if (tx.dropped == 0 && !tx.repair) store.markDelivery(tx.chatId, 1, -1);
                     sent.deadline = tracked ? SystemClock.elapsedRealtime() + voiceWait(tx.radio, sent.probes == 0, BROADCAST.equals(tx.peer)) : 0;
-                    String state = tracked ? "Enviada • aguardando confirmação " + kind(tx.frames) : "Fragmentos aceitos pelo rádio";
-                    if (tx.dropped > 0) state = tracked ? "Envio parcial • aguardando confirmação " + kind(tx.frames) : "Envio de voz incompleto";
+                    String state = tracked ? "Enviada • aguardando confirmação " + kind(tx.frames) : "Fragmentos aceitos pelo rádio"; // chave interna
+                    if (tx.dropped > 0) state = tracked ? "Envio parcial • aguardando confirmação " + kind(tx.frames) : "Envio de voz incompleto"; // chave interna
                     if (!tx.repair || tracked) store.status(tx.chatId, state);
                 }
             } else if (tx.chatId != null && !tx.repair) {
-                store.status(tx.chatId, (kind(tx.frames).equals("da imagem") ? "Enviando imagem • " : "Enviando voz • ") + tx.index + "/" + tx.frames.size());
+                store.status(tx.chatId, (kind(tx.frames).equals("da imagem") ? "Enviando imagem • " : "Enviando voz • ") + tx.index + "/" + tx.frames.size()); // chave interna
             }
             update();
         });
@@ -3939,7 +3933,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     List<String> contactGroups(Wire.Network network, String id) {
         ArrayList<String> memberships = new ArrayList<>();
         for (Group group : groups(network)) {
-            if (group.members.contains(id)) memberships.add(group.code + " (canal " + group.channel + ")");
+            if (group.members.contains(id)) memberships.add(getString(R.string.svc_group_code_channel, group.code, group.channel));
         }
         for (ManagedGroups.Group group : managed.list(network)) {
             if (group.state == ManagedGroups.ACTIVE && managed.role(group, id) >= 0) memberships.add(group.name);

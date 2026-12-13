@@ -199,7 +199,7 @@ public final class MainActivity extends Activity {
     private final Runnable voiceTick = this::tickVoicePlayback;
     private final Runnable mapLocationTimeout = () -> {
         stopMapLocation();
-        mapMessage("Localização indisponível no momento");
+        mapMessage(getString(R.string.map_location_unavailable_now));
     };
     private BluetoothLeScanner activeScanner;
     private ScanCallback activeScan;
@@ -254,7 +254,7 @@ public final class MainActivity extends Activity {
         LinearLayout heading = column();
         heading.setPadding(dp(12), 0, 0, 0);
         heading.addView(label("Mesh Unity", 25, TEXT, true));
-        subtitle = label("Carregando conexões", 13, DIM, false);
+        subtitle = label(getString(R.string.setup_loading_connections), 13, DIM, false);
         heading.addView(subtitle);
         radioTelemetry = label("", 11, DIM, false);
         heading.addView(radioTelemetry);
@@ -267,7 +267,7 @@ public final class MainActivity extends Activity {
         radioActivity = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         radioActivity.setProgressTintList(ColorStateList.valueOf(ACCENT));
         radioActivity.setMax(100);
-        radioActivity.setContentDescription("Atividade do rádio");
+        radioActivity.setContentDescription(getString(R.string.setup_radio_activity));
         heading.addView(radioActivity, new LinearLayout.LayoutParams(-1, dp(3)));
         radioTelemetry.setVisibility(View.GONE);
         radioActivity.setVisibility(View.GONE);
@@ -391,7 +391,7 @@ public final class MainActivity extends Activity {
         if (map != null) map.resume();
         if (awaitingFilesAccess) {
             awaitingFilesAccess = false;
-            if (!Mirror.canAccess(this)) say("Sem acesso ao armazenamento: a cópia dos dados fica desligada");
+            if (!Mirror.canAccess(this)) say(getString(R.string.setup_no_storage_access));
             nextStartupStep();
             if (page == 3) drawPage();
         }
@@ -410,7 +410,7 @@ public final class MainActivity extends Activity {
         handler.removeCallbacks(presenceClock);
         if (mapLocationListener != null) {
             stopMapLocation();
-            if (page == 2 && mapStatus != null) mapStatus.setText("Toque em Minha localização para atualizar");
+            if (page == 2 && mapStatus != null) mapStatus.setText(getString(R.string.setup_tap_my_location));
         }
         pauseVoice();
         stopScan();
@@ -600,7 +600,7 @@ public final class MainActivity extends Activity {
             RadioSession radio = radio(net);
             if (radio != null && radio.ready) connected++;
         }
-        subtitle.setText(connected + " de 2 rádios conectados");
+        subtitle.setText(getString(R.string.setup_radios_connected, connected));
         reconnectPrompt();
         pinPrompt();
         setupPrompt();
@@ -639,14 +639,13 @@ public final class MainActivity extends Activity {
             if (why == null) continue;
             String radio = mesh.lastEndpointLabel(net);
             reconnectDialogNet = net;
-            reconnectDialog = new FitDialog(this).setTitle("Não foi possível reconectar")
-                    .setMessage("Rádio " + net.title + (radio.isEmpty() ? "" : " (" + radio + ")") + ".\n\n" + why
-                            + "\n\nO app continua tentando em segundo plano.")
-                    .setPositiveButton("Tentar novamente", (dialog, which) -> {
+            reconnectDialog = new FitDialog(this).setTitle(getString(R.string.setup_reconnect_failed))
+                    .setMessage(getString(R.string.setup_reconnect_message, net.title, (radio.isEmpty() ? "" : " (" + radio + ")"), why))
+                    .setPositiveButton(getString(R.string.action_retry), (dialog, which) -> {
                         mesh.retryOpenReconnect(net);
-                        say("Reconectando ao " + net.title);
+                        say(getString(R.string.msg_reconnecting_to, net.title));
                     })
-                    .setNegativeButton("Agora não", (dialog, which) -> mesh.dismissOpenFailure(net))
+                    .setNegativeButton(getString(R.string.action_not_now), (dialog, which) -> mesh.dismissOpenFailure(net))
                     .setOnCancelListener(dialog -> mesh.dismissOpenFailure(net))
                     .show();
             return;
@@ -687,10 +686,10 @@ public final class MainActivity extends Activity {
         look.setStroke(dp(1), (0x73 << 24) | (ACCENT & 0xffffff));
         look.setCornerRadius(dp(17));
         strip.setBackground(look);
-        android.text.SpannableStringBuilder words = new android.text.SpannableStringBuilder("♥  Gostando do Mesh Unity? ");
+        android.text.SpannableStringBuilder words = new android.text.SpannableStringBuilder("♥  " + getString(R.string.setup_support_liking) + " ");
         words.setSpan(new android.text.style.ForegroundColorSpan(0xffe5484d), 0, 1, 0);
         int start = words.length();
-        words.append("Apoie com Pix");
+        words.append(getString(R.string.setup_support_pix));
         words.setSpan(new android.text.style.ForegroundColorSpan(ACCENT), start, words.length(), 0);
         words.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, words.length(), 0);
         TextView text = label("", 13, TEXT, false);
@@ -698,7 +697,7 @@ public final class MainActivity extends Activity {
         text.setSingleLine(true);
         text.setGravity(Gravity.CENTER_VERTICAL);
         shrinkToFit(text, 9);
-        text.setContentDescription("Gostando do Mesh Unity? Apoie com Pix. Toque para ver o Pix do projeto");
+        text.setContentDescription(getString(R.string.setup_support_cd));
         text.setOnClickListener(v -> {
             prefs.edit().putBoolean("support-done", true).apply();
             hideSupportStrip();
@@ -707,7 +706,7 @@ public final class MainActivity extends Activity {
         strip.addView(text, new LinearLayout.LayoutParams(0, -1, 1));
         TextView close = label("✕", 13, DIM, false);
         close.setGravity(Gravity.CENTER);
-        close.setContentDescription("Fechar o lembrete de apoio");
+        close.setContentDescription(getString(R.string.setup_support_close));
         close.setOnClickListener(v -> hideSupportStrip());
         strip.addView(close, new LinearLayout.LayoutParams(dp(40), -1));
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(34));
@@ -973,7 +972,7 @@ public final class MainActivity extends Activity {
     private void setupWizard(RadioSession device) {
         Wire.Network net = device.network;
         boolean core = net == Wire.Network.MESHCORE;
-        inPalette(net, () -> screen("Configurar rádio"));
+        inPalette(net, () -> screen(getString(R.string.setup_configure_radio)));
         Screen screen = lastScreen;
         setupDialog = screen.dialog;
         String key = setupKey(device);
@@ -991,17 +990,17 @@ public final class MainActivity extends Activity {
         draw[0] = () -> inPalette(net, () -> {
             LinearLayout body = screen.body;
             body.removeAllViews();
-            String radioName = prefs.getString(net.name() + ":endpoint-name", "").isEmpty() ? "O rádio" : prefs.getString(net.name() + ":endpoint-name", "");
+            String radioName = prefs.getString(net.name() + ":endpoint-name", "").isEmpty() ? getString(R.string.setup_the_radio) : prefs.getString(net.name() + ":endpoint-name", "");
             switch (step[0]) {
                 case 0: {
                     if (core) {
-                        LinearLayout middle = setupStep(screen, networkLogo(net), "Rádio MeshCore novo",
-                                radioName + " ainda não foi configurado. Leva um minuto: o nome do nó e o ajuste de rádio da sua região.", 0);
-                        middle.addView(action("Começar", true, next), spaced(dp(48)));
+                        LinearLayout middle = setupStep(screen, networkLogo(net), getString(R.string.setup_mc_new_title),
+                                getString(R.string.setup_mc_new_text, radioName), 0);
+                        middle.addView(action(getString(R.string.setup_start), true, next), spaced(dp(48)));
                         break;
                     }
-                    LinearLayout middle = setupStep(screen, R.drawable.ic_location, "Região LoRa",
-                            radioName + " veio sem região e não transmite até você escolher uma. Use a mesma da malha da sua cidade.", 0);
+                    LinearLayout middle = setupStep(screen, R.drawable.ic_location, getString(R.string.setup_lora_region),
+                            getString(R.string.setup_lora_region_text, radioName), 0);
                     LinearLayout list = column();
                     for (int value : LoraPlans.regionOrder()) {
                         if (value == 0 || !LoraPlans.hasBand(value) || !allRegions[0] && value != 26 && value != 6) continue;
@@ -1014,39 +1013,39 @@ public final class MainActivity extends Activity {
                     }
                     middle.addView(list);
                     if (!allRegions[0]) {
-                        TextView more = label("Mostrar outras regiões", 14, ACCENT, true);
+                        TextView more = label(getString(R.string.setup_more_regions), 14, ACCENT, true);
                         more.setPadding(0, dp(4), 0, dp(14));
                         more.setOnClickListener(v -> { allRegions[0] = true; draw[0].run(); });
                         middle.addView(more);
                     }
-                    middle.addView(action("Continuar", true, next), spaced(dp(48)));
+                    middle.addView(action(getString(R.string.action_continue), true, next), spaced(dp(48)));
                     break;
                 }
                 case 1: {
-                    LinearLayout middle = setupStep(screen, R.drawable.ic_tab_contacts, core ? "Nome do nó" : "Nomes do rádio",
-                            core ? "Hoje ele se chama \"" + device.deviceName + "\", o começo da chave pública. Esse nome aparece para todos na malha."
-                                    : "O nome longo aparece nas mensagens e na lista de contatos; o curto (até 4 letras), no mapa e na tela do rádio.", 1);
-                    EditText name = field(core ? "Seu nome na malha" : "Nome longo", longName[0]);
+                    LinearLayout middle = setupStep(screen, R.drawable.ic_tab_contacts, core ? getString(R.string.setup_node_name) : getString(R.string.setup_radio_names),
+                            core ? getString(R.string.setup_node_name_text, device.deviceName)
+                                    : getString(R.string.setup_names_text), 1);
+                    EditText name = field(core ? getString(R.string.setup_your_mesh_name) : getString(R.string.setup_long_name), longName[0]);
                     middle.addView(name, spaced(-2));
-                    EditText small = field("Nome curto (até 4 letras)", shortTitle[0]);
+                    EditText small = field(getString(R.string.setup_short_name), shortTitle[0]);
                     if (!core) middle.addView(small, spaced(-2));
-                    middle.addView(label("Dá para mudar depois em Ajustes › Usuário.", 13, DIM, false), spaced(-2));
-                    Button go = action("Continuar", true, null);
+                    middle.addView(label(getString(R.string.setup_change_later), 13, DIM, false), spaced(-2));
+                    Button go = action(getString(R.string.action_continue), true, null);
                     go.setOnClickListener(v -> {
                         String value = name.getText().toString().trim(), letters = small.getText().toString().trim();
                         int limit = core ? 31 : 24;
-                        if (Wire.utf(value).length == 0 || Wire.utf(value).length > limit) { say("Use um nome de 1 a " + limit + " bytes"); return; }
-                        if (!core && Wire.utf(letters).length > 4) { say("O nome curto tem até 4 letras"); return; }
+                        if (Wire.utf(value).length == 0 || Wire.utf(value).length > limit) { say(getString(R.string.setup_name_bytes, limit)); return; }
+                        if (!core && Wire.utf(letters).length > 4) { say(getString(R.string.setup_short_name_limit)); return; }
                         longName[0] = value;
                         shortTitle[0] = letters;
                         if (value.equals(device.deviceName) && (core || letters.equals(device.shortName))) { next.run(); return; }
                         if (!stillReady(device)) return;
                         go.setEnabled(false);
-                        go.setText("Gravando no rádio…");
+                        go.setText(getString(R.string.setup_writing));
                         device.rename(value, core ? null : letters, ok -> runOnUiThread(() -> {
                             if (!screen.dialog.isShowing()) return;
                             if (ok) next.run();
-                            else { say("O rádio não confirmou o nome. Tente de novo."); go.setEnabled(true); go.setText("Continuar"); }
+                            else { say(getString(R.string.setup_name_not_confirmed)); go.setEnabled(true); go.setText(getString(R.string.action_continue)); }
                         }));
                     });
                     middle.addView(go, spaced(dp(48)));
@@ -1056,8 +1055,8 @@ public final class MainActivity extends Activity {
                     LinearLayout middle;
                     LinearLayout list = column();
                     if (core) {
-                        middle = setupStep(screen, R.drawable.ic_antenna, "Ajuste de rádio",
-                                "Escolha o da sua região. Ele precisa ser igual ao dos outros rádios da sua malha.", 2);
+                        middle = setupStep(screen, R.drawable.ic_antenna, getString(R.string.setup_radio_setting),
+                                getString(R.string.setup_radio_setting_text), 2);
                         for (int i = 0; i < LoraPlans.MC_PRESETS.length; i++) {
                             LoraPlans.McPreset plan = LoraPlans.MC_PRESETS[i];
                             int index = i;
@@ -1067,33 +1066,33 @@ public final class MainActivity extends Activity {
                         }
                     } else {
                         LoraPlans.Region r = LoraPlans.region(region[0]);
-                        middle = setupStep(screen, R.drawable.ic_antenna, "Preset do modem",
-                                "Alcance e velocidade da transmissão. Use o mesmo da malha da sua cidade; na dúvida, fique com o padrão.", 2);
+                        middle = setupStep(screen, R.drawable.ic_antenna, getString(R.string.setup_modem_preset),
+                                getString(R.string.setup_modem_preset_text), 2);
                         for (int value : LoraPlans.presetsOf(r.profile)) {
                             LoraPlans.Preset p = LoraPlans.preset(value);
                             if (p.deprecated || !allPlans[0] && value != r.defaultPreset && value != preset[0]) continue;
-                            setupChoice(list, p.title + (value == r.defaultPreset ? " · padrão" : ""), p.detail(r.wideLora),
+                            setupChoice(list, value == r.defaultPreset ? getString(R.string.setup_preset_default, p.title) : p.title, p.detail(r.wideLora),
                                     preset[0] == value, () -> { preset[0] = value; draw[0].run(); });
                         }
                     }
                     middle.addView(list);
                     if (!allPlans[0]) {
-                        TextView more = label(core ? "Mostrar ajustes de outros países" : "Mostrar outros presets", 14, ACCENT, true);
+                        TextView more = label(core ? getString(R.string.setup_more_countries) : getString(R.string.setup_more_presets), 14, ACCENT, true);
                         more.setPadding(0, dp(4), 0, dp(14));
                         more.setOnClickListener(v -> { allPlans[0] = true; draw[0].run(); });
                         middle.addView(more);
                     }
-                    middle.addView(label(core ? "Valores fora da lista ficam em Ajustes › LoRa." : "O rádio reinicia para aplicar a região e volta a conectar sozinho.",
+                    middle.addView(label(core ? getString(R.string.setup_values_in_lora) : getString(R.string.setup_restart_note),
                             13, DIM, false), spaced(-2));
-                    Button go = action(core ? "Continuar" : "Salvar e reiniciar o rádio", true, null);
+                    Button go = action(core ? getString(R.string.action_continue) : getString(R.string.setup_save_restart), true, null);
                     go.setOnClickListener(v -> {
                         if (!stillReady(device)) return;
                         go.setEnabled(false);
-                        go.setText("Gravando no rádio…");
+                        go.setText(getString(R.string.setup_writing));
                         Consumer<Boolean> done = ok -> runOnUiThread(() -> {
                             if (!screen.dialog.isShowing()) return;
                             if (ok) next.run();
-                            else { say("O rádio não confirmou o ajuste. Tente de novo."); go.setEnabled(true); go.setText(core ? "Continuar" : "Salvar e reiniciar o rádio"); }
+                            else { say(getString(R.string.setup_setting_not_confirmed)); go.setEnabled(true); go.setText(core ? getString(R.string.action_continue) : getString(R.string.setup_save_restart)); }
                         });
                         if (core) {
                             LoraPlans.McPreset plan = LoraPlans.MC_PRESETS[mcChoice[0]];
@@ -1109,12 +1108,12 @@ public final class MainActivity extends Activity {
                     break;
                 }
                 default: {
-                    LinearLayout middle = setupStep(screen, R.drawable.ic_select, "Rádio configurado", core
-                            ? "Nome e ajuste de rádio gravados. Anuncie o nó para que os rádios por perto o encontrem."
-                            : "Região, nomes e preset gravados. O rádio está reiniciando e volta a conectar sozinho em alguns segundos.", 3);
-                    if (core) middle.addView(action("Anunciar na malha", false, () -> mesh.sendAdvert(net,
-                            ok -> runOnUiThread(() -> say(ok ? "Anúncio enviado" : "O rádio não confirmou o anúncio")))), spaced(dp(48)));
-                    middle.addView(action("Ir para Conversas", true, finish), spaced(dp(48)));
+                    LinearLayout middle = setupStep(screen, R.drawable.ic_select, getString(R.string.setup_done_title), core
+                            ? getString(R.string.setup_done_mc)
+                            : getString(R.string.setup_done_mt), 3);
+                    if (core) middle.addView(action(getString(R.string.setup_advertise), false, () -> mesh.sendAdvert(net,
+                            ok -> runOnUiThread(() -> say(ok ? getString(R.string.setup_advert_sent) : getString(R.string.setup_advert_not_confirmed))))), spaced(dp(48)));
+                    middle.addView(action(getString(R.string.setup_go_chats), true, finish), spaced(dp(48)));
                 }
             }
         });
@@ -1146,7 +1145,7 @@ public final class MainActivity extends Activity {
         page.addView(middle, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout foot = row();
         foot.setPadding(0, dp(8), 0, 0);
-        TextView skip = label(index < 3 ? "Pular configuração" : "", 14, ACCENT, true);
+        TextView skip = label(index < 3 ? getString(R.string.setup_skip) : "", 14, ACCENT, true);
         skip.setPadding(0, dp(12), dp(12), dp(12));
         if (index < 3) skip.setOnClickListener(v -> screen.dialog.dismiss());
         foot.addView(skip, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1157,7 +1156,7 @@ public final class MainActivity extends Activity {
             size.setMarginStart(dp(6));
             foot.addView(dot, size);
         }
-        foot.setContentDescription("Etapa " + (index + 1) + " de 4");
+        foot.setContentDescription(getString(R.string.setup_step_of, index + 1));
         page.addView(foot, new LinearLayout.LayoutParams(-1, -2));
         body.addView(page, new LinearLayout.LayoutParams(-1, -2));
         return middle;
@@ -1171,7 +1170,7 @@ public final class MainActivity extends Activity {
         line.addView(label(title, 15, TEXT, chosen));
         if (detail != null && !detail.isEmpty()) line.addView(label(detail, 12, DIM, false));
         line.setSelected(chosen);
-        line.setContentDescription(title + (chosen ? ", escolhido" : ""));
+        line.setContentDescription(chosen ? getString(R.string.setup_chosen, title) : title);
         line.setOnClickListener(v -> pick.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, 0, 0, dp(8));
@@ -1185,33 +1184,31 @@ public final class MainActivity extends Activity {
             if (failure == null || failure.handedToSystem) continue;
             LinearLayout fields = formFields();
             fields.addView(label(failure.stale
-                    ? "A conexão com o rádio " + net.title + " (" + failure.radio + ") cai sempre durante a criptografia: o pareamento "
-                            + "guardado no celular provavelmente não vale mais (rádio restaurado, PIN trocado ou pareamentos apagados)."
-                    : "O rádio " + net.title + " (" + failure.radio + ") recusou o pareamento Bluetooth: o PIN está incorreto ou foi trocado no rádio.",
+                    ? getString(R.string.setup_pin_stale, net.title, failure.radio)
+                    : getString(R.string.setup_pin_refused, net.title, failure.radio),
                     14, TEXT, false));
-            if (failure.detail != null && !failure.detail.isEmpty()) fields.addView(label("Causa informada: " + failure.detail + ".", 12, DIM, false));
+            if (failure.detail != null && !failure.detail.isEmpty()) fields.addView(label(getString(R.string.setup_pin_cause, failure.detail), 12, DIM, false));
             fields.addView(label(net == Wire.Network.MESHTASTIC
-                    ? "Com PIN aleatório ele aparece na tela do rádio; com PIN fixo é o que foi gravado (padrão 123456)."
-                    : "Rádios com tela mostram o PIN ao ligar; sem tela o padrão do firmware é 123456, salvo se outro PIN fixo foi gravado.",
+                    ? getString(R.string.setup_pin_where_mt)
+                    : getString(R.string.setup_pin_where_mc),
                     12, DIM, false));
-            fields.addView(label("Digite o PIN e toque em \"Parear de novo\", ou use \"Redefinir PIN\" para apagar o pareamento e parear na tela "
-                    + "de Bluetooth do Android.", 12, DIM, false));
-            EditText pin = field("PIN de 6 dígitos", "");
+            fields.addView(label(getString(R.string.setup_pin_how), 12, DIM, false));
+            EditText pin = field(getString(R.string.setup_pin_hint), "");
             pin.setInputType(InputType.TYPE_CLASS_NUMBER);
             pin.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
             fields.addView(pin);
-            pinDialog = new FitDialog(this).setTitle("PIN do Bluetooth").setView(scroll(fields))
-                    .setPositiveButton("Parear de novo", null)
-                    .setNeutralButton("Redefinir PIN", (d, w) -> resetPin(net))
-                    .setNegativeButton("Agora não", (d, w) -> mesh.dismissPinFailure(net))
+            pinDialog = new FitDialog(this).setTitle(getString(R.string.setup_pin_title)).setView(scroll(fields))
+                    .setPositiveButton(getString(R.string.setup_pin_pair_again), null)
+                    .setNeutralButton(getString(R.string.setup_pin_reset), (d, w) -> resetPin(net))
+                    .setNegativeButton(getString(R.string.action_not_now), (d, w) -> mesh.dismissPinFailure(net))
                     .setOnCancelListener(d -> mesh.dismissPinFailure(net)).create();
             pinDialog.show();
             pinDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 String typed = pin.getText().toString().trim();
-                if (!typed.matches("\\d{6}")) { say("Digite os 6 dígitos do PIN"); return; }
+                if (!typed.matches("\\d{6}")) { say(getString(R.string.setup_pin_digits)); return; }
                 pinDialog.dismiss();
                 mesh.retryPin(net, typed);
-                say("Pareando de novo com o " + net.title);
+                say(getString(R.string.setup_pin_pairing, net.title));
             });
             return;
         }
@@ -1230,9 +1227,9 @@ public final class MainActivity extends Activity {
             startActivity(pairing);
         } catch (RuntimeException missing) {
             try { startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); }
-            catch (RuntimeException none) { say("Abra as configurações de Bluetooth do Android para parear o rádio"); return; }
+            catch (RuntimeException none) { say(getString(R.string.setup_open_bt_settings)); return; }
         }
-        Toast.makeText(this, "Toque em " + (name.isEmpty() ? "seu rádio " + net.title : name) + " e digite o PIN. O app conecta sozinho depois.",
+        Toast.makeText(this, getString(R.string.setup_pin_tap, name.isEmpty() ? getString(R.string.setup_your_radio, net.title) : name),
                 Toast.LENGTH_LONG).show();
     }
     /** Width of the conversation list beside an open conversation (tablets, wide windows); 0 on phones. */
@@ -2659,9 +2656,14 @@ public final class MainActivity extends Activity {
 
     /** Weekday, day and month (this year) or day, month and year, in the app's language; Portuguese keeps its own patterns. */
     private java.text.SimpleDateFormat dayFormat(boolean thisYear) {
+        return thisYear ? localDate("EEE, d 'de' MMM", "EEEdMMM") : localDate("d 'de' MMM 'de' yyyy", "dMMMyyyy");
+    }
+
+    /** Portuguese keeps the app's own pattern; other languages get Android's best pattern for the same fields. */
+    private java.text.SimpleDateFormat localDate(String portuguese, String skeleton) {
         Locale here = getResources().getConfiguration().getLocales().get(0);
-        if ("pt".equals(here.getLanguage())) return new java.text.SimpleDateFormat(thisYear ? "EEE, d 'de' MMM" : "d 'de' MMM 'de' yyyy", PT_BR);
-        return new java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(here, thisYear ? "EEEdMMM" : "dMMMyyyy"), here);
+        if ("pt".equals(here.getLanguage())) return new java.text.SimpleDateFormat(portuguese, PT_BR);
+        return new java.text.SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(here, skeleton), here);
     }
 
     /** "Hoje", "Ontem" or "seg., 7 de dez." centred between the messages of two days. */
@@ -5568,7 +5570,7 @@ public final class MainActivity extends Activity {
             if (row != null && !row.error.isEmpty() && !row.pending()) state += ". " + row.error + ".";
         } else if (row.state == Store.RADIO_ON) {
             state = getString(R.string.contact_state_on_radio) + (row.radioFavorite ? " · " + getString(R.string.contact_state_radio_favorite) : "")
-                    + (row.seen > 0 ? " · " + getString(R.string.contact_state_checked_at, new java.text.SimpleDateFormat("dd/MM HH:mm", PT_BR).format(new Date(row.seen))) : "");
+                    + (row.seen > 0 ? " · " + getString(R.string.contact_state_checked_at, localDate("dd/MM HH:mm", "ddMMHHmm").format(new Date(row.seen))) : "");
             color = ACCENT;
         } else state = row.state == Store.RADIO_PENDING_ADD ? getString(R.string.contact_state_pending_add) : getString(R.string.contact_state_pending_remove);
         if (row != null && row.wantFavorite >= 0 && (row.wantFavorite == 1) != row.radioFavorite) {
@@ -5743,7 +5745,7 @@ public final class MainActivity extends Activity {
             if (days == 0) return DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(node.heard));
             if (days == 1) return getString(R.string.contact_seen_yesterday_short);
         }
-        return new java.text.SimpleDateFormat("dd/MM", PT_BR).format(new Date(node.heard));
+        return localDate("dd/MM", "ddMM").format(new Date(node.heard));
     }
 
     /** Above an open private conversation with someone who does not use Mesh Unity: what is missing, and the invite. */
@@ -5922,8 +5924,8 @@ public final class MainActivity extends Activity {
         int days = now.get(java.util.Calendar.DAY_OF_YEAR) - then.get(java.util.Calendar.DAY_OF_YEAR);
         if (sameYear && days == 0) return getString(R.string.contact_seen_at, time);
         if (sameYear && days == 1) return getString(R.string.contact_seen_yesterday_at, time);
-        if (sameYear) return getString(R.string.contact_seen_on, new java.text.SimpleDateFormat("dd 'de' MMM, HH:mm", PT_BR).format(new Date(heard)));
-        return getString(R.string.contact_seen_on, new java.text.SimpleDateFormat("dd.MM.yy, HH:mm", PT_BR).format(new Date(heard)));
+        if (sameYear) return getString(R.string.contact_seen_on, localDate("dd 'de' MMM, HH:mm", "ddMMMHHmm").format(new Date(heard)));
+        return getString(R.string.contact_seen_on, localDate("dd.MM.yy, HH:mm", "ddMMyyHHmm").format(new Date(heard)));
     }
 
     /**
@@ -6797,7 +6799,7 @@ public final class MainActivity extends Activity {
                 long millis = (long) packets * active.pacingMs();
                 String kb = String.format(Locale.ROOT, "%.1f", bytes / 1024d).replace('.', ',');
                 TextView option = options.get(i);
-                option.setText(getResources().getQuantityString(R.plurals.media_size_option, packets, ImagePrep.SIZE_NAMES[i], kb, packets, etaText(millis)));
+                option.setText(getResources().getQuantityString(R.plurals.media_size_option, packets, getString(new int[]{R.string.media_size_light, R.string.media_size_normal, R.string.media_size_detailed}[i]), kb, packets, etaText(millis)));
                 boolean on = i == chosen[0];
                 option.setBackground(ripple(shape(on ? RAISED : BG, on ? ACCENT : LINE, 12)));
                 option.setTextColor(on ? ACCENT : TEXT);
@@ -7838,8 +7840,8 @@ public final class MainActivity extends Activity {
         int previousY = body.getChildCount() != 0 && body.getChildAt(0) instanceof ScrollView ? body.getChildAt(0).getScrollY() : 0;
         body.removeAllViews();
         LinearLayout content = formFields();
-        content.addView(label("Conexões", 23, TEXT, true));
-        content.addView(label("Escolha como o telefone fala com cada rádio: Bluetooth, Wi-Fi ou USB.", 13, DIM, false));
+        content.addView(label(getString(R.string.tab_connections), 23, TEXT, true));
+        content.addView(label(getString(R.string.conn_intro), 13, DIM, false));
         for (Wire.Network net : Wire.Network.values()) {
             RadioSession connected = radio(net);
             LinearLayout card = card();
@@ -7860,16 +7862,16 @@ public final class MainActivity extends Activity {
                 // Which connected radio feeds the header (charge, voltage and activity bar).
                 RadioSession shown = headerSession();
                 boolean onTop = shown != null && shown.network == net;
-                TextView top = label(onTop ? "✓ No topo" : "Mostrar no topo", 12, onTop ? ON_ACCENT : networkColor, true);
+                TextView top = label(onTop ? getString(R.string.conn_on_top) : getString(R.string.conn_show_on_top), 12, onTop ? ON_ACCENT : networkColor, true);
                 top.setPadding(dp(10), dp(5), dp(10), dp(6));
                 top.setBackground(onTop ? shape(networkColor, networkColor, 14)
                         : ripple(shape(0x00000000, withAlpha(networkColor, .5f), 14)));
-                top.setContentDescription(onTop ? "Dados deste rádio no topo da tela" : "Mostrar os dados deste rádio no topo da tela");
+                top.setContentDescription(onTop ? getString(R.string.conn_on_top_cd) : getString(R.string.conn_show_on_top_cd));
                 if (!onTop) top.setOnClickListener(v -> showInHeader(net));
                 radioHeading.addView(top);
             }
             card.addView(radioHeading);
-            String text = connected == null ? "Desconectado" : connected.status;
+            String text = connected == null ? getString(R.string.conn_disconnected) : connected.status;
             if (connected != null && !connected.deviceName.isEmpty()) text += " · " + connected.deviceName;
             if (connected != null && !connected.firmware.isEmpty()) text += " · " + connected.firmware;
             card.addView(label(text, 14, connected == null ? DIM : connected.stopped ? RECORDING : networkColor, false));
@@ -7877,12 +7879,11 @@ public final class MainActivity extends Activity {
             MeshService.PinFailure pinFailure = mesh == null ? null : mesh.pinFailure(net);
             if (pinFailure != null) {
                 card.addView(label(pinFailure.handedToSystem
-                        ? "Pareamento apagado: pareie o rádio na tela de Bluetooth do Android e digite o PIN. O app conecta sozinho depois."
-                        : (pinFailure.stale ? "O pareamento salvo não confere com o rádio" : "PIN do Bluetooth recusado")
-                                + (pinFailure.detail == null || pinFailure.detail.isEmpty() || connected != null && pinFailure.detail.equals(connected.status)
-                                        ? "" : ": " + pinFailure.detail)
-                                + ". A reconexão automática parou para o Android não pedir o PIN de novo.", 13, RECORDING, false));
-                addOption(card, action("Redefinir PIN", true, () -> resetPin(net)));
+                        ? getString(R.string.conn_pairing_deleted)
+                        : getString(R.string.conn_pin_stopped, pinFailure.stale ? getString(R.string.conn_pairing_mismatch) : getString(R.string.conn_pin_refused),
+                                pinFailure.detail == null || pinFailure.detail.isEmpty() || connected != null && pinFailure.detail.equals(connected.status)
+                                        ? "" : ": " + pinFailure.detail), 13, RECORDING, false));
+                addOption(card, action(getString(R.string.setup_pin_reset), true, () -> resetPin(net)));
             }
             String reconnect = mesh == null ? null : mesh.reconnectStatus(net);
             if (reconnect != null) {
@@ -7893,7 +7894,7 @@ public final class MainActivity extends Activity {
                 TextView detail = label(reconnect + "\n" + mesh.lastEndpointLabel(net), 13, TEXT, false);
                 detail.setPadding(dp(8), 0, dp(8), 0);
                 waiting.addView(detail, new LinearLayout.LayoutParams(0, -2, 1));
-                waiting.addView(action("Parar", false, () -> mesh.cancelReconnect(net)));
+                waiting.addView(action(getString(R.string.conn_stop), false, () -> mesh.cancelReconnect(net)));
                 card.addView(waiting);
             }
             // Segmented transport selector with symbols only, as in the reference; the last one used is marked.
@@ -7906,26 +7907,26 @@ public final class MainActivity extends Activity {
             transport(transports, R.drawable.ic_usb, "USB", endpoint.startsWith("usb|"), networkColor, () -> usb(net));
             addOption(card, transports);
             if (connected != null && !connected.stopped) {
-                addOption(card, action("Desligar", false, () -> {
+                addOption(card, action(getString(R.string.conn_disconnect), false, () -> {
                     mesh.disconnect(net);
-                    say(net.title + " desligado · o app só reconecta quando você pedir ou ao reiniciar o app");
+                    say(getString(R.string.conn_disconnected_toast, net.title));
                 }));
             } else if (reconnect == null && mesh != null && !mesh.lastEndpointLabel(net).isEmpty()) {
-                addOption(card, action("Reconectar · " + mesh.lastEndpointLabel(net), false, () -> mesh.reconnectByUser(net)));
+                addOption(card, action(getString(R.string.conn_reconnect_to, mesh.lastEndpointLabel(net)), false, () -> mesh.reconnectByUser(net)));
             }
-            if (connected != null && connected.ready) addOption(card, action("Identidade e QR code", false, () -> radioIdentity(net)));
+            if (connected != null && connected.ready) addOption(card, action(getString(R.string.conn_identity), false, () -> radioIdentity(net)));
             if (mesh != null) {
                 int[] slots = mesh.radioSlots(net), pending = mesh.radioPending(net);
-                if (slots != null) card.addView(label("Contatos no rádio: " + slots[0] + " de " + (slots[2] == 1 ? "≈" : "") + slots[1]
-                        + (pending[0] > 0 ? " · " + pending[0] + " aguardando gravação" : ""), 13, DIM, false));
-                else if (pending[0] > 0) card.addView(label(pending[0] + " alterações de contatos aguardando este rádio", 13, BLUE, false));
-                if (pending[1] > 0) card.addView(label(pending[1] + " alterações de contatos falharam: " + mesh.radioPendingError(net), 13, RECORDING, false));
+                if (slots != null) card.addView(label(getString(R.string.conn_radio_contacts, slots[0], (slots[2] == 1 ? "≈" : ""), slots[1],
+                        (pending[0] > 0 ? " · " + getString(R.string.conn_awaiting_write, pending[0]) : "")), 13, DIM, false));
+                else if (pending[0] > 0) card.addView(label(getResources().getQuantityString(R.plurals.conn_changes_waiting, pending[0], pending[0]), 13, BLUE, false));
+                if (pending[1] > 0) card.addView(label(getResources().getQuantityString(R.plurals.conn_changes_failed, pending[1], pending[1], mesh.radioPendingError(net)), 13, RECORDING, false));
             }
             content.addView(card, spaced(-2));
         }
         LinearLayout moved = card();
-        moved.addView(label("Os nós ouvidos pela malha ficam em Contatos → Contatos descobertos.", 13, DIM, false));
-        addOption(moved, action("Abrir contatos descobertos", false, () -> { openPage(1); showDiscovered(true); }));
+        moved.addView(label(getString(R.string.conn_discovered_moved), 13, DIM, false));
+        addOption(moved, action(getString(R.string.conn_open_discovered), false, () -> { openPage(1); showDiscovered(true); }));
         content.addView(moved, spaced(-2));
         ScrollView view = scroll(content);
         body.addView(view, new LinearLayout.LayoutParams(-1, -1));
@@ -7934,7 +7935,7 @@ public final class MainActivity extends Activity {
 
     private void transport(LinearLayout parent, int icon, String name, boolean last, int color, Runnable open) {
         ImageButton button = iconAction(icon, name, last ? color : TEXT, last ? RAISED : PANEL, open);
-        button.setContentDescription(name + (last ? " · última conexão" : ""));
+        button.setContentDescription(last ? getString(R.string.conn_last_used, name) : name);
         button.setBackground(ripple(shape(last ? RAISED : PANEL, last ? LINE : PANEL, 20)));
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, dp(46), 1);
         size.setMargins(dp(2), 0, dp(2), 0);
@@ -7942,7 +7943,7 @@ public final class MainActivity extends Activity {
     }
 
     private void beginSession() {
-        if (mesh == null) throw new IllegalStateException("Serviço de rádio carregando");
+        if (mesh == null) throw new IllegalStateException(getString(R.string.conn_service_loading));
         startForegroundService(new Intent(this, MeshService.class));
     }
 
@@ -7953,14 +7954,14 @@ public final class MainActivity extends Activity {
     private void tcp(Wire.Network net) {
         LinearLayout fields = formFields();
         fields.addView(label(net == Wire.Network.MESHTASTIC
-                ? "Rádios Meshtastic com Wi-Fi ligado aparecem abaixo. Também é possível digitar o IP."
-                : "Digite o IP do rádio MeshCore Companion Wi-Fi ou de uma ponte serial na rede local.", 14, DIM, false));
-        EditText host = field("IP ou nome local", prefs.getString(net.name() + ":host", ""));
-        EditText port = number("Porta TCP", prefs.getInt(net.name() + ":port", net == Wire.Network.MESHTASTIC ? 4403 : 5000));
+                ? getString(R.string.conn_tcp_mt)
+                : getString(R.string.conn_tcp_mc), 14, DIM, false));
+        EditText host = field(getString(R.string.conn_host_hint), prefs.getString(net.name() + ":host", ""));
+        EditText port = number(getString(R.string.conn_tcp_port), prefs.getInt(net.name() + ":port", net == Wire.Network.MESHTASTIC ? 4403 : 5000));
         android.net.nsd.NsdManager nsd = net == Wire.Network.MESHTASTIC ? getSystemService(android.net.nsd.NsdManager.class) : null;
         android.net.nsd.NsdManager.DiscoveryListener[] listener = new android.net.nsd.NsdManager.DiscoveryListener[1];
         if (nsd != null) {
-            TextView note = label("Procurando na rede Wi-Fi…", 13, DIM, false);
+            TextView note = label(getString(R.string.conn_searching_wifi), 13, DIM, false);
             fields.addView(note);
             LinearLayout found = column();
             fields.addView(found);
@@ -7969,7 +7970,7 @@ public final class MainActivity extends Activity {
                 @Override public void onServiceFound(android.net.nsd.NsdServiceInfo service) {
                     runOnUiThread(() -> {
                         if (isDestroyed() || !seen.add(service.getServiceName())) return;
-                        note.setText("Toque em um rádio para preencher o endereço");
+                        note.setText(getString(R.string.conn_tap_radio_fill));
                         found.addView(action("📶  " + service.getServiceName(), false, () -> resolveRadio(nsd, service, host, port)));
                     });
                 }
@@ -7977,16 +7978,16 @@ public final class MainActivity extends Activity {
                 @Override public void onDiscoveryStarted(String type) { }
                 @Override public void onDiscoveryStopped(String type) { }
                 @Override public void onStartDiscoveryFailed(String type, int error) {
-                    runOnUiThread(() -> note.setText("Busca na rede indisponível (" + error + ")"));
+                    runOnUiThread(() -> note.setText(getString(R.string.conn_search_unavailable_code, error)));
                 }
                 @Override public void onStopDiscoveryFailed(String type, int error) { }
             };
             try { nsd.discoverServices("_meshtastic._tcp", android.net.nsd.NsdManager.PROTOCOL_DNS_SD, listener[0]); }
-            catch (RuntimeException error) { note.setText("Busca na rede indisponível"); listener[0] = null; }
+            catch (RuntimeException error) { note.setText(getString(R.string.conn_search_unavailable)); listener[0] = null; }
         }
         fields.addView(host); fields.addView(port);
-        AlertDialog dialog = new FitDialog(this).setTitle(net.title + " via Wi-Fi").setView(scroll(fields))
-                .setNegativeButton("Cancelar", null).setPositiveButton("Conectar", null).create();
+        AlertDialog dialog = new FitDialog(this).setTitle(getString(R.string.conn_via_wifi, net.title)).setView(scroll(fields))
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.conn_connect), null).create();
         dialog.setOnDismissListener(d -> {
             if (nsd != null && listener[0] != null) {
                 try { nsd.stopServiceDiscovery(listener[0]); } catch (RuntimeException ignored) { }
@@ -7995,7 +7996,7 @@ public final class MainActivity extends Activity {
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
                 String address = host.getText().toString().trim();
-                if (address.isEmpty()) throw new IllegalArgumentException("Informe o IP ou o nome do dispositivo");
+                if (address.isEmpty()) throw new IllegalArgumentException(getString(R.string.conn_enter_host));
                 int selected = bounded(port.getText().toString(), 1, 65535);
                 beginSession();
                 prefs.edit().putString(net.name() + ":host", address).putInt(net.name() + ":port", selected).apply();
@@ -8011,7 +8012,7 @@ public final class MainActivity extends Activity {
         try {
             nsd.resolveService(service, new android.net.nsd.NsdManager.ResolveListener() {
                 @Override public void onResolveFailed(android.net.nsd.NsdServiceInfo info, int error) {
-                    runOnUiThread(() -> say("Não foi possível obter o endereço (" + error + ")"));
+                    runOnUiThread(() -> say(getString(R.string.conn_resolve_failed, error)));
                 }
                 @Override public void onServiceResolved(android.net.nsd.NsdServiceInfo info) {
                     runOnUiThread(() -> {
@@ -8021,22 +8022,22 @@ public final class MainActivity extends Activity {
                     });
                 }
             });
-        } catch (RuntimeException error) { say("Resolução já em andamento; tente de novo"); }
+        } catch (RuntimeException error) { say(getString(R.string.conn_resolve_busy)); }
     }
 
     private void usb(Wire.Network net) {
         UsbManager manager = getSystemService(UsbManager.class);
         List<UsbDevice> devices = new ArrayList<>();
         for (UsbDevice device : manager.getDeviceList().values()) if (RadioLink.Usb.supported(device)) devices.add(device);
-        if (devices.isEmpty()) { say("Nenhum dispositivo USB CDC-ACM ou CP210x detectado"); return; }
+        if (devices.isEmpty()) { say(getString(R.string.conn_no_usb)); return; }
         String[] titles = new String[devices.size()];
         for (int i = 0; i < devices.size(); i++) {
             UsbDevice dev = devices.get(i);
             titles[i] = (dev.getProductName() == null ? "USB serial" : dev.getProductName()) + " · " + dev.getDeviceId();
         }
         new FitDialog(this).setTitle("USB · " + net.title).setItems(titles, (dialog, index) -> {
-            EditText baud = number("Velocidade serial", prefs.getInt(net.name() + ":baud", 115200));
-            form("Velocidade em baud", baud, "Conectar", () -> {
+            EditText baud = number(getString(R.string.conn_serial_speed), prefs.getInt(net.name() + ":baud", 115200));
+            form(getString(R.string.conn_baud_title), baud, getString(R.string.conn_connect), () -> {
                 UsbDevice device = devices.get(index);
                 int value = bounded(baud.getText().toString(), 1200, 2000000);
                 prefs.edit().putInt(net.name() + ":baud", value).apply();
@@ -8050,7 +8051,7 @@ public final class MainActivity extends Activity {
                     manager.requestPermission(device, reply);
                 }
             });
-        }).setNegativeButton("Cancelar", null).show();
+        }).setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 
     private final BroadcastReceiver usbReceiver = new BroadcastReceiver() {
@@ -8062,7 +8063,7 @@ public final class MainActivity extends Activity {
                 if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
                     beginSession();
                     mesh.connectUsb(usbNetwork, device, usbBaud);
-                } else say("Permissão USB recusada");
+                } else say(getString(R.string.conn_usb_denied));
             } catch (RuntimeException error) { say(error.getMessage()); }
             usbNetwork = null;
             expectedUsb = null;
@@ -8079,22 +8080,22 @@ public final class MainActivity extends Activity {
             return;
         }
         BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
-        if (adapter == null || !adapter.isEnabled()) { say("Ative o Bluetooth para procurar rádios"); return; }
+        if (adapter == null || !adapter.isEnabled()) { say(getString(R.string.conn_enable_bt)); return; }
         stopScan();
         ArrayList<BluetoothDevice> found = new ArrayList<>();
         ArrayList<String> names = new ArrayList<>();
         ArrayAdapter<String> labels = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, new ArrayList<>());
         LinearLayout content = formFields();
-        TextView note = label("Procurando dispositivos BLE…", 14, DIM, false);
+        TextView note = label(getString(R.string.conn_searching_ble), 14, DIM, false);
         content.addView(note);
         ListView choices = new ListView(this);
         choices.setAdapter(labels);
         content.addView(choices, new LinearLayout.LayoutParams(-1, dp(235)));
         AlertDialog dialog = new FitDialog(this).setTitle("BLE · " + net.title).setView(content)
-                .setNeutralButton("Endereço manual", (d, i) -> {
+                .setNeutralButton(getString(R.string.conn_manual_address), (d, i) -> {
                     EditText address = field("AA:BB:CC:DD:EE:FF", "");
-                    form("Endereço BLE", address, "Conectar", () -> connectBle(net, adapter.getRemoteDevice(address.getText().toString().trim().toUpperCase(Locale.ROOT)), null));
-                }).setNegativeButton("Cancelar", null).create();
+                    form(getString(R.string.conn_ble_address), address, getString(R.string.conn_connect), () -> connectBle(net, adapter.getRemoteDevice(address.getText().toString().trim().toUpperCase(Locale.ROOT)), null));
+                }).setNegativeButton(getString(R.string.action_cancel), null).create();
         choices.setOnItemClickListener((parent, view, index, id) -> {
             dialog.dismiss();
             try { connectBle(net, found.get(index), names.get(index)); } catch (RuntimeException e) { say(e.getMessage()); }
@@ -8102,7 +8103,7 @@ public final class MainActivity extends Activity {
         dialog.setOnDismissListener(d -> stopScan());
         dialog.show();
         activeScanner = adapter.getBluetoothLeScanner();
-        if (activeScanner == null) { note.setText("Bluetooth indisponível"); return; }
+        if (activeScanner == null) { note.setText(getString(R.string.conn_bt_unavailable)); return; }
         activeScan = new ScanCallback() {
             @Override public void onScanResult(int type, ScanResult result) {
                 if (!dialog.isShowing()) return;
@@ -8118,7 +8119,7 @@ public final class MainActivity extends Activity {
                         + (result.getRssi() != 0 ? " · " + result.getRssi() + " dBm" : ""));
             }
 
-            @Override public void onScanFailed(int code) { note.setText("Falha na busca BLE (" + code + ")"); }
+            @Override public void onScanFailed(int code) { note.setText(getString(R.string.conn_ble_failed, code)); }
         };
         // The hardware filter keeps phones, headsets and watches out; isLoraRadio() checks again in software.
         List<android.bluetooth.le.ScanFilter> filters = new ArrayList<>();
@@ -8130,12 +8131,12 @@ public final class MainActivity extends Activity {
             if (net == Wire.Network.MESHTASTIC) activeScanner.startScan(filters, settings, activeScan);
             else activeScanner.startScan(null, settings, activeScan);
         }
-        catch (RuntimeException e) { note.setText("Permissão ou adaptador BLE indisponível"); }
+        catch (RuntimeException e) { note.setText(getString(R.string.conn_ble_unavailable)); }
         ScanCallback scan = activeScan;
         handler.postDelayed(() -> {
             if (activeScan == scan) {
                 stopScan();
-                note.setText(found.isEmpty() ? "Nenhum rádio apareceu. Confira o firmware e o emparelhamento." : "Selecione o rádio a conectar.");
+                note.setText(found.isEmpty() ? getString(R.string.conn_none_found) : getString(R.string.conn_select_radio));
             }
         }, 12000);
     }
@@ -8173,7 +8174,7 @@ public final class MainActivity extends Activity {
             int denied = 0;
             for (int state : grants) if (state != PackageManager.PERMISSION_GRANTED) denied++;
             if (mesh != null) { mesh.powerSettingsChanged(); mesh.resumeSessions(); }
-            if (denied > 0) say(denied + (denied == 1 ? " permissão recusada" : " permissões recusadas") + " · revise em Ajustes › Aplicativo › Permissões");
+            if (denied > 0) say(getResources().getQuantityString(R.plurals.conn_permissions_denied, denied, denied));
             nextStartupStep();
             if (page == 3) drawPage();
             return;
@@ -8181,28 +8182,28 @@ public final class MainActivity extends Activity {
         if (request == MAP_LOCATION_PERMISSION) {
             if (page == 2) {
                 if (canShowMapLocation()) showMyLocation();
-                else mapMessage("Permita a localização para mostrar sua posição");
+                else mapMessage(getString(R.string.conn_allow_location_show));
             }
             return;
         }
         if (request == SHARE_LOCATION_PERMISSION) {
             if (canShowMapLocation()) locationSource();
-            else say("Permita a localização para compartilhar sua posição");
+            else say(getString(R.string.conn_allow_location_share));
             return;
         }
         if (request == GPS_PERMISSION) {
             if (mesh != null) mesh.powerSettingsChanged();
-            if (!canShowMapLocation()) say("Sem permissão de localização o GPS do smartphone não é enviado");
+            if (!canShowMapLocation()) say(getString(R.string.conn_gps_not_sent));
             return;
         }
         if (request != BLE_PERMISSION && request != MIC_PERMISSION) return;
         if (grants.length == 0) return;
         for (int state : grants) if (state != PackageManager.PERMISSION_GRANTED) {
-            say("Permissão necessária para esta ação");
+            say(getString(R.string.conn_permission_needed));
             return;
         }
         if (request == BLE_PERMISSION && permissionNetwork != null) scan(permissionNetwork);
-        if (request == MIC_PERMISSION) say("Microfone liberado · segure o botão para gravar");
+        if (request == MIC_PERMISSION) say(getString(R.string.conn_mic_allowed));
     }
 
     private void mapPage() {
@@ -9253,7 +9254,7 @@ public final class MainActivity extends Activity {
         LinearLayout details = column();
         details.setPadding(0, dp(10), 0, 0);
         // Day and month only, as in "06/12 17:56:02": the year adds width and nothing to a message path.
-        DateFormat full = new java.text.SimpleDateFormat("dd/MM HH:mm:ss", PT_BR);
+        DateFormat full = localDate("dd/MM HH:mm:ss", "ddMMHHmmss");
         double total = 0;
         boolean measured = false;
         for (int i = 1; i < stops.size(); i++) if (stops.get(i).placed() && stops.get(i - 1).placed()) { total += km(stops.get(i - 1).node, stops.get(i).node); measured = true; }
@@ -10161,41 +10162,40 @@ public final class MainActivity extends Activity {
             Store.Node snapshot = cotNode;
             cotNode = null;
             try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                if (out == null) throw new IOException("Arquivo indisponível");
+                if (out == null) throw new IOException(getString(R.string.media_file_unavailable));
                 Cot.point(snapshot, out);
-                say("Arquivo CoT exportado");
+                say(getString(R.string.radio_cot_exported));
             } catch (IOException e) { say(e.getMessage()); }
         }
     }
 
     private void lyraOptions() {
-        modelDialog("Lyra v2", "Codec de voz do Google a 3,2 kbps, até 20 segundos por áudio. "
-                + "Quem recebe precisa do Mesh Unity e do pacote Lyra para ouvir. "
-                + (lyra.installed() ? "Modelo instalado." : "Importe o pacote .zip do modelo para ativar."), lyra.installed(), LYRA_FILE);
+        modelDialog("Lyra v2", getString(R.string.radio_lyra_about,
+                getString(lyra.installed() ? R.string.media_model_installed : R.string.radio_lyra_import_hint)), lyra.installed(), LYRA_FILE);
     }
 
     private void modelDialog(String title, String message, boolean installed, int request) {
-        if (importingModel) { say("Importando modelo de voz…"); return; }
+        if (importingModel) { say(getString(R.string.radio_importing_voice_model)); return; }
         new FitDialog(this).setTitle(title).setMessage(message)
-                .setPositiveButton(installed ? "Trocar modelo" : "Importar modelo", (dialog, which) ->
+                .setPositiveButton(getString(installed ? R.string.media_change_model : R.string.media_import_model), (dialog, which) ->
                         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/zip")
                                 .addCategory(Intent.CATEGORY_OPENABLE), request))
-                .setNegativeButton("Fechar", null).show();
+                .setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     private void importModel(Uri uri) {
         if (importingModel) return;
         importingModel = true;
         String name = "Lyra";
-        say("Importando o modelo " + name + "…");
+        say(getString(R.string.radio_importing_model, name));
         tasks.execute(() -> {
             String result;
             try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-                if (input == null) throw new IOException("Arquivo indisponível");
+                if (input == null) throw new IOException(getString(R.string.media_file_unavailable));
                 lyra.install(input);
-                result = "Modelo " + name + " instalado";
+                result = getString(R.string.radio_model_installed, name);
             } catch (IOException | RuntimeException | LinkageError error) {
-                result = "Modelo " + name + " não instalado · " + error.getMessage();
+                result = getString(R.string.radio_model_not_installed, name, error.getMessage());
             }
             String message = result;
             runOnUiThread(() -> {
@@ -10244,14 +10244,14 @@ public final class MainActivity extends Activity {
 
     private void pickTheme() {
         String[] values = {"system", "light", "dark"};
-        String[] names = {"Sistema", "Claro", "Escuro"};
+        String[] names = {getString(R.string.radio_theme_system), getString(R.string.radio_theme_light), getString(R.string.radio_theme_dark)};
         int selected = java.util.Arrays.asList(values).indexOf(prefs.getString("theme", "dark"));
-        new FitDialog(this).setTitle("Aparência").setSingleChoiceItems(names, selected, (dialog, i) -> {
+        new FitDialog(this).setTitle(getString(R.string.radio_appearance)).setSingleChoiceItems(names, selected, (dialog, i) -> {
             dialog.dismiss();
             if (i == selected) return;
             prefs.edit().putString("theme", values[i]).apply();
             recreate();
-        }).setNegativeButton("Cancelar", null).show();
+        }).setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 
     // ---- Settings: sections in the reference layout ------------------------------------------------------
@@ -10279,7 +10279,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(BG);
         LinearLayout bar = row();
         bar.setPadding(dp(4), dp(6), dp(8), dp(4));
-        bar.addView(iconAction(R.drawable.ic_back, "Voltar", TEXT, BG, dialog::dismiss), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        bar.addView(iconAction(R.drawable.ic_back, getString(R.string.action_back), TEXT, BG, dialog::dismiss), new LinearLayout.LayoutParams(dp(48), dp(48)));
         TextView heading = label(title, 19, TEXT, true);
         heading.setPadding(dp(8), 0, 0, 0);
         bar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
@@ -10323,13 +10323,13 @@ public final class MainActivity extends Activity {
             RadioSession live = radio(device.network);
             if (live != device && live != null && live.ready && live.self.equals(device.self)) {
                 shown.dialog.dismiss();
-                say("O rádio reconectou: a tela foi atualizada com o que está gravado nele");
+                say(getString(R.string.radio_reconnected_screen_updated));
                 radioScreen(live, open);
                 return;
             }
             if (!warned[0] && (live != device || !device.ready)) {
                 warned[0] = true;
-                say("O rádio desconectou (reinício após a alteração?). A tela volta sozinha quando ele reconectar.");
+                say(getString(R.string.radio_disconnected_screen_waits));
             }
             shown.body.postDelayed(watch[0], 500);
         };
@@ -10349,7 +10349,7 @@ public final class MainActivity extends Activity {
         return tab == TAB_MESHTASTIC ? Wire.Network.MESHTASTIC : tab == TAB_MESHCORE ? Wire.Network.MESHCORE : null;
     }
 
-    private static String tabTitle(int tab) { return tab == TAB_APP ? "Aplicativo" : tabNetwork(tab).title; }
+    private String tabTitle(int tab) { return tab == TAB_APP ? getString(R.string.radio_tab_app) : tabNetwork(tab).title; }
 
     /**
      * Colours of a radio tab, after the protocols' own sites: meshtastic.org (green #67EA94 on near-black and
@@ -10431,8 +10431,8 @@ public final class MainActivity extends Activity {
         body.addView(settingsRoot, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout top = column();
         top.setPadding(dp(14), 0, dp(14), dp(4));
-        top.addView(label("Ajustes", 23, TEXT, true));
-        EditText search = field("Buscar em todas as abas", settingsQuery);
+        top.addView(label(getString(R.string.tab_settings), 23, TEXT, true));
+        EditText search = field(getString(R.string.radio_search_all_tabs), settingsQuery);
         search.setBackground(shape(PANEL, PANEL, 24));
         search.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0);
         search.setCompoundDrawableTintList(ColorStateList.valueOf(DIM));
@@ -10478,7 +10478,7 @@ public final class MainActivity extends Activity {
         chip.setGravity(Gravity.CENTER);
         chip.setPadding(dp(6), dp(9), dp(6), dp(9));
         chip.setBackground(ripple(shape(chosen ? colors[1] : PANEL, chosen ? brand : PANEL, 20)));
-        chip.setContentDescription("Ajustes · " + tabTitle(tab));
+        chip.setContentDescription(getString(R.string.radio_settings_tab_desc, tabTitle(tab)));
         chip.setSelected(chosen);
         chip.setOnClickListener(v -> {
             if (!settingsQuery.trim().isEmpty()) { settingsQuery = ""; settingsTab = -1; }
@@ -10514,7 +10514,7 @@ public final class MainActivity extends Activity {
         void view(View view) { if (!searching()) list.addView(view, spaced(-2)); }
 
         void row(int icon, int ink, String title, String detail, boolean enabled, Runnable open) {
-            if (searching() && !sortKey(title + " " + detail + " " + (net == null ? "Aplicativo" : net.title))
+            if (searching() && !sortKey(title + " " + detail + " " + (net == null ? getString(R.string.radio_tab_app) : net.title))
                     .toLowerCase(PT_BR).contains(query)) return;
             count++;
             settingRow(list, net, icon, ink, title, detail, enabled, () -> inPalette(net, open));
@@ -10548,7 +10548,7 @@ public final class MainActivity extends Activity {
             });
         }
         if (settingsContent.getChildCount() == 0) {
-            TextView none = label("Nenhum ajuste encontrado", 14, DIM, false);
+            TextView none = label(getString(R.string.radio_no_setting_found), 14, DIM, false);
             none.setPadding(dp(20), dp(16), dp(20), dp(16));
             settingsContent.addView(none);
         }
@@ -10568,83 +10568,81 @@ public final class MainActivity extends Activity {
             String last = prefs.getString(p + "last-config", "");
             if (!last.isEmpty()) {
                 LinearLayout card = card();
-                card.addView(label("Última configuração conhecida · somente leitura", 14, ACCENT, true));
+                card.addView(label(getString(R.string.radio_last_config_title), 14, ACCENT, true));
                 card.addView(label(last, 13, DIM, false));
-                card.addView(label("Os ajustes gravados no rádio voltam a ficar editáveis quando ele conectar. Perfil de energia, "
-                        + "bateria e posição podem ser alterados agora.", 12, DIM, false));
+                card.addView(label(getString(R.string.radio_last_config_hint), 12, DIM, false));
                 entries.view(card);
             }
         }
 
         // Only what is written to the radio, changes what it sends on the mesh, or describes its hardware.
         // How the app itself behaves with this radio (reconnection, audio relay, node list) is in Aplicativo.
-        entries.header("Identidade");
-        entries.row(R.drawable.ic_tab_contacts, TEXT, "Usuário", meshtastic ? "Nome público, nome curto e identificação"
-                : "Nome anunciado na malha", connected, () -> radioScreen(device, this::userSettings));
+        entries.header(getString(R.string.radio_header_identity));
+        entries.row(R.drawable.ic_tab_contacts, TEXT, getString(R.string.radio_row_user), getString(meshtastic ? R.string.radio_row_user_detail_mt
+                : R.string.radio_row_user_detail_mc), connected, () -> radioScreen(device, this::userSettings));
         // SecurityConfig and the node keys (PKC) exist from Meshtastic firmware 2.5 on.
         boolean security = !meshtastic || hw.firmware(2, 5, 0);
-        entries.row(R.drawable.ic_shield, TEXT, "Segurança", !security ? "Requer firmware 2.5 ou mais novo (este: " + hw.firmware + ")"
-                : meshtastic && !hw.show(hw.pkc) ? "Sem chaves neste firmware · acesso ao rádio"
-                : "Chave pública, QR code e chave privada", connected && security, () -> radioScreen(device, this::securitySettings));
+        entries.row(R.drawable.ic_shield, TEXT, getString(R.string.radio_row_security), !security ? getString(R.string.radio_row_security_old_firmware, hw.firmware)
+                : meshtastic && !hw.show(hw.pkc) ? getString(R.string.radio_row_security_no_keys)
+                : getString(R.string.radio_row_security_detail), connected && security, () -> radioScreen(device, this::securitySettings));
 
-        entries.header("Rádio e malha");
-        entries.row(R.drawable.ic_antenna, TEXT, "LoRa", meshtastic ? "Região, preset, limite de saltos e potência"
-                : "Frequência, largura de banda, SF, CR e potência", connected, () -> radioScreen(device, this::loraSettings));
-        if (meshtastic) entries.row(R.drawable.ic_route, TEXT, "Saltos por mensagem", "Mínimo " + prefs.getInt(p + "hop-min", 1)
-                + " · máximo " + prefs.getInt(p + "hop-max", 3) + " · ajustado pela distância do destino", true, () -> hopScreen(net));
-        entries.row(R.drawable.ic_list, TEXT, "Canais", "Nomes e chaves dos canais do rádio", connected, () -> radioScreen(device, this::channelSettings));
-        if (meshtastic) entries.row(R.drawable.ic_device, TEXT, "Função na malha", "Função do nó, retransmissão e intervalo de anúncio",
+        entries.header(getString(R.string.radio_header_radio_mesh));
+        entries.row(R.drawable.ic_antenna, TEXT, "LoRa", getString(meshtastic ? R.string.radio_row_lora_detail_mt
+                : R.string.radio_row_lora_detail_mc), connected, () -> radioScreen(device, this::loraSettings));
+        if (meshtastic) entries.row(R.drawable.ic_route, TEXT, getString(R.string.radio_row_hops), getString(R.string.radio_row_hops_detail,
+                prefs.getInt(p + "hop-min", 1), prefs.getInt(p + "hop-max", 3)), true, () -> hopScreen(net));
+        entries.row(R.drawable.ic_list, TEXT, getString(R.string.radio_row_channels), getString(R.string.radio_row_channels_detail), connected, () -> radioScreen(device, this::channelSettings));
+        if (meshtastic) entries.row(R.drawable.ic_device, TEXT, getString(R.string.radio_row_role), getString(R.string.radio_row_role_detail),
                 connected, () -> radioScreen(device, this::deviceSettings));
-        else entries.row(R.drawable.ic_device, TEXT, "Anúncios e contatos", "Contatos manuais, tipos adicionados sozinhos, localização e anúncio",
+        else entries.row(R.drawable.ic_device, TEXT, getString(R.string.radio_row_adverts), getString(R.string.radio_row_adverts_detail),
                 connected, () -> radioScreen(device, this::deviceSettings));
-        if (!meshtastic) entries.row(R.drawable.ic_route, TEXT, "Ajuste fino do rádio", "Fator de tempo no ar, atraso de recepção e confirmações extras",
+        if (!meshtastic) entries.row(R.drawable.ic_route, TEXT, getString(R.string.admin_tuning_title), getString(R.string.radio_row_tuning_detail),
                 connected, () -> radioScreen(device, this::meshCoreTuning));
 
         // Everything about consumption in one place: the app's energy profile, the radio's own power saving and its battery.
-        entries.header("Energia");
+        entries.header(getString(R.string.radio_header_energy));
         PowerPolicy.Plan plan = mesh != null ? mesh.plan(net) : PowerPolicy.Plan.load(MeshService.settings(prefs), p, false);
-        entries.row(R.drawable.ic_battery, TEXT, "Perfil de energia", plan.profile.title
-                + (plan.forced ? " (bateria do celular baixa)" : "") + " · potência, telemetria e GPS do rádio", true, () -> energyScreen(net));
-        if (meshtastic) entries.row(R.drawable.ic_power, TEXT, "Economia do rádio", connected
-                ? (device.mtSection(3).number(1) != 0 ? "Modo de economia ligado" : "Modo de economia desligado")
-                + (hw.known && !hw.esp32 && !hw.forced ? " · sem sono leve nesta placa" : "") + " · desligamento na bateria"
-                : "Modo de economia e desligamento na bateria", connected, () -> radioScreen(device, this::radioPowerSettings));
+        entries.row(R.drawable.ic_battery, TEXT, getString(R.string.radio_row_energy_profile), getString(plan.forced
+                ? R.string.radio_row_energy_profile_detail_forced : R.string.radio_row_energy_profile_detail, plan.profile.title), true, () -> energyScreen(net));
+        if (meshtastic) entries.row(R.drawable.ic_power, TEXT, getString(R.string.radio_row_saving), connected
+                ? getString(hw.known && !hw.esp32 && !hw.forced ? R.string.radio_row_saving_detail_no_sleep : R.string.radio_row_saving_detail,
+                getString(device.mtSection(3).number(1) != 0 ? R.string.radio_saving_mode_on : R.string.radio_saving_mode_off))
+                : getString(R.string.radio_row_saving_detail_off), connected, () -> radioScreen(device, this::radioPowerSettings));
         if (hw.show(hw.battery)) {
             PowerPolicy.BatteryProfile profile = mesh != null ? mesh.batteryProfile(net) : PowerPolicy.BatteryProfile.load(MeshService.settings(prefs), p, "");
             String mismatch = mesh == null ? null : mesh.batteryMismatch(net);
-            entries.row(R.drawable.ic_power, mismatch != null ? DANGER : TEXT, "Bateria do rádio", (mismatch != null ? "⚠ Confira a tecnologia · " : "")
+            entries.row(R.drawable.ic_power, mismatch != null ? DANGER : TEXT, getString(R.string.radio_row_radio_battery), (mismatch != null ? getString(R.string.radio_battery_check_technology) + " · " : "")
                     + PowerPolicy.BatteryProfile.shortName(profile.type)
                     + (profile.custom ? String.format(Locale.getDefault(), " · %.2f–%.2f V", profile.emptyVolts(), profile.fullVolts()) : "")
-                    + " · mínimo " + prefs.getInt(p + "battery-min", 15) + "%", true, () -> batteryScreen(net));
+                    + " · " + getString(R.string.radio_battery_minimum, prefs.getInt(p + "battery-min", 15)), true, () -> batteryScreen(net));
         }
-        entries.row(R.drawable.ic_battery, TEXT, "Bateria do celular", phoneSaverSummary(), true, this::phoneSaverScreen);
+        entries.row(R.drawable.ic_battery, TEXT, getString(R.string.radio_row_phone_battery), phoneSaverSummary(), true, this::phoneSaverScreen);
 
-        entries.header("Dispositivo");
+        entries.header(getString(R.string.radio_header_device));
         // MeshCore offers LED and buzzer only through firmware variables: with none, there is nothing to open.
         boolean alerts = meshtastic || !connected || !device.mcVarsRead || hw.forced
                 || !mcAlertVars(device, "led").isEmpty() || !mcAlertVars(device, "buzz").isEmpty();
-        entries.row(R.drawable.ic_bell, TEXT, "Avisos no dispositivo", alertsSummary(net, device, hw), connected && alerts, () -> radioScreen(device, this::deviceAlerts));
-        entries.row(R.drawable.ic_gps, TEXT, "Posição e GPS", gpsSummary(net), true, () -> positionSettings(net));
+        entries.row(R.drawable.ic_bell, TEXT, getString(R.string.radio_row_alerts), alertsSummary(net, device, hw), connected && alerts, () -> radioScreen(device, this::deviceAlerts));
+        entries.row(R.drawable.ic_gps, TEXT, getString(R.string.radio_row_position), gpsSummary(net), true, () -> positionSettings(net));
 
         if (meshtastic) {
             List<String> modules = new ArrayList<>();
-            if (hw.module(EXCL_TELEMETRY)) modules.add("Telemetria");
-            if (hw.module(EXCL_STOREFORWARD)) modules.add(hw.esp32 || !hw.known || hw.forced ? "Store & Forward" : "Store & Forward (indisponível)");
-            if (hw.module(EXCL_NEIGHBORINFO)) modules.add("vizinhos");
-            entries.header("Módulos");
-            entries.row(R.drawable.ic_puzzle, TEXT, "Configuração de módulos", modules.isEmpty() ? "Nenhum desses módulos neste firmware"
+            if (hw.module(EXCL_TELEMETRY)) modules.add(getString(R.string.radio_module_telemetry));
+            if (hw.module(EXCL_STOREFORWARD)) modules.add(hw.esp32 || !hw.known || hw.forced ? "Store & Forward" : getString(R.string.radio_module_sf_unavailable));
+            if (hw.module(EXCL_NEIGHBORINFO)) modules.add(getString(R.string.radio_module_neighbors));
+            entries.header(getString(R.string.radio_header_modules));
+            entries.row(R.drawable.ic_puzzle, TEXT, getString(R.string.radio_row_modules), modules.isEmpty() ? getString(R.string.radio_row_modules_none)
                     : String.join(", ", modules), connected && !modules.isEmpty(), () -> radioScreen(device, this::moduleSettings));
         }
 
-        entries.header("Manutenção");
-        entries.row(R.drawable.ic_radar, TEXT, "Hardware detectado", hw.summary(), true, () -> hardwareScreen(net));
-        entries.row(R.drawable.ic_admin, DANGER, "Administração", meshtastic ? (hw.show(hw.shutdown) ? "Reiniciar, desligar e restaurar o rádio" : "Reiniciar e restaurar o rádio") : "Reiniciar o rádio",
+        entries.header(getString(R.string.radio_header_maintenance));
+        entries.row(R.drawable.ic_radar, TEXT, getString(R.string.radio_row_hardware), hw.summary(), true, () -> hardwareScreen(net));
+        entries.row(R.drawable.ic_admin, DANGER, getString(R.string.admin_title), getString(meshtastic ? (hw.show(hw.shutdown) ? R.string.radio_row_admin_detail_full : R.string.radio_row_admin_detail_mt) : R.string.admin_reboot_radio),
                 connected, () -> radioScreen(device, this::adminSettings));
-        if (meshtastic) entries.row(R.drawable.ic_database, TEXT, "Limpar a base de nós do rádio", "O rádio esquece os nós ouvidos e reinicia",
+        if (meshtastic) entries.row(R.drawable.ic_database, TEXT, getString(R.string.admin_clear_nodes), getString(R.string.radio_row_clear_nodes_detail),
                 connected, () -> clearNodeDatabase(net, true));
         if (!entries.searching()) {
-            TextView elsewhere = label("Reconexão com o app, retransmissão de áudios e a lista de nós guardada no celular ficam em "
-                    + "Ajustes › Aplicativo.", 12, DIM, false);
+            TextView elsewhere = label(getString(R.string.radio_tab_elsewhere), 12, DIM, false);
             elsewhere.setPadding(dp(6), dp(14), dp(6), dp(6));
             entries.view(elsewhere);
         }
@@ -10666,30 +10664,30 @@ public final class MainActivity extends Activity {
         copy.addView(label(net.title + (name.isEmpty() ? "" : " · " + name), 16, TEXT, true));
         String model = connected ? device.model : prefs.getString(net.name() + ":last-model", "");
         String firmware = connected ? device.firmware : "";
-        if (!model.isEmpty() || !firmware.isEmpty()) copy.addView(label(model + (firmware.isEmpty() ? "" : " · firmware " + firmware), 12, DIM, false));
+        if (!model.isEmpty() || !firmware.isEmpty()) copy.addView(label(firmware.isEmpty() ? model : getString(R.string.radio_model_firmware, model, firmware), 12, DIM, false));
         top.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         card.addView(top);
         String state;
         String waiting = mesh == null ? null : mesh.reconnectStatus(net);
         if (connected) {
             int charge = mesh == null ? -1 : mesh.batteryPercent(net);
-            state = "● Conectado" + (charge >= 0 ? " · bateria " + charge + "%" : "")
+            state = (charge >= 0 ? getString(R.string.radio_state_connected_battery, charge) : getString(R.string.radio_state_connected))
                     + (device.voltage == null ? "" : String.format(Locale.getDefault(), " · %.2f V", device.voltage));
         } else if (waiting != null) state = waiting;
-        else if (device != null && !device.stopped) state = "Conectando…";
-        else state = mesh != null && mesh.autoReconnect(net) ? "Desconectado" : "Nenhum rádio " + net.title + " conectado ainda";
+        else if (device != null && !device.stopped) state = getString(R.string.radio_state_connecting);
+        else state = mesh != null && mesh.autoReconnect(net) ? getString(R.string.radio_state_disconnected) : getString(R.string.radio_state_none_yet, net.title);
         TextView status = label(state, 13, connected ? ACCENT : DIM, connected);
         status.setPadding(0, dp(8), 0, 0);
         card.addView(status);
         LinearLayout buttons = row();
         if (connected) {
-            weight(buttons, action("Desconectar", false, () -> new FitDialog(this).setTitle("Desconectar " + net.title + "?")
-                    .setMessage("O app deixa de reconectar sozinho até você pedir uma conexão ou reiniciar o app.").setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Desconectar", (d, i) -> { if (mesh != null) mesh.disconnect(net); drawPage(); }).show()));
+            weight(buttons, action(getString(R.string.radio_disconnect), false, () -> new FitDialog(this).setTitle(getString(R.string.radio_disconnect_title, net.title))
+                    .setMessage(getString(R.string.radio_disconnect_message)).setNegativeButton(getString(R.string.action_cancel), null)
+                    .setPositiveButton(getString(R.string.radio_disconnect), (d, i) -> { if (mesh != null) mesh.disconnect(net); drawPage(); }).show()));
         } else if (mesh != null && mesh.autoReconnect(net)) {
-            weight(buttons, action("Reconectar agora", true, () -> { mesh.reconnectNow(net); say("Reconectando ao " + net.title); }));
+            weight(buttons, action(getString(R.string.radio_reconnect_now), true, () -> { mesh.reconnectNow(net); say(getString(R.string.msg_reconnecting_to, net.title)); }));
         } else {
-            weight(buttons, action("Conectar um rádio", true, () -> { network = net; openPage(4); }));
+            weight(buttons, action(getString(R.string.radio_connect_a_radio), true, () -> { network = net; openPage(4); }));
         }
         card.addView(buttons);
         return card;
@@ -10698,7 +10696,7 @@ public final class MainActivity extends Activity {
     // ---- Hardware detection ----
 
     /** What the radio has, as detected on connection and kept for when it is away. */
-    private static final class Hardware {
+    private final class Hardware {
         boolean known, forced, bluetooth, wifi, usb, gps, screen, battery, shutdown, led, buzzer, vibra, pkc, esp32;
         /** Meshtastic excluded_modules bits (EXCL_*): what this firmware build left out. */
         int excluded;
@@ -10730,30 +10728,30 @@ public final class MainActivity extends Activity {
         /** Names of the modules this firmware build left out, among those the app configures. */
         List<String> missingModules() {
             List<String> names = new ArrayList<>();
-            if ((excluded & EXCL_EXTNOTIF) != 0) names.add("notificação externa");
-            if ((excluded & EXCL_TELEMETRY) != 0) names.add("telemetria");
+            if ((excluded & EXCL_EXTNOTIF) != 0) names.add(getString(R.string.radio_module_ext_notification));
+            if ((excluded & EXCL_TELEMETRY) != 0) names.add(getString(R.string.radio_module_telemetry_lc));
             if ((excluded & EXCL_STOREFORWARD) != 0) names.add("Store & Forward");
-            if ((excluded & EXCL_NEIGHBORINFO) != 0) names.add("vizinhos");
+            if ((excluded & EXCL_NEIGHBORINFO) != 0) names.add(getString(R.string.radio_module_neighbors));
             if ((excluded & EXCL_BLUETOOTH) != 0) names.add("Bluetooth");
-            if ((excluded & EXCL_NETWORK) != 0) names.add("rede");
+            if ((excluded & EXCL_NETWORK) != 0) names.add(getString(R.string.radio_module_network));
             return names;
         }
 
         String summary() {
-            if (!known) return "Ainda não detectado · todos os ajustes visíveis";
+            if (!known) return getString(R.string.radio_hw_not_detected_all_visible);
             List<String> parts = new ArrayList<>();
             if (bluetooth) parts.add("Bluetooth");
             if (wifi) parts.add("Wi-Fi");
             if (usb) parts.add("USB");
             if (gps) parts.add("GPS");
-            if (screen) parts.add("tela");
-            if (battery) parts.add("bateria");
+            if (screen) parts.add(getString(R.string.radio_hw_screen_lc));
+            if (battery) parts.add(getString(R.string.radio_hw_battery_lc));
             if (led) parts.add("LED");
-            if (buzzer) parts.add("buzzer");
-            if (vibra) parts.add("vibra");
-            String found = parts.isEmpty() ? "Sem módulos extras" : String.join(", ", parts);
+            if (buzzer) parts.add(getString(R.string.radio_hw_buzzer_lc));
+            if (vibra) parts.add(getString(R.string.radio_hw_vibra_lc));
+            String found = parts.isEmpty() ? getString(R.string.radio_hw_no_extras) : String.join(", ", parts);
             List<String> missing = missingModules();
-            return found + (missing.isEmpty() ? "" : " · fora do firmware: " + String.join(", ", missing)) + (forced ? " · detecção forçada" : "");
+            return found + (missing.isEmpty() ? "" : " · " + getString(R.string.radio_hw_out_of_firmware, String.join(", ", missing))) + (forced ? " · " + getString(R.string.radio_hw_forced) : "");
         }
     }
 
@@ -10877,25 +10875,25 @@ public final class MainActivity extends Activity {
     /** Keeps a short read-only copy of the radio's configuration for when it is disconnected. */
     private void rememberRadioConfig(Wire.Network net, RadioSession device) {
         List<String> lines = new ArrayList<>();
-        if (!device.model.isEmpty()) lines.add("Modelo · " + device.model);
+        if (!device.model.isEmpty()) lines.add(getString(R.string.radio_cfg_model, device.model));
         if (!device.firmware.isEmpty()) lines.add("Firmware · " + device.firmware);
-        lines.add("ID do nó · " + device.self);
+        lines.add(getString(R.string.radio_cfg_node_id, device.self));
         if (net == Wire.Network.MESHTASTIC) {
             Wire.Proto lora = device.mtSection(6), config = device.mtSection(1);
             int region = lora.number(7), preset = lora.number(2);
-            lines.add("Região · " + LoraPlans.region(region).title + " · " + LoraPlans.region(region).band());
+            lines.add(getString(R.string.radio_cfg_region, LoraPlans.region(region).title, LoraPlans.region(region).band()));
             lines.add("Preset · " + (lora.has(1) && lora.number(1) == 0 ? "manual" : LoraPlans.preset(preset).title));
-            lines.add("Potência · " + (lora.number(10) <= 0 ? "máxima da região" : lora.number(10) + " dBm")
-                    + " · limite de saltos " + (lora.number(8) > 0 ? lora.number(8) : 3));
+            lines.add(getString(R.string.radio_cfg_power_hops, lora.number(10) <= 0 ? getString(R.string.radio_cfg_region_max) : lora.number(10) + " dBm",
+                    lora.number(8) > 0 ? lora.number(8) : 3));
             int role = config.number(1);
-            lines.add("Função · " + (role >= 0 && role < MT_ROLES.length ? MT_ROLES[role] : role));
-            lines.add("Economia do rádio · " + (device.mtSection(3).number(1) != 0 ? "ligada" : "desligada"));
+            lines.add(getString(R.string.radio_cfg_role, role >= 0 && role < mtRoles().length ? mtRoles()[role] : String.valueOf(role)));
+            lines.add(getString(R.string.radio_cfg_saving, getString(device.mtSection(3).number(1) != 0 ? R.string.radio_cfg_saving_on : R.string.radio_cfg_saving_off)));
         } else {
-            lines.add(String.format(Locale.getDefault(), "Rádio · %.3f MHz · %s kHz · SF%d · CR4/%d", device.mcFrequency / 1000d,
+            lines.add(String.format(Locale.getDefault(), getString(R.string.radio_cfg_mc_radio), device.mcFrequency / 1000d,
                     java.text.NumberFormat.getNumberInstance(PT_BR).format(device.mcBandwidth()), device.mcSpreading(), device.mcCoding()));
-            lines.add("Potência · " + device.mcTxPower + " dBm (máximo " + device.mcMaxTxPower + ")");
+            lines.add(getString(R.string.radio_cfg_mc_power, device.mcTxPower, device.mcMaxTxPower));
         }
-        lines.add("Canais ativos · " + device.channels.size());
+        lines.add(getString(R.string.radio_cfg_channels, device.channels.size()));
         String text = String.join("\n", lines);
         String p = net.name() + ":";
         if (!text.equals(prefs.getString(p + "last-config", "")) || !device.model.equals(prefs.getString(p + "last-model", ""))) {
@@ -10908,8 +10906,9 @@ public final class MainActivity extends Activity {
         String p = net.name() + ":";
         RadioSession device = radio(net);
         Hardware hw = hardware(net, device);
-        LinearLayout found = section(screen, hw.known ? "Detectado no rádio" : "Ainda não detectado");
-        String[] names = {"Bluetooth", "Wi-Fi", "Conexão USB", "Módulo GPS", "Tela", "Bateria", "Desligamento remoto", "LED", "Buzzer", "Vibra-motor"};
+        LinearLayout found = section(screen, getString(hw.known ? R.string.radio_hw_detected : R.string.radio_hw_not_detected));
+        String[] names = {"Bluetooth", "Wi-Fi", getString(R.string.radio_hw_usb), getString(R.string.radio_hw_gps), getString(R.string.radio_hw_screen),
+                getString(R.string.radio_hw_battery), getString(R.string.radio_hw_shutdown), "LED", getString(R.string.radio_hw_buzzer), getString(R.string.radio_hw_vibra)};
         boolean[] values = {hw.bluetooth, hw.wifi, hw.usb, hw.gps, hw.screen, hw.battery, hw.shutdown, hw.led, hw.buzzer, hw.vibra};
         for (int i = 0; i < names.length; i++) {
             if (net == Wire.Network.MESHCORE && (i == 4 || i == 6 || i == 9)) continue;
@@ -10917,31 +10916,28 @@ public final class MainActivity extends Activity {
         }
         if (net == Wire.Network.MESHTASTIC && hw.known) {
             LinearLayout build = section(screen, "Firmware");
-            build.addView(label("Versão · " + (hw.firmware.isEmpty() ? "desconhecida" : hw.firmware), 15, TEXT, false));
-            build.addView(label((hw.esp32 ? "✓  " : "—  ") + "Processador ESP32 (Store & Forward e sono leve)", 15, hw.esp32 ? TEXT : DIM, false));
-            build.addView(label((hw.pkc ? "✓  " : "—  ") + "Chaves públicas (PKC)", 15, hw.pkc ? TEXT : DIM, false));
+            build.addView(label(getString(R.string.radio_hw_version, hw.firmware.isEmpty() ? getString(R.string.radio_hw_version_unknown) : hw.firmware), 15, TEXT, false));
+            build.addView(label((hw.esp32 ? "✓  " : "—  ") + getString(R.string.radio_hw_esp32), 15, hw.esp32 ? TEXT : DIM, false));
+            build.addView(label((hw.pkc ? "✓  " : "—  ") + getString(R.string.radio_hw_pkc), 15, hw.pkc ? TEXT : DIM, false));
             List<String> missing = hw.missingModules();
-            build.addView(label(missing.isEmpty() ? "Nenhum módulo configurado pelo app ficou fora desta compilação."
-                    : "Fora desta compilação: " + String.join(", ", missing) + ".", 13, missing.isEmpty() ? DIM : TEXT, false));
-            build.addView(label("Opções que a versão do firmware não aceita (funções e presets obsoletos ou ainda inexistentes) "
-                    + "somem das listas; as de um módulo fora da compilação somem das telas.", 12, DIM, false));
+            build.addView(label(missing.isEmpty() ? getString(R.string.radio_hw_none_left_out)
+                    : getString(R.string.radio_hw_left_out, String.join(", ", missing)), 13, missing.isEmpty() ? DIM : TEXT, false));
+            build.addView(label(getString(R.string.radio_hw_options_hidden), 12, DIM, false));
         }
-        found.addView(label(net == Wire.Network.MESHTASTIC
-                ? "Bluetooth, Wi-Fi e desligamento vêm dos metadados do firmware; o GPS, da configuração de posição; buzzer e vibra, da "
-                + "configuração do rádio ou do modelo da placa; a tela é estimada pelo modelo da placa."
-                : "GPS, LED e buzzer vêm das variáveis do firmware MeshCore; Bluetooth, Wi-Fi e USB, da forma de conexão atual.", 12, DIM, false));
-        LinearLayout force = section(screen, "Forçar detecção");
-        CheckBox all = check("Liberar todos os ajustes, mesmo sem o módulo ou dispositivo", hw.forced);
+        found.addView(label(getString(net == Wire.Network.MESHTASTIC
+                ? R.string.radio_hw_source_mt
+                : R.string.radio_hw_source_mc), 12, DIM, false));
+        LinearLayout force = section(screen, getString(R.string.radio_hw_force_title));
+        CheckBox all = check(getString(R.string.radio_hw_force_all), hw.forced);
         all.setOnCheckedChangeListener((view, checked) -> prefs.edit().putBoolean(p + "hw-force", checked).apply());
         force.addView(all);
-        force.addView(label("Útil para preparar a configuração antes de instalar um módulo (GPS, tela) ou quando a detecção falha. "
-                + "Ajustes de um módulo ausente são ignorados pelo rádio.", 12, DIM, false));
-        addOption(force, action("Detectar novamente", false, () -> {
+        force.addView(label(getString(R.string.radio_hw_force_hint), 12, DIM, false));
+        addOption(force, action(getString(R.string.radio_hw_detect_again), false, () -> {
             prefs.edit().remove(p + "hw-bits").remove(p + "hw-known").apply();
             if (mesh != null && mesh.autoReconnect(net)) {
                 mesh.reload(net);
-                say("Reconectando para ler o hardware de novo");
-            } else say("Conecte o rádio para detectar o hardware");
+                say(getString(R.string.radio_hw_reconnecting_to_read));
+            } else say(getString(R.string.radio_hw_connect_to_detect));
             screen.dialog.dismiss();
         }));
     }
@@ -10962,7 +10958,7 @@ public final class MainActivity extends Activity {
         line.setContentDescription(title + ". " + detail);
         line.setOnClickListener(v -> {
             if (enabled) open.run();
-            else say("Conecte o rádio " + (net == null ? "" : net.title) + " para usar " + title);
+            else say(getString(R.string.radio_connect_to_use, net == null ? "" : net.title, title));
         });
         ImageView glyph = new ImageView(this);
         glyph.setImageResource(icon);
@@ -11052,7 +11048,7 @@ public final class MainActivity extends Activity {
             // Unanswered may still have been applied: the window then waits for the check after the reconnection.
             applyingAnswer(ok || device.adminUnanswered(), failed);
             if (isDestroyed()) return;
-            if (!ok && device.adminUnanswered()) say("Sem resposta do rádio · o app confere a configuração gravada quando ele reconectar");
+            if (!ok && device.adminUnanswered()) say(getString(R.string.radio_no_answer_check_later));
             else say(ok ? done : failed);
         };
     }
@@ -11145,7 +11141,7 @@ public final class MainActivity extends Activity {
             boolean on = !busy && !same;
             button.setEnabled(on);
             button.setAlpha(on ? 1f : 0.45f);
-            button.setText(busy ? "Aplicando…" : same && applied ? "✓ Salvo e aplicado" : "Salvar e aplicar");
+            button.setText(getString(busy ? R.string.radio_applying : same && applied ? R.string.radio_saved_applied : R.string.radio_save_apply));
         }
     }
 
@@ -11155,7 +11151,7 @@ public final class MainActivity extends Activity {
      */
     private ApplyButton applyButton(LinearLayout parent, Screen screen, java.util.function.BooleanSupplier inSync, Consumer<ApplyButton> save) {
         ApplyButton[] holder = new ApplyButton[1];
-        Button button = action("Salvar e aplicar", true, () -> { if (!holder[0].busy) save.accept(holder[0]); });
+        Button button = action(getString(R.string.radio_save_apply), true, () -> { if (!holder[0].busy) save.accept(holder[0]); });
         holder[0] = new ApplyButton(button, inSync);
         addOption(parent, button);
         Runnable[] tick = new Runnable[1];
@@ -11185,25 +11181,25 @@ public final class MainActivity extends Activity {
         return slider;
     }
 
-    private static int parseNumber(EditText field, int min, int max, String what) {
+    private int parseNumber(EditText field, int min, int max, String what) {
         try {
             int value = Integer.parseInt(field.getText().toString().trim());
             if (value >= min && value <= max) return value;
         } catch (NumberFormatException ignored) { }
-        throw new IllegalArgumentException(what + ": informe um valor entre " + min + " e " + max);
+        throw new IllegalArgumentException(getString(R.string.radio_value_between, what, min, max));
     }
 
     /** MeshCore writes radio parameters and applies them at once: no restart, the link stays up. */
     private void confirmMeshCore(String title, Runnable apply) {
         new FitDialog(this).setTitle(title)
-                .setMessage("O rádio grava e aplica na hora, sem reiniciar. Nós com parâmetros diferentes deixam de se ouvir.")
-                .setNegativeButton("Cancelar", null).setPositiveButton("Aplicar", (d, i) -> apply.run()).show();
+                .setMessage(getString(R.string.radio_confirm_meshcore))
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.map_apply), (d, i) -> apply.run()).show();
     }
 
     private void confirmRestart(String title, Runnable apply) {
         new FitDialog(this).setTitle(title)
-                .setMessage("O rádio grava a mudança e reinicia. A conexão cai por alguns segundos e o app reconecta sozinho.")
-                .setNegativeButton("Cancelar", null).setPositiveButton("Aplicar", (d, i) -> {
+                .setMessage(getString(R.string.radio_confirm_restart))
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.map_apply), (d, i) -> {
                     // Every change confirmed here goes to a Meshtastic radio (set_config), which restarts to apply it.
                     Wire.Network net = Wire.Network.MESHTASTIC;
                     showApplying(net);
@@ -11244,18 +11240,18 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams spin = new LinearLayout.LayoutParams(dp(32), dp(32));
         spin.setMarginEnd(dp(14));
         line.addView(applyingSpinner, spin);
-        applyingText = label("Aplicando as mudanças no rádio, por favor aguarde a confirmação...", 16, TEXT, true);
+        applyingText = label(getString(R.string.radio_applying_wait), 16, TEXT, true);
         applyingText.setSingleLine(false);
         applyingText.setEllipsize(null);
         line.addView(applyingText, new LinearLayout.LayoutParams(0, -2, 1));
         box.addView(line);
-        applyingStep = label("Enviando as mudanças ao rádio…", 13, DIM, false);
+        applyingStep = label(getString(R.string.radio_applying_sending), 13, DIM, false);
         applyingStep.setSingleLine(false);
         applyingStep.setPadding(0, dp(12), 0, 0);
         box.addView(applyingStep);
         applyingDialog = new FitDialog(this).setView(scroll(box)).setCancelable(false)
-                .setPositiveButton("OK", (d, w) -> closeApplying())
-                .setNegativeButton("Ocultar", (d, w) -> closeApplying()).create();
+                .setPositiveButton(getString(R.string.action_ok), (d, w) -> closeApplying())
+                .setNegativeButton(getString(R.string.radio_hide), (d, w) -> closeApplying()).create();
         applyingDialog.setCanceledOnTouchOutside(false);
         applyingDialog.show();
         // "OK" only with the result; "Ocultar" only after a while, for a radio that takes long to come back.
@@ -11298,15 +11294,15 @@ public final class MainActivity extends Activity {
             boolean pending = mesh != null && mesh.configPending(applyingNet);
             RadioSession device = radio(applyingNet);
             if (!applyingAcked && !pending) {
-                if (elapsed > 25_000L) { finishApplying("O rádio não confirmou a gravação. Confira a conexão e tente de novo.", false); return; }
-                applyingStep.setText("Enviando as mudanças ao rádio…");
+                if (elapsed > 25_000L) { finishApplying(getString(R.string.radio_applying_not_confirmed), false); return; }
+                applyingStep.setText(getString(R.string.radio_applying_sending));
             } else if (device == null || !device.ready) {
-                applyingStep.setText("O rádio gravou as mudanças e está reiniciando para aplicá-las. O app reconecta sozinho…");
+                applyingStep.setText(getString(R.string.radio_applying_restarting));
             } else {
-                applyingStep.setText("Conferindo os valores gravados no rádio…");
+                applyingStep.setText(getString(R.string.radio_applying_checking));
             }
             if (elapsed > 6 * 60_000L) {
-                finishApplying("Sem confirmação do rádio depois de 6 minutos. Confira os ajustes quando ele reconectar.", false);
+                finishApplying(getString(R.string.radio_applying_timeout), false);
                 return;
             }
             if (elapsed > 30_000L) applyingDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.VISIBLE);
@@ -11316,34 +11312,34 @@ public final class MainActivity extends Activity {
 
     private boolean stillReady(RadioSession device) {
         if (device != null && device.ready && radio(device.network) == device) return true;
-        say("O rádio desconectou. Abra o ajuste de novo depois da reconexão.");
+        say(getString(R.string.radio_disconnected_reopen));
         return false;
     }
 
     // ---- Radio sections ----
 
     private void userSettings(RadioSession device) {
-        Screen screen = screen("Usuário");
+        Screen screen = screen(getString(R.string.cfg_user));
         boolean meshtastic = device.network == Wire.Network.MESHTASTIC;
         LinearLayout info = section(screen, device.network.title);
-        info.addView(label("ID do nó · " + device.self, 14, DIM, false));
-        if (!device.model.isEmpty()) info.addView(label("Modelo · " + device.model, 14, DIM, false));
+        info.addView(label(getString(R.string.cfg_node_id_line, device.self), 14, DIM, false));
+        if (!device.model.isEmpty()) info.addView(label(getString(R.string.cfg_model_line, device.model), 14, DIM, false));
         if (!device.firmware.isEmpty()) info.addView(label("Firmware · " + device.firmware, 14, DIM, false));
-        LinearLayout names = section(screen, "Nome do nó");
-        caption(names, meshtastic ? "Nome público (até 24 bytes)" : "Nome nos anúncios (até 31 bytes)");
-        EditText longName = field("Nome público", device.deviceName);
+        LinearLayout names = section(screen, getString(R.string.cfg_node_name));
+        caption(names, meshtastic ? getString(R.string.cfg_public_name_24) : getString(R.string.cfg_advert_name_31));
+        EditText longName = field(getString(R.string.contact_public_name), device.deviceName);
         names.addView(longName);
-        EditText shortName = field("Nome curto (até 4 caracteres)", device.shortName);
-        if (meshtastic) { caption(names, "Nome curto, mostrado no mapa e na tela do rádio"); names.addView(shortName); }
+        EditText shortName = field(getString(R.string.cfg_short_name_hint), device.shortName);
+        if (meshtastic) { caption(names, getString(R.string.cfg_short_name_caption)); names.addView(shortName); }
         Sync sync = new Sync(device).text(longName, r -> r.deviceName);
         if (meshtastic) sync.text(shortName, r -> r.shortName);
         applyButton(names, screen, sync::inSync, apply -> {
             String value = longName.getText().toString().trim(), small = shortName.getText().toString().trim();
             int limit = meshtastic ? 24 : 31;
-            if (Wire.utf(value).length == 0 || Wire.utf(value).length > limit) { say("Use um nome de até " + limit + " bytes"); return; }
-            if (meshtastic && Wire.utf(small).length > 4) { say("O nome curto tem até 4 bytes"); return; }
+            if (Wire.utf(value).length == 0 || Wire.utf(value).length > limit) { say(getString(R.string.cfg_name_limit, limit)); return; }
+            if (meshtastic && Wire.utf(small).length > 4) { say(getString(R.string.cfg_short_name_limit)); return; }
             if (!stillReady(device)) return;
-            device.rename(value, meshtastic ? small : null, apply.track(result("Nome atualizado no rádio", "O rádio não confirmou a alteração")));
+            device.rename(value, meshtastic ? small : null, apply.track(result(getString(R.string.cfg_name_updated), getString(R.string.cfg_not_confirmed))));
         });
     }
 
@@ -11390,18 +11386,17 @@ public final class MainActivity extends Activity {
     private void loraSettings(RadioSession device) {
         Screen screen = screen("LoRa");
         if (device.network == Wire.Network.MESHTASTIC) { meshtasticLora(screen, device); return; }
-        LinearLayout radio = section(screen, "Rádio MeshCore");
-        radio.addView(label("Todos os nós precisam dos mesmos parâmetros para se ouvirem. O MeshCore não tem tabela de regiões no "
-                + "firmware: os presets abaixo são os que a comunidade sugere para cada país (lista do app oficial).", 13, DIM, false));
-        caption(radio, "Preset da região");
+        LinearLayout radio = section(screen, getString(R.string.cfg_meshcore_radio));
+        radio.addView(label(getString(R.string.cfg_mc_lora_intro), 13, DIM, false));
+        caption(radio, getString(R.string.cfg_region_preset));
         String[] regionNames = new String[LoraPlans.MC_PRESETS.length + 1];
-        regionNames[0] = "Personalizado (valores abaixo)";
+        regionNames[0] = getString(R.string.cfg_custom_below);
         for (int i = 0; i < LoraPlans.MC_PRESETS.length; i++) regionNames[i + 1] = LoraPlans.MC_PRESETS[i].label();
         int current = device.mcFrequency > 0 ? LoraPlans.mcPreset(device.mcFrequency / 1000d, device.mcBandwidth(), device.mcSpreading(), device.mcCoding()) : -1;
-        android.widget.Spinner regionPreset = spinner("Preset da região", regionNames, current + 1, true);
+        android.widget.Spinner regionPreset = spinner(getString(R.string.cfg_region_preset), regionNames, current + 1, true);
         radio.addView(regionPreset);
-        caption(radio, "Frequência (MHz)");
-        EditText frequency = field("Frequência em MHz", device.mcFrequency > 0
+        caption(radio, getString(R.string.cfg_frequency_mhz));
+        EditText frequency = field(getString(R.string.cfg_frequency_in_mhz), device.mcFrequency > 0
                 ? String.format(Locale.ROOT, "%.3f", device.mcFrequency / 1000d) : "");
         frequency.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         radio.addView(frequency);
@@ -11411,16 +11406,16 @@ public final class MainActivity extends Activity {
             widths[i] = java.text.NumberFormat.getNumberInstance(PT_BR).format(MC_BANDWIDTHS[i]) + " kHz";
             if (Math.abs(MC_BANDWIDTHS[i] - device.mcBandwidth()) < 0.2) width = i;
         }
-        caption(radio, "Largura de banda");
-        android.widget.Spinner bandwidth = spinner("Largura de banda", widths, width);
+        caption(radio, getString(R.string.contact_bandwidth));
+        android.widget.Spinner bandwidth = spinner(getString(R.string.contact_bandwidth), widths, width);
         radio.addView(bandwidth);
-        caption(radio, "Fator de espalhamento (SF)");
+        caption(radio, getString(R.string.cfg_spreading_sf));
         String[] factors = {"5", "6", "7", "8", "9", "10", "11", "12"};
-        android.widget.Spinner spreading = spinner("Fator de espalhamento", factors, device.mcSpreading() - 5);
+        android.widget.Spinner spreading = spinner(getString(R.string.cfg_spreading), factors, device.mcSpreading() - 5);
         radio.addView(spreading);
-        caption(radio, "Taxa de codificação (CR 4/x)");
+        caption(radio, getString(R.string.cfg_coding_cr));
         String[] rates = {"5", "6", "7", "8"};
-        android.widget.Spinner coding = spinner("Taxa de codificação", rates, device.mcCoding() - 5);
+        android.widget.Spinner coding = spinner(getString(R.string.cfg_coding), rates, device.mcCoding() - 5);
         radio.addView(coding);
         // A preset fills the four fields; typing different values shows "Personalizado" (or the preset they match).
         boolean[] filling = {false};
@@ -11452,8 +11447,8 @@ public final class MainActivity extends Activity {
         // The board maximum the firmware reports in SELF_INFO; 20 dBm is the firmware default when it is unknown.
         int maximum = device.mcMaxTxPower > 0 ? device.mcMaxTxPower : 20;
         int shownPower = device.mcTxPower == RadioSession.MC_POWER_UNKNOWN ? maximum : device.mcTxPower;
-        caption(radio, "Potência de transmissão (dBm, de " + RadioSession.MC_POWER_MIN + " a " + maximum + ")");
-        EditText power = number("Potência (dBm)", shownPower);
+        caption(radio, getString(R.string.cfg_tx_power_range, RadioSession.MC_POWER_MIN, maximum));
+        EditText power = number(getString(R.string.cfg_power_dbm), shownPower);
         power.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
         radio.addView(power);
         Sync sync = new Sync(device)
@@ -11470,17 +11465,17 @@ public final class MainActivity extends Activity {
                 double mhz = Double.parseDouble(frequency.getText().toString().trim().replace(',', '.'));
                 // Same check as the firmware (CMD_SET_RADIO_PARAMS): 150 to 2500 MHz.
                 if (mhz < RadioSession.MC_FREQ_MIN || mhz > RadioSession.MC_FREQ_MAX) {
-                    throw new IllegalArgumentException("O MeshCore aceita de 150 a 2500 MHz");
+                    throw new IllegalArgumentException(getString(R.string.cfg_mc_freq_range));
                 }
-                int dbm = parseNumber(power, RadioSession.MC_POWER_MIN, maximum, "Potência");
+                int dbm = parseNumber(power, RadioSession.MC_POWER_MIN, maximum, getString(R.string.cfg_power));
                 // MeshCore applies the radio parameters at once, without restarting.
-                confirmMeshCore("Salvar e aplicar LoRa?", () -> {
+                confirmMeshCore(getString(R.string.cfg_apply_lora_q), () -> {
                     if (!stillReady(device)) return;
                     device.setMeshCoreRadio((int) Math.round(mhz * 1000), (int) Math.round(MC_BANDWIDTHS[bandwidth.getSelectedItemPosition()] * 1000),
                             spreading.getSelectedItemPosition() + 5, coding.getSelectedItemPosition() + 5, dbm,
-                            apply.track(result("Parâmetros de rádio aplicados", "O firmware recusou os parâmetros")));
+                            apply.track(result(getString(R.string.cfg_radio_params_applied), getString(R.string.cfg_firmware_refused_params))));
                 });
-            } catch (NumberFormatException e) { say("Informe a frequência em MHz, por exemplo 915.000"); }
+            } catch (NumberFormatException e) { say(getString(R.string.cfg_enter_frequency)); }
             catch (IllegalArgumentException e) { say(e.getMessage()); }
         });
     }
@@ -11499,9 +11494,8 @@ public final class MainActivity extends Activity {
         boolean recent = hw.firmware(2, 8, 0);
 
         // ---- Region ----
-        LinearLayout where = section(screen, "Região");
-        where.addView(label("A região define a faixa de frequência, a potência máxima e o ciclo de trabalho, conforme a tabela do firmware. "
-                + "No Brasil as faixas livres são 902–907,5 MHz (Brasil 902) e 915–928 MHz (ANZ 915): use a mesma da malha da sua cidade.", 12, DIM, false));
+        LinearLayout where = section(screen, getString(R.string.cfg_region));
+        where.addView(label(getString(R.string.cfg_region_intro), 12, DIM, false));
         int storedRegion = lora.number(7);
         List<Integer> regionValues = new ArrayList<>();
         for (int value : LoraPlans.regionOrder()) {
@@ -11512,20 +11506,20 @@ public final class MainActivity extends Activity {
         String[] regionNames = new String[regionValues.size()];
         for (int i = 0; i < regionNames.length; i++) {
             LoraPlans.Region r = LoraPlans.region(regionValues.get(i));
-            regionNames[i] = r.value == 0 ? r.title + " (o rádio não transmite)" : r.title + " · " + r.band();
+            regionNames[i] = r.value == 0 ? getString(R.string.cfg_region_no_tx, r.title) : r.title + " · " + r.band();
         }
-        android.widget.Spinner region = spinner("Região", regionNames, Math.max(0, regionValues.indexOf(storedRegion)), true);
+        android.widget.Spinner region = spinner(getString(R.string.cfg_region), regionNames, Math.max(0, regionValues.indexOf(storedRegion)), true);
         where.addView(region);
         TextView limits = label("", 12, DIM, false);
         where.addView(limits);
 
         // ---- Modem ----
         LinearLayout modem = section(screen, "Modem");
-        modem.addView(label("Todos os nós da malha precisam do mesmo preset (ou dos mesmos parâmetros manuais) e da mesma frequência.", 12, DIM, false));
-        android.widget.Spinner mode = spinner("Modo", new String[]{"Preset do modem", "Parâmetros manuais"}, mtPreset(lora) ? 0 : 1);
+        modem.addView(label(getString(R.string.cfg_modem_intro), 12, DIM, false));
+        android.widget.Spinner mode = spinner(getString(R.string.cfg_mode), new String[]{getString(R.string.cfg_modem_preset), getString(R.string.cfg_manual_params)}, mtPreset(lora) ? 0 : 1);
         modem.addView(mode);
         LinearLayout presetBox = column();
-        caption(presetBox, "Preset (os que a região permite)");
+        caption(presetBox, getString(R.string.cfg_preset_allowed));
         android.widget.Spinner preset = spinner("Preset", new String[]{""}, 0, true);
         presetBox.addView(preset);
         modem.addView(presetBox);
@@ -11536,39 +11530,39 @@ public final class MainActivity extends Activity {
         if (storedBw > 0 && !widths.contains(storedBw)) widths.add(storedBw);
         String[] widthNames = new String[widths.size()];
         for (int i = 0; i < widthNames.length; i++) {
-            widthNames[i] = LoraPlans.mhz(LoraPlans.manualBandwidth(widths.get(i))) + " kHz" + (widths.get(i) >= 200 && widths.get(i) % 100 == 0 ? " (só 2,4 GHz)" : "");
+            widthNames[i] = widths.get(i) >= 200 && widths.get(i) % 100 == 0 ? getString(R.string.cfg_khz_24ghz_only, LoraPlans.mhz(LoraPlans.manualBandwidth(widths.get(i))))
+                    : LoraPlans.mhz(LoraPlans.manualBandwidth(widths.get(i))) + " kHz";
         }
-        caption(manualBox, "Largura de banda");
-        android.widget.Spinner bandwidth = spinner("Largura de banda", widthNames, Math.max(0, widths.indexOf(storedBw > 0 ? storedBw : 250)));
+        caption(manualBox, getString(R.string.contact_bandwidth));
+        android.widget.Spinner bandwidth = spinner(getString(R.string.contact_bandwidth), widthNames, Math.max(0, widths.indexOf(storedBw > 0 ? storedBw : 250)));
         manualBox.addView(bandwidth);
-        caption(manualBox, "Fator de espalhamento (SF 5 a 12)");
+        caption(manualBox, getString(R.string.cfg_spreading_5_12));
         String[] factors = {"5", "6", "7", "8", "9", "10", "11", "12"};
         int storedSf = lora.number(4);
-        android.widget.Spinner spreading = spinner("Fator de espalhamento", factors, (storedSf >= 5 && storedSf <= 12 ? storedSf : 11) - 5);
+        android.widget.Spinner spreading = spinner(getString(R.string.cfg_spreading), factors, (storedSf >= 5 && storedSf <= 12 ? storedSf : 11) - 5);
         manualBox.addView(spreading);
         modem.addView(manualBox);
-        caption(modem, "Taxa de codificação (com preset, só pode aumentar a do preset)");
+        caption(modem, getString(R.string.cfg_coding_preset_caption));
         int[] codingValues = {0, 5, 6, 7, 8};
-        String[] codingNames = {"Padrão", "4/5", "4/6", "4/7", "4/8"};
+        String[] codingNames = {getString(R.string.cfg_default), "4/5", "4/6", "4/7", "4/8"};
         int storedCr = lora.number(5);
         int crPosition = 0;
         for (int i = 0; i < codingValues.length; i++) if (codingValues[i] == storedCr) crPosition = i;
-        android.widget.Spinner coding = spinner("Taxa de codificação", codingNames, crPosition);
+        android.widget.Spinner coding = spinner(getString(R.string.cfg_coding), codingNames, crPosition);
         modem.addView(coding);
 
         // ---- Frequency slot ----
-        LinearLayout slotBox = section(screen, "Frequência");
-        slotBox.addView(label("No automático o firmware escolhe o slot pelo nome do canal principal (ou do preset): nós com o mesmo canal "
-                + "caem na mesma frequência. Fixe um slot ou uma frequência só se toda a malha fizer o mesmo.", 12, DIM, false));
-        caption(slotBox, "Slot de frequência");
-        android.widget.Spinner slot = spinner("Slot de frequência", new String[]{""}, 0, true);
+        LinearLayout slotBox = section(screen, getString(R.string.contact_frequency));
+        slotBox.addView(label(getString(R.string.cfg_slot_intro), 12, DIM, false));
+        caption(slotBox, getString(R.string.cfg_frequency_slot));
+        android.widget.Spinner slot = spinner(getString(R.string.cfg_frequency_slot), new String[]{""}, 0, true);
         slotBox.addView(slot);
-        caption(slotBox, "Frequência fixa em MHz (vazio = usar o slot)");
-        EditText override = field("Frequência fixa (MHz)", floatText(storedFloat(lora, 14)));
+        caption(slotBox, getString(R.string.cfg_fixed_freq_caption));
+        EditText override = field(getString(R.string.cfg_fixed_freq_hint), floatText(storedFloat(lora, 14)));
         override.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         slotBox.addView(override);
-        caption(slotBox, "Correção do cristal em MHz (avançado, vazio = 0)");
-        EditText offset = field("Correção de frequência (MHz)", floatText(storedFloat(lora, 6)));
+        caption(slotBox, getString(R.string.cfg_offset_caption));
+        EditText offset = field(getString(R.string.cfg_offset_hint), floatText(storedFloat(lora, 6)));
         offset.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
         slotBox.addView(offset);
         TextView inUse = label("", 15, ACCENT, true);
@@ -11576,20 +11570,20 @@ public final class MainActivity extends Activity {
         slotBox.addView(inUse);
 
         // ---- Transmission ----
-        LinearLayout radio = section(screen, "Transmissão");
-        caption(radio, "Limite de saltos");
+        LinearLayout radio = section(screen, getString(R.string.cfg_transmission));
+        caption(radio, getString(R.string.cfg_hop_limit));
         String[] hops = {"1", "2", "3", "4", "5", "6", "7"};
-        android.widget.Spinner hop = spinner("Limite de saltos", hops, (lora.has(8) && lora.number(8) > 0 ? lora.number(8) : 3) - 1);
+        android.widget.Spinner hop = spinner(getString(R.string.cfg_hop_limit), hops, (lora.has(8) && lora.number(8) > 0 ? lora.number(8) : 3) - 1);
         radio.addView(hop);
-        caption(radio, "Potência de transmissão em dBm (0 = máximo da região)");
-        EditText power = number("Potência (dBm)", lora.number(10));
+        caption(radio, getString(R.string.cfg_tx_power_region));
+        EditText power = number(getString(R.string.cfg_power_dbm), lora.number(10));
         radio.addView(power);
-        CheckBox transmit = check("Transmissão LoRa ativada", !lora.has(9) || lora.number(9) != 0);
-        CheckBox duty = check("Ignorar limite de ciclo de trabalho (só onde for permitido)", lora.number(12) != 0);
-        CheckBox boosted = check("Ganho de recepção ampliado (SX126x, gasta um pouco mais de bateria)", lora.number(13) != 0);
-        CheckBox fan = check("Desligar a ventoinha do amplificador (placas que têm)", lora.number(15) != 0);
-        CheckBox ignoreMqtt = check("Ignorar mensagens que vieram pelo MQTT", lora.number(104) != 0);
-        CheckBox okToMqtt = check("Permitir que minhas mensagens sejam enviadas ao MQTT", lora.number(105) != 0);
+        CheckBox transmit = check(getString(R.string.cfg_lora_tx_on), !lora.has(9) || lora.number(9) != 0);
+        CheckBox duty = check(getString(R.string.cfg_ignore_duty), lora.number(12) != 0);
+        CheckBox boosted = check(getString(R.string.cfg_boosted_rx), lora.number(13) != 0);
+        CheckBox fan = check(getString(R.string.cfg_fan_off), lora.number(15) != 0);
+        CheckBox ignoreMqtt = check(getString(R.string.cfg_ignore_mqtt), lora.number(104) != 0);
+        CheckBox okToMqtt = check(getString(R.string.cfg_ok_to_mqtt), lora.number(105) != 0);
         for (CheckBox box : new CheckBox[]{transmit, duty, boosted, fan, ignoreMqtt, okToMqtt}) radio.addView(box);
 
         // ---- Live recomputation: presets the region allows, slots of the band, frequency in use ----
@@ -11610,15 +11604,15 @@ public final class MainActivity extends Activity {
             double fixed = decimal(override), shift = decimal(offset);
             if (Double.isNaN(shift)) shift = 0;
             String text;
-            if (!Double.isNaN(fixed) && fixed > 0) text = "Frequência em uso: " + LoraPlans.mhz(fixed + shift) + " MHz (fixa)";
-            else if (r.value == 0) text = "Sem região definida, o rádio não transmite";
+            if (!Double.isNaN(fixed) && fixed > 0) text = getString(R.string.cfg_freq_in_use_fixed, LoraPlans.mhz(fixed + shift));
+            else if (r.value == 0) text = getString(R.string.cfg_no_region);
             else {
                 double bw = bwNow.getAsDouble();
                 int count = LoraPlans.slots(r, bw);
                 String name = mode.getSelectedItemPosition() == 0 ? LoraPlans.preset(presetValue.getAsInt()).name : "Custom";
                 int used = LoraPlans.slot(r, bw, slotValue.getAsInt(), device.channels.getOrDefault(0, ""), name);
-                text = "Frequência em uso: " + LoraPlans.mhz(LoraPlans.slotFrequency(r, bw, used - 1) + shift) + " MHz · slot " + used + " de " + count
-                        + " · " + LoraPlans.mhz(bw) + " kHz";
+                text = getString(R.string.cfg_freq_in_use_slot, LoraPlans.mhz(LoraPlans.slotFrequency(r, bw, used - 1) + shift), used, count,
+                        LoraPlans.mhz(bw));
             }
             inUse.setText(text);
         };
@@ -11634,12 +11628,12 @@ public final class MainActivity extends Activity {
             int[] values = new int[total + 1 + extra];
             String[] names = new String[values.length];
             values[0] = 0;
-            names[0] = count == 0 ? "Automático" : "Automático · slot " + auto + " · " + LoraPlans.mhz(LoraPlans.slotFrequency(r, bw, auto - 1)) + " MHz";
+            names[0] = count == 0 ? getString(R.string.language_auto) : getString(R.string.cfg_auto_slot, auto, LoraPlans.mhz(LoraPlans.slotFrequency(r, bw, auto - 1)));
             for (int i = 1; i <= total; i++) {
                 values[i] = i;
-                names[i] = "Slot " + i + " · " + LoraPlans.mhz(LoraPlans.slotFrequency(r, bw, i - 1)) + " MHz";
+                names[i] = getString(R.string.cfg_slot_line, i, LoraPlans.mhz(LoraPlans.slotFrequency(r, bw, i - 1)));
             }
-            if (extra == 1) { values[total + 1] = keep; names[total + 1] = "Slot " + keep + " (fora da faixa: o firmware usa o automático)"; }
+            if (extra == 1) { values[total + 1] = keep; names[total + 1] = getString(R.string.cfg_slot_out_of_band, keep); }
             slotValues[0] = values;
             int position = 0;
             for (int i = 0; i < values.length; i++) if (values[i] == keep) position = i;
@@ -11663,14 +11657,16 @@ public final class MainActivity extends Activity {
             for (int i = 0; i < values.length; i++) {
                 LoraPlans.Preset item = LoraPlans.preset(allowed.get(i));
                 values[i] = item.value;
-                names[i] = item.title + " · " + item.detail(r.wideLora) + (item.value == r.defaultPreset ? " · padrão da região" : "")
-                        + (item.deprecated ? " (obsoleto)" : "");
+                String entry = item.title + " · " + item.detail(r.wideLora);
+                if (item.value == r.defaultPreset) entry = getString(R.string.cfg_preset_region_default, entry);
+                if (item.deprecated) entry = getString(R.string.cfg_preset_deprecated, entry);
+                names[i] = entry;
                 if (item.value == keep) position = i;
             }
             presetValues[0] = values;
             setItems(preset, names, position);
-            limits.setText(r.value == 0 ? "Escolha uma região para o rádio poder transmitir." : r.limits()
-                    + (r.audio() ? "" : " · sem mensagens de voz por regra da região"));
+            limits.setText(r.value == 0 ? getString(R.string.cfg_choose_region) : r.audio() ? r.limits()
+                    : getString(R.string.cfg_limits_no_voice, r.limits()));
         };
         rebuildPresets.run();
         presetBox.setVisibility(mode.getSelectedItemPosition() == 0 ? View.VISIBLE : View.GONE);
@@ -11720,12 +11716,12 @@ public final class MainActivity extends Activity {
             int dbm;
             double fixed = decimal(override), shift = decimal(offset);
             try {
-                dbm = parseNumber(power, 0, 36, "Potência");
-                if (Double.isNaN(fixed) || fixed != 0 && (fixed < 100 || fixed > 3000)) throw new IllegalArgumentException("Frequência fixa: informe em MHz, por exemplo 906.875, ou deixe vazio");
-                if (Double.isNaN(shift) || Math.abs(shift) >= 1) throw new IllegalArgumentException("Correção: informe menos de 1 MHz, ou deixe vazio");
+                dbm = parseNumber(power, 0, 36, getString(R.string.cfg_power));
+                if (Double.isNaN(fixed) || fixed != 0 && (fixed < 100 || fixed > 3000)) throw new IllegalArgumentException(getString(R.string.cfg_fixed_freq_invalid));
+                if (Double.isNaN(shift) || Math.abs(shift) >= 1) throw new IllegalArgumentException(getString(R.string.cfg_offset_invalid));
             } catch (IllegalArgumentException e) { say(e.getMessage()); return; }
             boolean usePreset = mode.getSelectedItemPosition() == 0;
-            confirmRestart("Salvar e aplicar LoRa?", () -> {
+            confirmRestart(getString(R.string.cfg_apply_lora_q), () -> {
                 if (!stillReady(device)) return;
                 Wire.Proto changes = new Wire.Proto().value(1, usePreset ? 1 : 0).value(2, presetValue.getAsInt())
                         .value(5, codingValues[coding.getSelectedItemPosition()]).fixed(6, Float.floatToIntBits((float) shift))
@@ -11737,7 +11733,7 @@ public final class MainActivity extends Activity {
                 int[] fields = usePreset ? new int[]{1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 104, 105}
                         : new int[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 104, 105};
                 if (!usePreset) changes.value(3, widths.get(bandwidth.getSelectedItemPosition())).value(4, spreading.getSelectedItemPosition() + 5);
-                device.setMeshtasticConfig(6, changes, fields, apply.track(result("LoRa atualizado · o rádio vai reiniciar", "O rádio não confirmou a alteração", device)));
+                device.setMeshtasticConfig(6, changes, fields, apply.track(result(getString(R.string.cfg_lora_updated), getString(R.string.cfg_not_confirmed), device)));
             });
         });
     }
@@ -11749,15 +11745,15 @@ public final class MainActivity extends Activity {
     private static final String MC_PUBLIC_KEY = "8b3387e9c5cdea6ac9e5edbaa115cd72";
 
     private void channelSettings(RadioSession device) {
-        Screen screen = screen("Canais");
+        Screen screen = screen(getString(R.string.chat_section_channels));
         renderChannels(device, screen.body);
     }
 
     private void renderChannels(RadioSession device, LinearLayout content) {
         content.removeAllViews();
         boolean meshtastic = device.network == Wire.Network.MESHTASTIC;
-        content.addView(label(meshtastic ? "O canal 0 é o principal. Os demais são secundários e usam a mesma frequência."
-                : "O canal 0 é o público do MeshCore. Canais privados exigem o mesmo nome e chave em todos os nós.", 13, DIM, false));
+        content.addView(label(meshtastic ? getString(R.string.cfg_channels_intro_mt)
+                : getString(R.string.cfg_channels_intro_mc), 13, DIM, false));
         // MeshCore: as many slots as DEVICE_INFO reports (MAX_GROUP_CHANNELS), the same ones read at connection.
         int slots = meshtastic ? 8 : Math.max(1, Math.min(device.maxChannels == 0 ? 8 : device.maxChannels, 40));
         LinearLayout list = card();
@@ -11770,14 +11766,14 @@ public final class MainActivity extends Activity {
             if (meshtastic && device.mtChannels.containsKey(index)) {
                 try { active = Wire.Proto.parse(device.mtChannels.get(index)).number(3) != 0; } catch (IOException ignored) { }
             }
-            String title = name == null || name.isEmpty() ? (index == 0 ? defaultChannelName(device.network, device) : "Canal " + index) : name;
+            String title = name == null || name.isEmpty() ? (index == 0 ? defaultChannelName(device.network, device) : getString(R.string.chat_channel_number, index)) : name;
             LinearLayout line = row();
             line.setPadding(dp(10), dp(10), dp(10), dp(10));
             line.setBackground(ripple(shape(PANEL, PANEL, 12)));
             line.addView(label(Integer.toString(index), 15, DIM, true), new LinearLayout.LayoutParams(dp(30), -2));
             LinearLayout copy = column();
-            copy.addView(label(active ? title : "Livre", 16, active ? TEXT : DIM, false));
-            copy.addView(label(!active ? "Toque para criar um canal" : index == 0 ? "Principal" : "Secundário", 12, DIM, false));
+            copy.addView(label(active ? title : getString(R.string.cfg_channel_free), 16, active ? TEXT : DIM, false));
+            copy.addView(label(!active ? getString(R.string.cfg_channel_tap_create) : index == 0 ? getString(R.string.cfg_channel_primary) : getString(R.string.cfg_channel_secondary), 12, DIM, false));
             line.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
             line.addView(label("›", 22, DIM, false));
             boolean enabled = active;
@@ -11804,87 +11800,91 @@ public final class MainActivity extends Activity {
             key = device.mcSecrets.getOrDefault(index, new byte[0]);
         }
         LinearLayout fields = formFields();
-        fields.addView(label(meshtastic ? "Nome de até 11 bytes. Chave em Base64: AQ== é a chave padrão; 16 ou 32 bytes para um canal privado."
-                : "Nome de até 31 bytes. Chave de 16 bytes em hexadecimal (32 dígitos): o firmware MeshCore só aceita chaves de 128 bits.", 13, DIM, false));
-        EditText title = field("Nome do canal", name);
-        EditText secret = field(meshtastic ? "Chave (Base64)" : "Chave (hexadecimal)",
+        fields.addView(label(meshtastic ? getString(R.string.cfg_channel_help_mt)
+                : getString(R.string.cfg_channel_help_mc), 13, DIM, false));
+        EditText title = field(getString(R.string.cfg_channel_name), name);
+        EditText secret = field(meshtastic ? getString(R.string.cfg_key_base64) : getString(R.string.cfg_key_hex),
                 key.length == 0 ? "" : meshtastic ? java.util.Base64.getEncoder().encodeToString(key) : Wire.hex(key, 0, key.length));
         addOption(fields, title);
         addOption(fields, secret);
-        addOption(fields, action("Gerar chave aleatória", false, () -> {
+        addOption(fields, action(getString(R.string.cfg_random_key), false, () -> {
             byte[] random = new byte[meshtastic ? 32 : 16];
             new java.security.SecureRandom().nextBytes(random);
             secret.setText(meshtastic ? java.util.Base64.getEncoder().encodeToString(random) : Wire.hex(random, 0, random.length));
         }));
-        if (index == 0) addOption(fields, action("Usar chave padrão pública", false, () -> secret.setText(meshtastic ? "AQ==" : MC_PUBLIC_KEY)));
-        CheckBox enabled = check("Canal ativo", active || index == 0);
+        if (index == 0) addOption(fields, action(getString(R.string.cfg_public_default_key), false, () -> secret.setText(meshtastic ? "AQ==" : MC_PUBLIC_KEY)));
+        CheckBox enabled = check(getString(R.string.cfg_channel_active), active || index == 0);
         if (index == 0) enabled.setEnabled(false);
         addOption(fields, enabled);
-        new FitDialog(this).setTitle("Canal " + index).setView(scroll(fields)).setNegativeButton("Cancelar", null)
-                .setPositiveButton("Salvar", (d, i) -> {
+        new FitDialog(this).setTitle(getString(R.string.chat_channel_number, index)).setView(scroll(fields)).setNegativeButton(getString(R.string.action_cancel), null)
+                .setPositiveButton(getString(R.string.action_save), (d, i) -> {
                     try {
                         String text = secret.getText().toString().trim();
                         byte[] value = meshtastic ? java.util.Base64.getDecoder().decode(text) : Wire.fromHex(text.toLowerCase(Locale.ROOT));
                         if (!enabled.isChecked()) value = meshtastic ? new byte[0] : new byte[16];
                         else if (meshtastic ? !(value.length == 1 || value.length == 16 || value.length == 32) : value.length != 16) {
-                            throw new IllegalArgumentException(meshtastic ? "A chave precisa ter 1, 16 ou 32 bytes" : "A chave precisa ter 16 bytes (32 dígitos)");
+                            throw new IllegalArgumentException(meshtastic ? getString(R.string.cfg_key_size_mt) : getString(R.string.cfg_key_size_mc));
                         }
                         String channelName = title.getText().toString().trim();
-                        if (Wire.utf(channelName).length > (meshtastic ? 11 : 31)) throw new IllegalArgumentException("Nome longo demais");
-                        if (!meshtastic && enabled.isChecked() && channelName.isEmpty()) throw new IllegalArgumentException("Dê um nome ao canal");
+                        if (Wire.utf(channelName).length > (meshtastic ? 11 : 31)) throw new IllegalArgumentException(getString(R.string.cfg_name_too_long));
+                        if (!meshtastic && enabled.isChecked() && channelName.isEmpty()) throw new IllegalArgumentException(getString(R.string.cfg_channel_needs_name));
                         if (!stillReady(device)) return;
                         device.setChannel(index, channelName, value, enabled.isChecked(), ok -> {
                             if (isDestroyed()) return;
-                            say(ok ? "Canal gravado no rádio" : "O rádio não confirmou o canal");
+                            say(ok ? getString(R.string.cfg_channel_saved) : getString(R.string.cfg_channel_not_confirmed));
                             if (ok) renderChannels(device, content);
                         });
-                    } catch (IllegalArgumentException e) { say(e.getMessage() == null ? "Chave inválida" : e.getMessage()); }
+                    } catch (IllegalArgumentException e) { say(e.getMessage() == null ? getString(R.string.cfg_invalid_key) : e.getMessage()); }
                 }).show();
     }
 
     private void securitySettings(RadioSession device) {
-        Screen screen = screen("Segurança");
-        LinearLayout keys = section(screen, "Chaves do nó");
+        Screen screen = screen(getString(R.string.cfg_security));
+        LinearLayout keys = section(screen, getString(R.string.cfg_node_keys));
         Hardware hw = hardware(device.network, device);
         if (device.network == Wire.Network.MESHTASTIC && !hw.show(hw.pkc)) {
-            keys.addView(label("Este firmware não tem criptografia de chave pública (PKC, a partir do 2.5): o rádio não tem par de chaves "
-                    + "e as mensagens diretas usam só a chave do canal.", 13, DIM, false));
+            keys.addView(label(getString(R.string.cfg_no_pkc), 13, DIM, false));
         } else if (device.publicKey.length == 32) {
             TextView key = label(Wire.hex(device.publicKey, 0, 32), 13, TEXT, false);
             key.setTextIsSelectable(true);
             keys.addView(key);
             ContactLink myself = new ContactLink(device.network, device.self, device.deviceName, device.publicKey);
-            addOption(keys, action("Copiar, compartilhar ou ver QR code", false, () -> showKey(myself)));
-        } else keys.addView(label("Chave pública ainda indisponível", 13, DIM, false));
-        if (device.network != Wire.Network.MESHTASTIC || hw.show(hw.pkc)) addOption(keys, action("Revelar chave privada", false, () -> revealPrivateKey(device)));
-        keys.addView(label("A identidade de cada nó nos grupos fechados é o ID do rádio mais esta chave pública.", 12, DIM, false));
+            addOption(keys, action(getString(R.string.cfg_key_copy_share_qr), false, () -> showKey(myself)));
+        } else keys.addView(label(getString(R.string.contact_key_not_yet), 13, DIM, false));
+        if (device.network != Wire.Network.MESHTASTIC || hw.show(hw.pkc)) addOption(keys, action(getString(R.string.cfg_reveal_private_key), false, () -> revealPrivateKey(device)));
+        keys.addView(label(getString(R.string.cfg_identity_note), 12, DIM, false));
         if (device.network != Wire.Network.MESHTASTIC) { meshCorePin(screen, device); return; }
         if (hw.module(EXCL_BLUETOOTH) && hw.show(hw.bluetooth)) meshtasticPin(screen, device);
         Wire.Proto security = device.mtSection(8);
-        LinearLayout access = section(screen, "Acesso ao rádio");
-        CheckBox serial = check("Console serial ativado", !security.has(5) || security.number(5) != 0);
-        CheckBox legacy = check("Canal de administração legado", security.number(8) != 0);
+        LinearLayout access = section(screen, getString(R.string.cfg_radio_access));
+        CheckBox serial = check(getString(R.string.cfg_serial_console), !security.has(5) || security.number(5) != 0);
+        CheckBox legacy = check(getString(R.string.cfg_legacy_admin), security.number(8) != 0);
         access.addView(serial);
         access.addView(legacy);
-        if (security.number(4) != 0) access.addView(label("Este rádio está em modo gerenciado: só aceita configuração por chave de administrador.", 13, RECORDING, false));
+        if (security.number(4) != 0) access.addView(label(getString(R.string.cfg_managed_mode), 13, RECORDING, false));
         Sync sync = new Sync(device).box(serial, r -> !r.mtSection(8).has(5) || r.mtSection(8).number(5) != 0)
                 .box(legacy, r -> r.mtSection(8).number(8) != 0);
-        applyButton(access, screen, sync::inSync, apply -> confirmRestart("Salvar e aplicar segurança?", () -> {
+        applyButton(access, screen, sync::inSync, apply -> confirmRestart(getString(R.string.cfg_apply_security_q), () -> {
             if (!stillReady(device)) return;
             device.setMeshtasticConfig(8, new Wire.Proto().value(5, serial.isChecked() ? 1 : 0).value(8, legacy.isChecked() ? 1 : 0),
-                    new int[]{5, 8}, apply.track(result("Segurança atualizada", "O rádio não confirmou a alteração", device)));
+                    new int[]{5, 8}, apply.track(result(getString(R.string.cfg_security_updated), getString(R.string.cfg_not_confirmed), device)));
         }));
     }
 
-    private static final String[] MT_ROLES = {"Cliente", "Cliente silencioso", "Roteador", "Roteador-cliente (obsoleto)", "Repetidor",
-            "Rastreador", "Sensor", "TAK", "Cliente oculto", "Achados e perdidos", "Rastreador TAK", "Roteador tardio", "Cliente base"};
+    /** Meshtastic roles (Config.DeviceConfig.Role) in enum order, in the app language. */
+    private String[] mtRoles() {
+        return new String[]{getString(R.string.cfg_role_client), getString(R.string.cfg_role_client_mute), getString(R.string.cfg_role_router), getString(R.string.cfg_role_router_client),
+                getString(R.string.cfg_role_repeater), getString(R.string.cfg_role_tracker), getString(R.string.cfg_role_sensor), "TAK",
+                getString(R.string.cfg_role_client_hidden), getString(R.string.cfg_role_lost_found), getString(R.string.cfg_role_tak_tracker),
+                getString(R.string.cfg_role_router_late), getString(R.string.cfg_role_client_base)};
+    }
 
     /**
      * Roles this firmware accepts (Config.DeviceConfig.Role): Roteador-cliente is deprecated since 2.3.15 and
      * Repetidor since 2.7.11; Cliente base (12) is offered from 2.7 on.
      */
-    private static Choices roleChoices(Hardware hw, int current) {
-        return new Choices(MT_ROLES, current, role -> role == 3 ? !hw.firmware(2, 3, 15) || hw.forced
+    private Choices roleChoices(Hardware hw, int current) {
+        return new Choices(mtRoles(), current, role -> role == 3 ? !hw.firmware(2, 3, 15) || hw.forced
                 : role == 4 ? !hw.firmware(2, 7, 11) || hw.forced
                 : role != 12 || hw.firmware(2, 7, 0));
     }
@@ -11896,91 +11896,92 @@ public final class MainActivity extends Activity {
     /** Firmware floors (Default.h): node announcement every hour at most, neighbor list every 4 h. */
     private static final int MIN_NODEINFO_MINUTES = 60, MIN_NEIGHBOR_MINUTES = 240;
 
-    private static final String[] MT_REBROADCAST = {"Todos", "Todos, sem decodificar", "Somente locais", "Somente conhecidos", "Nenhum",
-            "Somente portas principais"};
+    /** Meshtastic rebroadcast modes (Config.DeviceConfig.RebroadcastMode) in enum order, in the app language. */
+    private String[] mtRebroadcast() {
+        return new String[]{getString(R.string.cfg_rebroadcast_all), getString(R.string.cfg_rebroadcast_all_skip), getString(R.string.cfg_rebroadcast_local),
+                getString(R.string.cfg_rebroadcast_known), getString(R.string.cfg_rebroadcast_none), getString(R.string.cfg_rebroadcast_core)};
+    }
 
     private void deviceSettings(RadioSession device) {
         boolean meshtastic = device.network == Wire.Network.MESHTASTIC;
-        Screen screen = screen(meshtastic ? "Função na malha" : "Anúncios e contatos");
+        Screen screen = screen(meshtastic ? getString(R.string.cfg_mesh_role) : getString(R.string.cfg_adverts_contacts));
         if (meshtastic) {
             Wire.Proto config = device.mtSection(1);
-            LinearLayout node = section(screen, "Função na malha");
-            caption(node, "Função do nó");
+            LinearLayout node = section(screen, getString(R.string.cfg_mesh_role));
+            caption(node, getString(R.string.cfg_node_role));
             Hardware hw = hardware(device.network, device);
             Choices roles = roleChoices(hw, config.number(1));
-            android.widget.Spinner role = spinner("Função do nó", roles.names, roles.position(config.number(1)));
+            android.widget.Spinner role = spinner(getString(R.string.cfg_node_role), roles.names, roles.position(config.number(1)));
             node.addView(role);
-            node.addView(label("Use Roteador só em nós fixos e bem posicionados; Cliente é o adequado para uso pessoal. As funções que "
-                    + "o firmware " + (hw.firmware.isEmpty() ? "deste rádio" : hw.firmware) + " não aceita ficam fora da lista.", 12, DIM, false));
-            caption(node, "Retransmissão");
+            node.addView(label(hw.firmware.isEmpty() ? getString(R.string.cfg_role_hint)
+                    : getString(R.string.cfg_role_hint_firmware, hw.firmware), 12, DIM, false));
+            caption(node, getString(R.string.cfg_rebroadcast));
             // "Todos, sem decodificar" only served the Repetidor role, deprecated since 2.7.11.
-            Choices modes = new Choices(MT_REBROADCAST, config.number(6), mode -> mode != 1 || !hw.firmware(2, 7, 11) || hw.forced);
-            android.widget.Spinner rebroadcast = spinner("Retransmissão", modes.names, modes.position(config.number(6)));
+            Choices modes = new Choices(mtRebroadcast(), config.number(6), mode -> mode != 1 || !hw.firmware(2, 7, 11) || hw.forced);
+            android.widget.Spinner rebroadcast = spinner(getString(R.string.cfg_rebroadcast), modes.names, modes.position(config.number(6)));
             node.addView(rebroadcast);
-            caption(node, "Intervalo de anúncio do nó (minutos · mínimo " + MIN_NODEINFO_MINUTES + ")");
-            EditText nodeInfo = number("Minutos", config.number(7) > 0 ? Math.max(MIN_NODEINFO_MINUTES, config.number(7) / 60) : 180);
+            caption(node, getString(R.string.cfg_nodeinfo_interval, MIN_NODEINFO_MINUTES));
+            EditText nodeInfo = number(getString(R.string.cfg_minutes), config.number(7) > 0 ? Math.max(MIN_NODEINFO_MINUTES, config.number(7) / 60) : 180);
             node.addView(nodeInfo);
-            node.addView(label("O firmware não anuncia o nó mais de uma vez por hora: valores menores viram 60 min.", 12, DIM, false));
+            node.addView(label(getString(R.string.cfg_nodeinfo_floor), 12, DIM, false));
             Sync sync = new Sync(device).pick(role, r -> roles.position(r.mtSection(1).number(1))).pick(rebroadcast, r -> modes.position(r.mtSection(1).number(6)))
                     .num(nodeInfo, r -> r.mtSection(1).number(7) > 0 ? Math.max(MIN_NODEINFO_MINUTES, r.mtSection(1).number(7) / 60) : 180);
             applyButton(screen.body, screen, sync::inSync, apply -> {
                 int minutes;
-                try { minutes = parseNumber(nodeInfo, MIN_NODEINFO_MINUTES, 1440, "Intervalo de anúncio"); }
+                try { minutes = parseNumber(nodeInfo, MIN_NODEINFO_MINUTES, 1440, getString(R.string.cfg_announce_interval)); }
                 catch (IllegalArgumentException e) { say(e.getMessage()); return; }
-                confirmRestart("Salvar e aplicar função na malha?", () -> {
+                confirmRestart(getString(R.string.cfg_apply_role_q), () -> {
                     if (!stillReady(device)) return;
                     device.setMeshtasticConfig(1, new Wire.Proto().value(1, roles.value(role))
                             .value(6, modes.value(rebroadcast)).value(7, minutes * 60), new int[]{1, 6, 7},
-                            apply.track(result("Função na malha atualizada · o rádio vai reiniciar", "O rádio não confirmou a alteração", device)));
+                            apply.track(result(getString(R.string.cfg_role_updated), getString(R.string.cfg_not_confirmed), device)));
                 });
             });
             return;
         }
-        LinearLayout options = section(screen, "Contatos e anúncios");
-        CheckBox manual = check("Adicionar contatos só manualmente", (device.mcManualAdd & 1) != 0);
-        CheckBox location = check("Incluir a localização nos anúncios", device.mcLocationPolicy != 0);
+        LinearLayout options = section(screen, getString(R.string.cfg_contacts_adverts));
+        CheckBox manual = check(getString(R.string.cfg_manual_add), (device.mcManualAdd & 1) != 0);
+        CheckBox location = check(getString(R.string.cfg_location_in_adverts), device.mcLocationPolicy != 0);
         options.addView(manual);
         options.addView(location);
-        options.addView(label("Ligada sozinha enquanto a posição é compartilhada em Posição e GPS.", 12, DIM, false));
+        options.addView(label(getString(R.string.cfg_location_auto_note), 12, DIM, false));
         Sync sync = new Sync(device).box(manual, r -> (r.mcManualAdd & 1) != 0).box(location, r -> r.mcLocationPolicy != 0);
         applyButton(options, screen, sync::inSync, apply -> {
             if (!stillReady(device)) return;
             // Bit 0 is "manual add" for the firmware; the other bits are kept as the radio has them.
             device.setMeshCoreOptions((device.mcManualAdd & ~1) | (manual.isChecked() ? 1 : 0), device.mcTelemetry, location.isChecked() ? 1 : 0,
-                    apply.track(result("Preferências gravadas no rádio", "O firmware não aceitou a alteração")));
+                    apply.track(result(getString(R.string.cfg_prefs_saved), getString(R.string.cfg_firmware_refused_change))));
         });
         meshCoreAutoAdd(screen, device);
-        LinearLayout advert = section(screen, "Anúncio agora");
-        advert.addView(label("Anuncia este nó para a malha e recarrega os contatos ouvidos pelo rádio.", 13, DIM, false));
-        addOption(advert, action("Enviar anúncio agora", false, () -> {
-            if (stillReady(device)) device.discoverNodes(result("Anúncio enviado", "O rádio não enviou o anúncio"));
+        LinearLayout advert = section(screen, getString(R.string.cfg_advert_now));
+        advert.addView(label(getString(R.string.cfg_advert_now_note), 13, DIM, false));
+        addOption(advert, action(getString(R.string.cfg_send_advert_now), false, () -> {
+            if (stillReady(device)) device.discoverNodes(result(getString(R.string.cfg_advert_sent), getString(R.string.cfg_advert_not_sent)));
         }));
     }
 
     /** Meshtastic power config written to the radio: power saving and shutdown on battery. */
     private void radioPowerSettings(RadioSession device) {
-        Screen screen = screen("Economia do rádio");
+        Screen screen = screen(getString(R.string.cfg_radio_saving));
         Wire.Proto power = device.mtSection(3);
-        LinearLayout energy = section(screen, "Energia do rádio");
-        CheckBox saving = check("Modo de economia do rádio (desliga tela e Bluetooth ocioso)", power.number(1) != 0);
+        LinearLayout energy = section(screen, getString(R.string.cfg_radio_energy));
+        CheckBox saving = check(getString(R.string.cfg_power_saving_check), power.number(1) != 0);
         energy.addView(saving);
-        energy.addView(label("No modo de economia o Bluetooth do rádio pode adormecer; o app reconecta quando ele volta. "
-                + "O perfil de energia também liga ou desliga este modo ao ser aplicado no rádio.", 12, DIM, false));
-        if (!esp32Radio(device)) energy.addView(label("Nesta placa (não ESP32) o firmware não tem sono leve: o modo de economia muda pouco, "
-                + "porque o processador já gasta pouco. Os tempos de sono do perfil de energia são ignorados pelo rádio.", 12, ACCENT, false));
-        caption(energy, "Desligar após minutos na bateria (0 = nunca)");
+        energy.addView(label(getString(R.string.cfg_power_saving_note), 12, DIM, false));
+        if (!esp32Radio(device)) energy.addView(label(getString(R.string.cfg_no_light_sleep), 12, ACCENT, false));
+        caption(energy, getString(R.string.cfg_shutdown_caption));
         // Rounded up: a value under a minute (30 s) must not show as 0, which reads as "never".
-        EditText shutdown = number("Minutos", (power.number(2) + 59) / 60);
+        EditText shutdown = number(getString(R.string.cfg_minutes), (power.number(2) + 59) / 60);
         energy.addView(shutdown);
         Sync sync = new Sync(device).box(saving, r -> r.mtSection(3).number(1) != 0).num(shutdown, r -> (r.mtSection(3).number(2) + 59) / 60);
         applyButton(screen.body, screen, sync::inSync, apply -> {
             int off;
-            try { off = parseNumber(shutdown, 0, 10080, "Desligamento"); }
+            try { off = parseNumber(shutdown, 0, 10080, getString(R.string.cfg_shutdown)); }
             catch (IllegalArgumentException e) { say(e.getMessage()); return; }
-            confirmRestart("Salvar e aplicar economia do rádio?", () -> {
+            confirmRestart(getString(R.string.cfg_apply_saving_q), () -> {
                 if (!stillReady(device)) return;
                 device.setMeshtasticConfig(3, new Wire.Proto().value(1, saving.isChecked() ? 1 : 0).value(2, off * 60), new int[]{1, 2},
-                        apply.track(result("Economia do rádio atualizada · o rádio vai reiniciar", "O rádio não confirmou a alteração", device)));
+                        apply.track(result(getString(R.string.cfg_saving_updated), getString(R.string.cfg_not_confirmed), device)));
             });
         });
         shutdownCheck(screen, device);
@@ -11991,42 +11992,39 @@ public final class MainActivity extends Activity {
      * battery, read from the radio, with a warning on each one that can do it.
      */
     private void shutdownCheck(Screen screen, RadioSession device) {
-        LinearLayout box = section(screen, "O rádio desliga sozinho?");
-        box.addView(label("O app só manda o rádio desligar quando \"Desligar o rádio ao atingir o mínimo\" está marcado em Bateria do rádio. "
-                + "Fora isso, quem desliga é o próprio firmware, por um destes ajustes lidos do rádio:", 12, DIM, false));
+        LinearLayout box = section(screen, getString(R.string.cfg_turns_off_q));
+        box.addView(label(getString(R.string.cfg_turns_off_intro), 12, DIM, false));
         Wire.Proto power = device.mtSection(3), config = device.mtSection(1);
         int problems = 0;
         int after = power.number(2);
-        problems += checkLine(box, after > 0, "Desligar na bateria após: " + (after == 0 ? "nunca" : after < 60 ? after + " s" : after / 60 + " min" + (after % 60 == 0 ? "" : " " + after % 60 + " s")),
-                "O firmware desliga o rádio depois desse tempo sem carregador, mesmo com a bateria cheia. Use 0 acima.");
+        problems += checkLine(box, after > 0, getString(R.string.cfg_shutdown_after, after == 0 ? getString(R.string.map_never) : after < 60 ? after + " s" : after / 60 + " min" + (after % 60 == 0 ? "" : " " + after % 60 + " s")),
+                getString(R.string.cfg_shutdown_after_detail));
         int role = config.number(1);
         boolean sleeper = role == 5 || role == 6 || role == 9 || role == 10;
         boolean saving = power.number(1) != 0;
-        problems += checkLine(box, saving, "Modo de economia do rádio: " + (saving ? "ligado" : "desligado"),
-                "Com ele o rádio dorme quando fica ocioso" + (power.number(7) > 0 ? " (sono leve após " + power.number(7) + " s)" : "")
-                        + ". Em placas nRF52 (RAK, WisMesh, T-Echo, Seeed) dormir pode parecer desligado: só o botão acorda o rádio.");
-        problems += checkLine(box, sleeper && saving, "Função na malha: " + MT_ROLES[Math.max(0, Math.min(MT_ROLES.length - 1, role))],
-                "Rastreador, Sensor e Achados e perdidos com o modo de economia dormem entre um envio de posição e o próximo.");
+        problems += checkLine(box, saving, saving ? getString(R.string.cfg_saving_mode_on) : getString(R.string.cfg_saving_mode_off),
+                power.number(7) > 0 ? getString(R.string.cfg_saving_detail_light, power.number(7)) : getString(R.string.cfg_saving_detail));
+        String[] roleNames = mtRoles();
+        problems += checkLine(box, sleeper && saving, getString(R.string.cfg_role_line, roleNames[Math.max(0, Math.min(roleNames.length - 1, role))]),
+                getString(R.string.cfg_sleeper_detail));
         float multiplier = power.has(3) ? Float.intBitsToFloat(power.number(3)) : 0f;
-        problems += checkLine(box, multiplier != 0f, "Multiplicador do ADC da bateria: " + (multiplier == 0f ? "padrão da placa"
-                        : String.format(PT_BR, "%.3f (manual)", multiplier)),
-                "Um valor manual errado faz o rádio medir a bateria baixa e desligar para protegê-la, mesmo cheia.");
+        problems += checkLine(box, multiplier != 0f, multiplier == 0f ? getString(R.string.cfg_adc_default)
+                        : getString(R.string.cfg_adc_manual, String.format(PT_BR, "%.3f", multiplier)),
+                getString(R.string.cfg_adc_detail));
         Double volts = device.voltage;
-        problems += checkLine(box, volts != null && volts > 0 && volts < 3.4,"Tensão que o rádio mede agora: "
-                        + (volts == null ? "desconhecida" : String.format(PT_BR, "%.2f V", volts)),
-                "Abaixo de cerca de 3,3 V o firmware desliga para proteger a bateria. Se a bateria está cheia e a leitura é baixa, "
-                        + "a medição está errada (multiplicador do ADC ou bateria mal conectada).");
-        box.addView(label(problems == 0 ? "Nenhum desses ajustes desliga o rádio. Se ele continua desligando, verifique a bateria e o conector, "
-                + "e se o botão da placa não está preso (um toque longo desliga o rádio)." : "Corrija o que está marcado com ⚠.", 12, problems == 0 ? DIM : RECORDING, false));
-        if (after > 0) addOption(box, action("Nunca desligar na bateria", false, () -> confirmRestart("Não desligar o rádio na bateria?", () -> {
+        problems += checkLine(box, volts != null && volts > 0 && volts < 3.4, volts == null ? getString(R.string.cfg_voltage_unknown)
+                        : getString(R.string.cfg_voltage_now, String.format(PT_BR, "%.2f V", volts)),
+                getString(R.string.cfg_voltage_detail));
+        box.addView(label(problems == 0 ? getString(R.string.cfg_no_shutdown_setting) : getString(R.string.cfg_fix_marked), 12, problems == 0 ? DIM : RECORDING, false));
+        if (after > 0) addOption(box, action(getString(R.string.cfg_never_off_battery), false, () -> confirmRestart(getString(R.string.cfg_never_off_battery_q), () -> {
             if (!stillReady(device)) return;
             device.setMeshtasticConfig(3, new Wire.Proto().value(2, 0), new int[]{2},
-                    result("O rádio não desliga mais sozinho na bateria · o rádio vai reiniciar", "O rádio não confirmou a alteração", device));
+                    result(getString(R.string.cfg_never_off_done), getString(R.string.cfg_not_confirmed), device));
         })));
-        if (multiplier != 0f) addOption(box, action("Voltar o multiplicador do ADC ao padrão da placa", false, () -> confirmRestart("Voltar o multiplicador ao padrão?", () -> {
+        if (multiplier != 0f) addOption(box, action(getString(R.string.cfg_adc_reset), false, () -> confirmRestart(getString(R.string.cfg_adc_reset_q), () -> {
             if (!stillReady(device)) return;
             device.setMeshtasticConfig(3, new Wire.Proto().fixed(3, 0), new int[]{3},
-                    result("Multiplicador do ADC no padrão · o rádio vai reiniciar", "O rádio não confirmou a alteração", device));
+                    result(getString(R.string.cfg_adc_reset_done), getString(R.string.cfg_not_confirmed), device));
         })));
     }
 
@@ -12043,8 +12041,10 @@ public final class MainActivity extends Activity {
     // ---- Avisos no dispositivo: LED, buzzer and vibration of the radio itself ----------------------------
 
     /** DeviceConfig.BuzzerMode (field 13, since_firmware 2.7.0 in the protobufs), in enum order. */
-    private static final String[] MT_BUZZER_MODES = {"Todos os sons", "Desligado", "Só notificações", "Só sons do sistema",
-            "Só mensagens diretas"};
+    private String[] mtBuzzerModes() {
+        return new String[]{getString(R.string.cfg_buzzer_all), getString(R.string.cfg_buzzer_off), getString(R.string.cfg_buzzer_notifications),
+                getString(R.string.cfg_buzzer_system), getString(R.string.cfg_buzzer_dm)};
+    }
 
     /** True when a Meshtastic firmware string ("2.6.11.60ec05e") is at least major.minor. */
     static boolean firmwareAtLeast(String firmware, int major, int minor) { return firmwareAtLeast(firmware, major, minor, 0); }
@@ -12101,24 +12101,24 @@ public final class MainActivity extends Activity {
     }
 
     private String alertsSummary(Wire.Network net, RadioSession device, Hardware hw) {
-        if (device == null || !device.ready) return "LED" + (net == Wire.Network.MESHTASTIC ? ", buzzer e vibração" : " e buzzer") + " do rádio";
+        if (device == null || !device.ready) return getString(net == Wire.Network.MESHTASTIC ? R.string.alert_summary_off_mt : R.string.alert_summary_off_mc);
         if (net == Wire.Network.MESHTASTIC) {
             Wire.Proto config = device.mtSection(1);
-            String led = "LED " + (config.number(12) != 0 ? "sem pulsação" : "pulsando");
-            if (!hw.module(EXCL_EXTNOTIF) && !(hw.show(hw.buzzer) && hw.firmware(2, 7, 0))) return led + " · sem notificação externa no firmware";
-            if (!hw.show(hw.buzzer)) return led + " · sem buzzer";
-            String buzzer = firmwareAtLeast(device.firmware, 2, 7) ? MT_BUZZER_MODES[Math.max(0, Math.min(4, config.number(13)))].toLowerCase(PT_BR)
-                    : device.mtModule(3).number(11) != 0 ? "toca em mensagens" : "silencioso";
-            return led + " · buzzer: " + buzzer;
+            String led = getString(config.number(12) != 0 ? R.string.alert_led_no_heartbeat : R.string.alert_led_pulsing);
+            if (!hw.module(EXCL_EXTNOTIF) && !(hw.show(hw.buzzer) && hw.firmware(2, 7, 0))) return getString(R.string.alert_summary_no_extnotif, led);
+            if (!hw.show(hw.buzzer)) return getString(R.string.alert_summary_no_buzzer, led);
+            String buzzer = firmwareAtLeast(device.firmware, 2, 7) ? mtBuzzerModes()[Math.max(0, Math.min(4, config.number(13)))].toLowerCase(getResources().getConfiguration().getLocales().get(0))
+                    : device.mtModule(3).number(11) != 0 ? getString(R.string.alert_buzzer_on_messages) : getString(R.string.alert_buzzer_silent);
+            return getString(R.string.alert_summary_buzzer, led, buzzer);
         }
-        if (!device.mcVarsRead) return "Lendo o que o firmware permite";
+        if (!device.mcVarsRead) return getString(R.string.alert_summary_reading);
         boolean any = !mcAlertVars(device, "led").isEmpty() || !mcAlertVars(device, "buzz").isEmpty();
-        return any ? "LED e buzzer controlados pelo firmware" : "Não suportado por este firmware";
+        return any ? getString(R.string.alert_summary_firmware) : getString(R.string.alert_not_supported);
     }
 
     private void deviceAlerts(RadioSession device) {
         if (device.network == Wire.Network.MESHCORE) { meshCoreAlerts(device); return; }
-        Screen screen = screen("Avisos no dispositivo");
+        Screen screen = screen(getString(R.string.alert_screen_title));
         Hardware hw = hardware(device.network, device);
         Wire.Proto config = device.mtSection(1), notify = device.mtModule(3);
         boolean modes = hw.firmware(2, 7, 0);
@@ -12128,15 +12128,15 @@ public final class MainActivity extends Activity {
 
         // The boxes below hold exactly the values that go to the radio (as before); the simple switches of the main
         // section only read and write these boxes, so nothing changes in what is saved.
-        CheckBox heartbeat = check("LED de pulsação (pisca para mostrar que o rádio está ligado)", config.number(12) == 0);
-        CheckBox ledMessage = check("Piscar o LED ao receber mensagem", notify.number(5) != 0);
-        CheckBox ledBell = check("Piscar o LED ao receber alerta (sino)", notify.number(6) != 0);
-        android.widget.Spinner mode = spinner("Sons do buzzer", MT_BUZZER_MODES, config.number(13));
-        CheckBox buzzMessage = check("Tocar ao receber mensagem", notify.number(11) != 0);
-        CheckBox buzzBell = check("Tocar ao receber alerta (sino)", notify.number(13) != 0);
-        CheckBox vibeMessage = check("Vibrar ao receber mensagem", notify.number(10) != 0);
-        CheckBox vibeBell = check("Vibrar ao receber alerta (sino)", notify.number(12) != 0);
-        CheckBox pwm = check("Buzzer passivo (tocar por PWM)", notify.number(7) != 0);
+        CheckBox heartbeat = check(getString(R.string.alert_heartbeat_check), config.number(12) == 0);
+        CheckBox ledMessage = check(getString(R.string.alert_led_message), notify.number(5) != 0);
+        CheckBox ledBell = check(getString(R.string.alert_led_bell), notify.number(6) != 0);
+        android.widget.Spinner mode = spinner(getString(R.string.alert_buzzer_sounds), mtBuzzerModes(), config.number(13));
+        CheckBox buzzMessage = check(getString(R.string.alert_buzz_message), notify.number(11) != 0);
+        CheckBox buzzBell = check(getString(R.string.alert_buzz_bell), notify.number(13) != 0);
+        CheckBox vibeMessage = check(getString(R.string.alert_vibe_message), notify.number(10) != 0);
+        CheckBox vibeBell = check(getString(R.string.alert_vibe_bell), notify.number(12) != 0);
+        CheckBox pwm = check(getString(R.string.alert_pwm_check), notify.number(7) != 0);
         boolean showLed = extnotif && hw.show(hw.led), showSound = extnotif && hw.show(hw.buzzer), showVibra = extnotif && hw.show(hw.vibra);
 
         // Tested on a WisMesh Tag (2.7.26): with PWM on, the firmware plays its ringtone for any message alert,
@@ -12153,28 +12153,28 @@ public final class MainActivity extends Activity {
             pwm.setEnabled(sound);
             pwm.setChecked(sound && pwmWanted[0]);
             boolean bellOnly = sound && !buzzMessage.isChecked() && pwm.isChecked() && ledMessage.isChecked();
-            pwmNote.setText(bellOnly ? "Atenção: com o PWM ligado o firmware toca a melodia também no aviso de LED das mensagens. "
-                    + "Para silenciar as mensagens, desmarque \"Piscar o LED ao receber mensagem\" ou o PWM."
-                    : "Sem nenhuma opção de tocar marcada, o PWM fica desligado: com ele ligado o firmware toca a melodia "
-                    + "também nos avisos de LED.");
+            pwmNote.setText(bellOnly ? getString(R.string.alert_pwm_note_bell)
+                    : getString(R.string.alert_pwm_note_off));
             pwmNote.setVisibility(!sound || bellOnly ? View.VISIBLE : View.GONE);
         };
         pwm.setOnCheckedChangeListener((view, on) -> { if (pwm.isEnabled()) pwmWanted[0] = on; pwmNote.post(pwmFollow); });
 
         // Melody (AdminMessage ringtone) and "play N times", which the firmware does as "repeat until read" seconds.
-        EditText nag = number("Segundos", notify.number(14));
-        EditText ring = field("Melodia RTTTL (nome:d=,o=,b=:notas)", device.ringtone == null ? "" : device.ringtone);
+        EditText nag = number(getString(R.string.alert_seconds), notify.number(14));
+        EditText ring = field(getString(R.string.alert_rtttl_hint), device.ringtone == null ? "" : device.ringtone);
         ring.setTypeface(android.graphics.Typeface.MONOSPACE);
         ring.setTextSize(13);
         ring.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         String[] melodyNames = java.util.Arrays.copyOf(Rtttl.PRESET_NAMES, Rtttl.PRESET_NAMES.length + 1);
-        melodyNames[melodyNames.length - 1] = "Personalizada";
-        android.widget.Spinner melody = spinner("Melodia", melodyNames, melodyNames.length - 1);
+        melodyNames[melodyNames.length - 1] = getString(R.string.alert_melody_custom);
+        android.widget.Spinner melody = spinner(getString(R.string.alert_melody), melodyNames, melodyNames.length - 1);
         // First choice: the app's default, a brief alert of MeshService.ALERT_SECONDS; then "play N times".
-        String[] timesNames = {"Breve · " + MeshService.ALERT_SECONDS + " s (padrão)", "1 vez", "2 vezes", "3 vezes", "5 vezes", "10 vezes",
-                "Personalizado (segundos abaixo)"};
+        String[] timesNames = {getString(R.string.alert_times_brief, MeshService.ALERT_SECONDS),
+                getResources().getQuantityString(R.plurals.alert_times, 1, 1), getResources().getQuantityString(R.plurals.alert_times, 2, 2),
+                getResources().getQuantityString(R.plurals.alert_times, 3, 3), getResources().getQuantityString(R.plurals.alert_times, 5, 5),
+                getResources().getQuantityString(R.plurals.alert_times, 10, 10), getString(R.string.alert_times_custom)};
         int[] timesValues = {0, 1, 2, 3, 5, 10};
-        android.widget.Spinner times = spinner("Tocar a melodia", timesNames, timesNames.length - 1);
+        android.widget.Spinner times = spinner(getString(R.string.alert_play_melody), timesNames, timesNames.length - 1);
         TextView melodyInfo = label("", 12, DIM, false);
         boolean[] quiet = {false};
         Runnable melodyShow = () -> {
@@ -12190,15 +12190,14 @@ public final class MainActivity extends Activity {
             else for (int i = 1; i < timesValues.length; i++) if (ms > 0 && Rtttl.repeatSeconds(text, timesValues[i]) == seconds) match = i;
             times.setSelection(match);
             quiet[0] = false;
-            if (text.isEmpty()) melodyInfo.setText(device.ringtone == null ? "Lendo a melodia do rádio…" : "Sem melodia gravada no rádio.");
+            if (text.isEmpty()) melodyInfo.setText(device.ringtone == null ? getString(R.string.alert_melody_reading) : getString(R.string.alert_melody_none));
             else if (ms < 0) {
                 String why;
                 try { Rtttl.parse(text); why = ""; } catch (IllegalArgumentException e) { why = e.getMessage(); }
-                melodyInfo.setText("⚠ Melodia inválida: " + why);
-            } else melodyInfo.setText(String.format(PT_BR, "Cada toque dura %.1f s · com %d s de repetição o rádio toca cerca de %d %s. "
-                    + "Apertar o botão do rádio para o aviso antes.", ms / 1000.0, seconds, Rtttl.timesIn(text, seconds),
-                    Rtttl.timesIn(text, seconds) == 1 ? "vez" : "vezes")
-                    + (Wire.utf(text).length > Rtttl.MAX_BYTES ? " ⚠ Passa de " + Rtttl.MAX_BYTES + " caracteres." : ""));
+                melodyInfo.setText(getString(R.string.alert_melody_invalid_warn, why));
+            } else melodyInfo.setText(getResources().getQuantityString(R.plurals.alert_melody_info, Rtttl.timesIn(text, seconds),
+                    ms / 1000.0, seconds, Rtttl.timesIn(text, seconds))
+                    + (Wire.utf(text).length > Rtttl.MAX_BYTES ? " " + getString(R.string.alert_melody_over, Rtttl.MAX_BYTES) : ""));
         };
         melody.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
@@ -12222,7 +12221,7 @@ public final class MainActivity extends Activity {
         };
         ring.addTextChangedListener(melodyWatch);
         nag.addTextChangedListener(melodyWatch);
-        Button listen = action("Ouvir no celular", false, () -> playMelody(ring.getText().toString().trim()));
+        Button listen = action(getString(R.string.alert_listen_phone), false, () -> playMelody(ring.getText().toString().trim()));
         if (device.ringtone == null) {
             device.requestRingtone();
             // The answer comes as an admin packet; fill the field once if the user has not typed meanwhile.
@@ -12239,14 +12238,14 @@ public final class MainActivity extends Activity {
             };
             handler.postDelayed(wait, 500);
         }
-        EditText duration = number("Milissegundos", notify.number(2) > 0 ? notify.number(2) : 1000);
+        EditText duration = number(getString(R.string.alert_milliseconds), notify.number(2) > 0 ? notify.number(2) : 1000);
 
         // ---- Main section: one switch per output the radio has, "urgent only", heartbeat LED ----
-        LinearLayout main = section(screen, "Avisos do rádio");
+        LinearLayout main = section(screen, getString(R.string.alert_radio_alerts));
         List<android.widget.Switch> outputs = new ArrayList<>();
         List<CheckBox[]> pairs = new ArrayList<>();
-        android.widget.Switch urgent = toggle("Só alertas urgentes");
-        TextView custom = label("Personalizado — veja Avançado ▸", 14, ACCENT, true);
+        android.widget.Switch urgent = toggle(getString(R.string.alert_urgent_only));
+        TextView custom = label(getString(R.string.alert_custom_see_advanced), 14, ACCENT, true);
         custom.setPadding(0, dp(6), 0, dp(6));
         boolean[] syncing = {false};
         // "Only urgent" with every output off cannot be read from the boxes: the switch keeps the user's choice.
@@ -12279,8 +12278,8 @@ public final class MainActivity extends Activity {
         }
 
         if (extnotif) {
-            caption(main, "Ao receber mensagem");
-            String[] titles = {"Som", "LED", "Vibração"};
+            caption(main, getString(R.string.alert_on_message));
+            String[] titles = {getString(R.string.alert_sound), "LED", getString(R.string.alert_vibration)};
             boolean[] shown = {showSound, showLed, showVibra};
             CheckBox[][] boxes = {{buzzMessage, buzzBell}, {ledMessage, ledBell}, {vibeMessage, vibeBell}};
             for (int i = 0; i < titles.length; i++) {
@@ -12299,7 +12298,7 @@ public final class MainActivity extends Activity {
                 pairs.add(pair);
                 main.addView(output);
             }
-            if (outputs.isEmpty()) main.addView(label("Este rádio não tem LED, buzzer nem motor de vibração detectados.", 13, DIM, false));
+            if (outputs.isEmpty()) main.addView(label(getString(R.string.alert_no_outputs), 13, DIM, false));
             else {
                 urgent.setOnCheckedChangeListener((view, on) -> {
                     if (syncing[0]) return;
@@ -12314,27 +12313,25 @@ public final class MainActivity extends Activity {
                     boxChanged.run();
                 });
                 main.addView(urgent);
-                main.addView(label("Toca, pisca ou vibra só quando a mensagem vier com o sino (alerta). Mensagens comuns chegam em silêncio.",
+                main.addView(label(getString(R.string.alert_urgent_help),
                         12, DIM, false));
                 main.addView(custom);
             }
-            if (!hw.show(hw.buzzer)) main.addView(label("Nenhum buzzer detectado nesta placa. Para mostrar o som mesmo assim, use "
-                    + "Manutenção › Hardware detectado › Liberar todos os ajustes.", 12, DIM, false));
+            if (!hw.show(hw.buzzer)) main.addView(label(getString(R.string.alert_no_buzzer_detected), 12, DIM, false));
         } else {
-            caption(main, "Ao receber mensagem");
-            main.addView(label("O firmware deste rádio foi compilado sem o módulo Notificação Externa: piscar, tocar ou vibrar ao "
-                    + "receber mensagem não está disponível. A pulsação do LED" + (modes && hw.show(hw.buzzer) ? " e o modo do buzzer continuam" : " continua")
-                    + " valendo.", 13, DIM, false));
+            caption(main, getString(R.string.alert_on_message));
+            main.addView(label(getString(modes && hw.show(hw.buzzer) ? R.string.alert_no_extnotif_buzzer : R.string.alert_no_extnotif),
+                    13, DIM, false));
         }
-        caption(main, "LED de pulsação");
+        caption(main, getString(R.string.alert_heartbeat_led));
         main.addView(heartbeat);
-        main.addView(label("Desligar a pulsação economiza um pouco de bateria e deixa o rádio discreto à noite.", 12, DIM, false));
+        main.addView(label(getString(R.string.alert_heartbeat_help), 12, DIM, false));
 
         // ---- Avançado: collapsed; every setting of the radio, as before ----
         LinearLayout advancedCard = card();
         LinearLayout header = row();
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(label("Avançado", 17, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(label(getString(R.string.alert_advanced), 17, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
         TextView arrow = label("▸", 18, DIM, false);
         header.addView(arrow);
         header.setMinimumHeight(dp(40));
@@ -12347,9 +12344,9 @@ public final class MainActivity extends Activity {
             boolean open = advanced.getVisibility() != View.VISIBLE;
             advanced.setVisibility(open ? View.VISIBLE : View.GONE);
             arrow.setText(open ? "▾" : "▸");
-            header.setContentDescription("Avançado, " + (open ? "toque para recolher" : "toque para abrir"));
+            header.setContentDescription(getString(open ? R.string.alert_advanced_collapse_desc : R.string.alert_advanced_expand_desc));
         };
-        header.setContentDescription("Avançado, toque para abrir");
+        header.setContentDescription(getString(R.string.alert_advanced_expand_desc));
         header.setOnClickListener(v -> toggleAdvanced.run());
         custom.setOnClickListener(v -> {
             if (advanced.getVisibility() != View.VISIBLE) toggleAdvanced.run();
@@ -12358,54 +12355,48 @@ public final class MainActivity extends Activity {
         });
 
         if (extnotif) {
-            caption(advanced, "Mensagem e sino separados");
+            caption(advanced, getString(R.string.alert_message_bell_separate));
             if (showLed) { advanced.addView(ledMessage); advanced.addView(ledBell); }
             if (showSound) { advanced.addView(buzzMessage); advanced.addView(buzzBell); }
             if (showVibra) { advanced.addView(vibeMessage); advanced.addView(vibeBell); }
-            advanced.addView(label("O sino é o alerta que o remetente marca como urgente. Os interruptores da seção principal "
-                    + "ligam mensagem e sino juntos.", 12, DIM, false));
+            advanced.addView(label(getString(R.string.alert_bell_help), 12, DIM, false));
         }
         if (hw.show(hw.buzzer) && modes) {
-            caption(advanced, "Sons do buzzer");
+            caption(advanced, getString(R.string.alert_buzzer_sounds));
             advanced.addView(mode);
-            advanced.addView(label("Vale para todos os bipes do rádio (sistema, botões e mensagens); as opções de mensagem e sino "
-                    + "dizem quando ele toca na chegada de mensagens.", 12, DIM, false));
+            advanced.addView(label(getString(R.string.alert_buzzer_mode_help), 12, DIM, false));
         } else if (showSound) {
-            advanced.addView(label("Este firmware é anterior ao 2.7 e não tem o modo do buzzer: só as opções de mensagem e alerta valem.", 12, DIM, false));
+            advanced.addView(label(getString(R.string.alert_buzzer_mode_old_fw), 12, DIM, false));
         }
         if (showSound) {
-            caption(advanced, "Melodia do buzzer");
+            caption(advanced, getString(R.string.alert_buzzer_melody));
             advanced.addView(melody);
             advanced.addView(ring);
             addOption(advanced, listen);
-            caption(advanced, "Tocar a melodia");
+            caption(advanced, getString(R.string.alert_play_melody));
             advanced.addView(times);
             advanced.addView(melodyInfo);
-            advanced.addView(label("A melodia toca com o PWM ligado. O firmware não tem ajuste de volume: notas agudas (oitavas 6 e 7) "
-                    + "soam mais alto nesse tipo de buzzer e notas graves soam mais baixo, por isso \"Suave\" funciona como um volume menor.",
+            advanced.addView(label(getString(R.string.alert_melody_volume_help),
                     12, DIM, false));
 
-            caption(advanced, "Buzzer passivo (PWM)");
+            caption(advanced, getString(R.string.alert_pwm_caption));
             advanced.addView(pwm);
             advanced.addView(pwmNote);
             advanced.addView(label(boardPwm == null
-                    ? "Modelo sem valor conhecido no app: mantido o valor atual do rádio."
-                    : "Preenchido pelo modelo " + device.model + (boardPwm ? ": buzzer passivo, toca por PWM." : ": o som sai pelo alto-falante I2S, sem PWM."),
+                    ? getString(R.string.alert_pwm_unknown_model)
+                    : getString(boardPwm ? R.string.alert_pwm_model_passive : R.string.alert_pwm_model_i2s, device.model),
                     12, DIM, false));
-            advanced.addView(label("⚠ É uma característica da placa, não uma preferência: um valor errado pode deixar o rádio sem som.",
+            advanced.addView(label(getString(R.string.alert_pwm_warning),
                     12, RECORDING, false));
         }
         // Without the module the alert timings have nothing to drive: they are built but not shown.
         LinearLayout timing = extnotif ? advanced : card();
-        caption(timing, "Duração de cada sinal (milissegundos)");
+        caption(timing, getString(R.string.alert_signal_duration));
         timing.addView(duration);
-        caption(timing, "Duração do alerta sonoro (segundos · padrão " + MeshService.ALERT_SECONDS + ")");
+        caption(timing, getString(R.string.alert_alert_duration, MeshService.ALERT_SECONDS));
         timing.addView(nag);
-        timing.addView(label("Por quanto tempo o rádio toca ou pisca ao receber uma mensagem. Uma melodia mais longa que esse "
-                + "tempo ainda toca até o fim, uma vez. Com 0, o aviso dura só um sinal (a duração acima). Apertar o botão do "
-                + "rádio para o aviso antes.", 12, DIM, false));
-        timing.addView(label("Os avisos de mensagem usam o módulo Notificação Externa do Meshtastic, ligado sozinho quando alguma "
-                + "opção de mensagem ou sino está marcada.", 12, DIM, false));
+        timing.addView(label(getString(R.string.alert_duration_help), 12, DIM, false));
+        timing.addView(label(getString(R.string.alert_extnotif_help), 12, DIM, false));
         if (advanced.getChildCount() > 0) screen.body.addView(advancedCard, spaced(-2));
 
         pwm.setEnabled(buzzMessage.isChecked() || buzzBell.isChecked());
@@ -12425,18 +12416,18 @@ public final class MainActivity extends Activity {
         applyButton(screen.body, screen, sync::inSync, apply -> {
             int ms, repeat;
             try {
-                ms = parseNumber(duration, 50, 60_000, "Duração");
-                repeat = parseNumber(nag, 0, 3600, "Repetição");
+                ms = parseNumber(duration, 50, 60_000, getString(R.string.alert_what_duration));
+                repeat = parseNumber(nag, 0, 3600, getString(R.string.alert_what_repeat));
             } catch (IllegalArgumentException e) { say(e.getMessage()); return; }
             String song = ring.getText().toString().trim();
             boolean newSong = !song.isEmpty() && !song.equals(device.ringtone == null ? "" : device.ringtone.trim());
             if (newSong) {
-                try { Rtttl.parse(song); } catch (IllegalArgumentException e) { say("Melodia inválida: " + e.getMessage()); return; }
-                if (Wire.utf(song).length > Rtttl.MAX_BYTES) { say("A melodia passa de " + Rtttl.MAX_BYTES + " caracteres"); return; }
+                try { Rtttl.parse(song); } catch (IllegalArgumentException e) { say(getString(R.string.alert_melody_invalid, e.getMessage())); return; }
+                if (Wire.utf(song).length > Rtttl.MAX_BYTES) { say(getString(R.string.alert_melody_too_long, Rtttl.MAX_BYTES)); return; }
             }
             boolean any = ledMessage.isChecked() || ledBell.isChecked() || buzzMessage.isChecked() || buzzBell.isChecked()
                     || vibeMessage.isChecked() || vibeBell.isChecked();
-            confirmRestart("Salvar e aplicar avisos no rádio?", () -> {
+            confirmRestart(getString(R.string.alert_confirm_apply), () -> {
                 if (!stillReady(device)) return;
                 // PWM switched off only because no sound option is checked comes back on with them.
                 prefs.edit().putBoolean(pwmParked, !pwm.isEnabled() && pwmWanted[0]).apply();
@@ -12451,23 +12442,23 @@ public final class MainActivity extends Activity {
                         .value(10, vibeMessage.isChecked() ? 1 : 0).value(11, buzzMessage.isChecked() ? 1 : 0)
                         .value(12, vibeBell.isChecked() ? 1 : 0).value(13, buzzBell.isChecked() ? 1 : 0).value(14, repeat),
                         new int[]{1, 2, 5, 6, 7, 10, 11, 12, 13, 14}, done));
-                device.meshtasticTransaction(steps, apply.track(result("Avisos atualizados · o rádio vai reiniciar", "O rádio não confirmou a alteração", device)));
+                device.meshtasticTransaction(steps, apply.track(result(getString(R.string.alert_updated_restart), getString(R.string.alert_not_confirmed), device)));
             });
         });
     }
 
     /** MeshCore has no standard LED/buzzer command: only firmware variables with those names can be switched. */
     private void meshCoreAlerts(RadioSession device) {
-        Screen screen = screen("Avisos no dispositivo");
+        Screen screen = screen(getString(R.string.alert_screen_title));
         List<String> leds = mcAlertVars(device, "led"), buzzers = mcAlertVars(device, "buzz");
         if (leds.isEmpty() && buzzers.isEmpty()) {
-            LinearLayout none = section(screen, "Não suportado por este firmware");
+            LinearLayout none = section(screen, getString(R.string.alert_not_supported));
             none.addView(label(device.mcVarsRead
-                    ? "O firmware MeshCore deste rádio não oferece ao app controle de LED nem de buzzer"
-                    + (device.mcVars.isEmpty() ? "." : " (variáveis disponíveis: " + String.join(", ", device.mcVars.keySet()) + ").")
-                    : "O app ainda está lendo as variáveis do firmware. Volte a esta tela em alguns segundos.", 13, DIM, false));
-            none.addView(label("Quando um firmware MeshCore passar a oferecer essas opções, elas aparecem aqui sozinhas.", 12, DIM, false));
-            CheckBox led = check("LED de notificação", false), buzzer = check("Buzzer", false);
+                    ? (device.mcVars.isEmpty() ? getString(R.string.alert_mc_no_control)
+                    : getString(R.string.alert_mc_no_control_vars, String.join(", ", device.mcVars.keySet())))
+                    : getString(R.string.alert_mc_reading), 13, DIM, false));
+            none.addView(label(getString(R.string.alert_mc_future), 12, DIM, false));
+            CheckBox led = check(getString(R.string.alert_notification_led), false), buzzer = check(getString(R.string.alert_buzzer), false);
             led.setEnabled(false);
             buzzer.setEnabled(false);
             none.addView(led);
@@ -12477,14 +12468,14 @@ public final class MainActivity extends Activity {
         List<String> names = new ArrayList<>(leds);
         names.addAll(buzzers);
         List<CheckBox> boxes = new ArrayList<>();
-        LinearLayout options = section(screen, "LED e buzzer do rádio");
+        LinearLayout options = section(screen, getString(R.string.alert_summary_off_mc));
         for (String name : names) {
             String value = device.mcVars.getOrDefault(name, "0");
-            CheckBox box = check((leds.contains(name) ? "LED" : "Buzzer") + " · " + name, varOn(value));
+            CheckBox box = check((leds.contains(name) ? "LED" : getString(R.string.alert_buzzer)) + " · " + name, varOn(value));
             options.addView(box);
             boxes.add(box);
         }
-        options.addView(label("Opções lidas das variáveis do firmware MeshCore; o rádio aplica sem reiniciar.", 12, DIM, false));
+        options.addView(label(getString(R.string.alert_mc_vars_help), 12, DIM, false));
         Sync sync = new Sync(device);
         for (int i = 0; i < names.size(); i++) {
             String name = names.get(i);
@@ -12504,8 +12495,8 @@ public final class MainActivity extends Activity {
                     done.accept(ok);
                 }));
             }
-            if (steps.isEmpty()) { say("Nada mudou"); return; }
-            runChain(steps, 0, apply.track(result("Avisos gravados no rádio", "O firmware não aceitou a alteração")));
+            if (steps.isEmpty()) { say(getString(R.string.alert_nothing_changed)); return; }
+            runChain(steps, 0, apply.track(result(getString(R.string.alert_saved), getString(R.string.alert_fw_rejected))));
         });
     }
 
@@ -12515,64 +12506,61 @@ public final class MainActivity extends Activity {
     }
 
     private void moduleSettings(RadioSession device) {
-        Screen screen = screen("Configuração de módulos");
+        Screen screen = screen(getString(R.string.alert_modules_title));
         Wire.Proto telemetry = device.mtModule(6), store = device.mtModule(4), neighbors = device.mtModule(10);
         Hardware hw = hardware(device.network, device);
         // Modules left out of this firmware build are not shown (their controls are built detached and not saved).
         boolean hasTelemetry = hw.module(EXCL_TELEMETRY), hasStore = hw.module(EXCL_STOREFORWARD), hasNeighbors = hw.module(EXCL_NEIGHBORINFO);
         List<String> absent = new ArrayList<>();
-        if (!hasTelemetry) absent.add("Telemetria");
+        if (!hasTelemetry) absent.add(getString(R.string.alert_telemetry));
         if (!hasStore) absent.add("Store & Forward");
-        if (!hasNeighbors) absent.add("Informação de vizinhos");
+        if (!hasNeighbors) absent.add(getString(R.string.alert_neighbor_info));
         if (!absent.isEmpty()) {
-            LinearLayout missing = section(screen, "Fora do firmware deste rádio");
-            missing.addView(label(String.join(", ", absent) + (absent.size() == 1 ? ": módulo não incluído" : ": módulos não incluídos")
-                    + " na compilação do firmware, por isso não aparece" + (absent.size() == 1 ? "" : "m") + " aqui.", 13, DIM, false));
+            LinearLayout missing = section(screen, getString(R.string.alert_modules_missing));
+            missing.addView(label(getResources().getQuantityString(R.plurals.alert_modules_absent, absent.size(), String.join(", ", absent)),
+                    13, DIM, false));
         }
-        LinearLayout metrics = hasTelemetry ? section(screen, "Telemetria") : card();
+        LinearLayout metrics = hasTelemetry ? section(screen, getString(R.string.alert_telemetry)) : card();
         boolean publicChannel = defaultPrimaryChannel(device), router = isRouterRole(device.mtSection(1).number(1));
         // With the public default key the firmware raises the interval at boot: asking for less only leaves it out of sync.
         int telemetryFloor = publicChannel ? (router ? 720 : 30) : 1;
-        caption(metrics, "Envio das métricas do dispositivo (minutos" + (telemetryFloor > 1 ? " · mínimo " + telemetryFloor : "") + ")");
+        caption(metrics, telemetryFloor > 1 ? getString(R.string.alert_device_metrics_min, telemetryFloor) : getString(R.string.alert_device_metrics));
         // Pre-filled with the value the user chose last (20 min until then), which survives reinstalls with the data copy.
         int radioMinutes = telemetry.number(1) > 0 ? telemetry.number(1) / 60 : 0;
         int wantedMinutes = Math.max(telemetryFloor, prefs.getInt(device.network.name() + ":telemetry-minutes", 20));
-        EditText deviceInterval = number("Minutos", wantedMinutes);
+        EditText deviceInterval = number(getString(R.string.alert_minutes), wantedMinutes);
         metrics.addView(deviceInterval);
         if (radioMinutes > 0 && radioMinutes != wantedMinutes)
-            metrics.addView(label("No rádio agora: " + radioMinutes + " min · \"Salvar e aplicar\" grava o valor acima", 12, DIM, false));
-        CheckBox environment = check("Sensores de ambiente", telemetry.number(3) != 0);
+            metrics.addView(label(getString(R.string.alert_radio_now, radioMinutes), 12, DIM, false));
+        CheckBox environment = check(getString(R.string.alert_env_sensors), telemetry.number(3) != 0);
         metrics.addView(environment);
-        caption(metrics, "Envio dos sensores de ambiente (minutos)");
-        EditText environmentInterval = number("Minutos", telemetry.number(2) > 0 ? telemetry.number(2) / 60 : 30);
+        caption(metrics, getString(R.string.alert_env_interval));
+        EditText environmentInterval = number(getString(R.string.alert_minutes), telemetry.number(2) > 0 ? telemetry.number(2) / 60 : 30);
         metrics.addView(environmentInterval);
-        if (publicChannel) metrics.addView(label("O canal principal usa a chave pública padrão: o firmware envia a telemetria no mínimo a cada "
-                + (router ? "12 h" : "30 min") + ". Com um canal principal próprio, qualquer intervalo vale.", 12, DIM, false));
+        if (publicChannel) metrics.addView(label(getString(R.string.alert_public_telemetry, router ? "12 h" : "30 min"), 12, DIM, false));
         LinearLayout saf = hasStore ? section(screen, "Store & Forward") : card();
         boolean esp32 = hw.esp32, forced = hw.forced;
-        CheckBox storeForward = check("Store & Forward ativado", store.number(1) != 0);
+        CheckBox storeForward = check(getString(R.string.alert_saf_enabled), store.number(1) != 0);
         if (esp32) {
-            saf.addView(label("Guarda mensagens recentes no rádio para quem chegar depois. Como servidor, o rádio precisa de PSRAM "
-                    + "com pelo menos 1 MB livre; sem ela o firmware desliga o módulo sozinho.", 13, DIM, false));
+            saf.addView(label(getString(R.string.alert_saf_help), 13, DIM, false));
         } else {
-            saf.addView(label("Indisponível nesta placa: o firmware Meshtastic só roda Store & Forward em rádios ESP32 (com PSRAM para "
-                    + "servidor). Em nRF52, como " + (device.model.isEmpty() ? "este rádio" : device.model) + ", o módulo fica desligado "
-                    + "mesmo marcado." + (forced ? " (Liberado por \"Liberar todos os ajustes\".)" : ""), 13, DIM, false));
+            saf.addView(label(getString(R.string.alert_saf_unavailable, device.model.isEmpty() ? getString(R.string.alert_this_radio) : device.model)
+                    + (forced ? " " + getString(R.string.alert_saf_forced) : ""), 13, DIM, false));
             // Kept only to switch off a value already on, unless the user freed every setting in Hardware detectado.
             storeForward.setEnabled(forced || storeForward.isChecked());
         }
         saf.addView(storeForward);
-        LinearLayout near = hasNeighbors ? section(screen, "Informação de vizinhos") : card();
-        CheckBox neighbor = check("Enviar a lista de vizinhos", neighbors.number(1) != 0);
+        LinearLayout near = hasNeighbors ? section(screen, getString(R.string.alert_neighbor_info)) : card();
+        CheckBox neighbor = check(getString(R.string.alert_send_neighbors), neighbors.number(1) != 0);
         near.addView(neighbor);
-        CheckBox overLora = check("Enviar também pelo LoRa (não só ao celular)", neighbors.number(3) != 0);
+        CheckBox overLora = check(getString(R.string.alert_neighbors_lora), neighbors.number(3) != 0);
         near.addView(overLora);
-        caption(near, "Intervalo (minutos · mínimo " + MIN_NEIGHBOR_MINUTES + ", 4 h)");
-        EditText neighborInterval = number("Minutos", neighbors.number(2) > 0 ? Math.max(MIN_NEIGHBOR_MINUTES, neighbors.number(2) / 60) : 360);
+        caption(near, getString(R.string.alert_neighbor_interval, MIN_NEIGHBOR_MINUTES));
+        EditText neighborInterval = number(getString(R.string.alert_minutes), neighbors.number(2) > 0 ? Math.max(MIN_NEIGHBOR_MINUTES, neighbors.number(2) / 60) : 360);
         near.addView(neighborInterval);
         near.addView(label(publicChannel
-                ? "O canal principal usa a chave pública padrão: nesse caso o firmware não envia a lista pelo LoRa, só ao celular."
-                : "O firmware não aceita menos de 4 h entre envios.", 12, DIM, false));
+                ? getString(R.string.alert_neighbors_public)
+                : getString(R.string.alert_neighbors_min), 12, DIM, false));
         Sync sync = new Sync(device).num(deviceInterval, r -> r.mtModule(6).number(1) / 60)
                 .box(environment, r -> r.mtModule(6).number(3) != 0)
                 .num(environmentInterval, r -> r.mtModule(6).number(2) > 0 ? r.mtModule(6).number(2) / 60 : 30)
@@ -12583,12 +12571,12 @@ public final class MainActivity extends Activity {
         applyButton(screen.body, screen, sync::inSync, apply -> {
             int telemetryMinutes, environmentMinutes, neighborMinutes;
             try {
-                telemetryMinutes = parseNumber(deviceInterval, telemetryFloor, 1440, "Telemetria");
+                telemetryMinutes = parseNumber(deviceInterval, telemetryFloor, 1440, getString(R.string.alert_telemetry));
                 prefs.edit().putInt(device.network.name() + ":telemetry-minutes", telemetryMinutes).apply();
-                environmentMinutes = parseNumber(environmentInterval, 1, 1440, "Ambiente");
-                neighborMinutes = parseNumber(neighborInterval, MIN_NEIGHBOR_MINUTES, 10080, "Vizinhos");
+                environmentMinutes = parseNumber(environmentInterval, 1, 1440, getString(R.string.alert_what_environment));
+                neighborMinutes = parseNumber(neighborInterval, MIN_NEIGHBOR_MINUTES, 10080, getString(R.string.alert_what_neighbors));
             } catch (IllegalArgumentException e) { say(e.getMessage()); return; }
-            confirmRestart("Salvar e aplicar módulos?", () -> {
+            confirmRestart(getString(R.string.alert_modules_confirm), () -> {
                 if (!stillReady(device)) return;
                 List<Consumer<Consumer<Boolean>>> steps = new ArrayList<>();
                 if (hasTelemetry) steps.add(done -> device.setMeshtasticModule(6, new Wire.Proto().value(1, telemetryMinutes * 60).value(2, environmentMinutes * 60)
@@ -12596,47 +12584,43 @@ public final class MainActivity extends Activity {
                 if (hasStore) steps.add(done -> device.setMeshtasticModule(4, new Wire.Proto().value(1, storeForward.isChecked() ? 1 : 0), new int[]{1}, done));
                 if (hasNeighbors) steps.add(done -> device.setMeshtasticModule(10, new Wire.Proto().value(1, neighbor.isChecked() ? 1 : 0).value(2, neighborMinutes * 60)
                         .value(3, overLora.isChecked() ? 1 : 0), new int[]{1, 2, 3}, done));
-                device.meshtasticTransaction(steps, apply.track(result("Módulos atualizados · o rádio vai reiniciar", "O rádio não confirmou a alteração", device)));
+                device.meshtasticTransaction(steps, apply.track(result(getString(R.string.alert_modules_updated), getString(R.string.alert_not_confirmed), device)));
             });
         });
     }
 
     private void adminSettings(RadioSession device) {
-        Screen screen = screen("Administração");
-        LinearLayout actions = section(screen, "Rádio " + device.network.title);
+        Screen screen = screen(getString(R.string.admin_title));
+        LinearLayout actions = section(screen, getString(R.string.admin_radio_section, device.network.title));
         if (device.network == Wire.Network.MESHTASTIC) {
-            addOption(actions, action("Reiniciar o rádio", false, () -> adminAction(device, "Reiniciar o rádio?", "A conexão cai e volta em alguns segundos.", 97, 5)));
+            addOption(actions, action(getString(R.string.admin_reboot_radio), false, () -> adminAction(device, getString(R.string.admin_reboot_radio_title), getString(R.string.admin_reboot_message), 97, 5)));
             // Only boards whose firmware can cut their own power (DeviceMetadata.canShutdown) offer it.
             boolean canShutdown = hardware(device.network, device).show(device.canShutdown || !device.metadataRead);
             if (canShutdown) {
-                addOption(actions, action("Desligar o rádio", false, () -> adminAction(device, "Desligar o rádio?", "Ele desliga em 5 segundos e só volta ao ligar no botão ou na energia: não dá para ligá-lo de novo pelo app. "
-                        + "Enquanto estiver desligado, não recebe nem repassa mensagens. O app para de tentar reconectar; depois de ligar o rádio, "
-                        + "toque em Reconectar na aba Conexões.", 98, 5)));
+                addOption(actions, action(getString(R.string.admin_power_off_radio), false, () -> adminAction(device, getString(R.string.admin_power_off_title), getString(R.string.admin_power_off_message), 98, 5)));
             }
-            addOption(actions, action("Limpar a base de nós do rádio", false, () -> adminAction(device, "Limpar a base de nós?",
-                    "O rádio esquece os nós conhecidos e reinicia. Seus contatos salvos no app continuam.", 100, 1)));
-            Button reset = action("Restaurar configurações de fábrica", false, () -> adminAction(device, "Restaurar configurações de fábrica?",
-                    "Região, canais, nome e módulos voltam ao padrão. Os nós conhecidos e a chave são mantidos. Não dá para desfazer.", 99, 1));
+            addOption(actions, action(getString(R.string.admin_clear_nodes), false, () -> adminAction(device, getString(R.string.admin_clear_nodes_short_title),
+                    getString(R.string.admin_clear_nodes_message), 100, 1)));
+            Button reset = action(getString(R.string.admin_factory_reset), false, () -> adminAction(device, getString(R.string.admin_factory_reset_title),
+                    getString(R.string.admin_factory_reset_message), 99, 1));
             reset.setTextColor(DANGER);
             addOption(actions, reset);
-            if (!canShutdown) actions.addView(label("\"Desligar o rádio\" não aparece: esta placa não desliga por comando, porque o firmware "
-                    + "não controla a própria alimentação. Use o botão ou a chave do rádio.", 12, DIM, false));
+            if (!canShutdown) actions.addView(label(getString(R.string.admin_no_power_off_note), 12, DIM, false));
         } else {
-            addOption(actions, action("Reiniciar o rádio", false, () -> new FitDialog(this).setTitle("Reiniciar o rádio?")
-                    .setMessage("A conexão cai e volta em alguns segundos.").setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Reiniciar", (d, i) -> { if (stillReady(device)) device.rebootMeshCore(ok -> { }); say("Reinício pedido ao rádio"); }).show()));
+            addOption(actions, action(getString(R.string.admin_reboot_radio), false, () -> new FitDialog(this).setTitle(getString(R.string.admin_reboot_radio_title))
+                    .setMessage(getString(R.string.admin_reboot_message)).setNegativeButton(getString(R.string.action_cancel), null)
+                    .setPositiveButton(getString(R.string.admin_reboot), (d, i) -> { if (stillReady(device)) device.rebootMeshCore(ok -> { }); say(getString(R.string.admin_reboot_requested)); }).show()));
             boolean cli = device.meshCoreCli();
-            Button off = action("Desligar o rádio", false, () -> meshCorePowerOff(device));
+            Button off = action(getString(R.string.admin_power_off_radio), false, () -> meshCorePowerOff(device));
             off.setEnabled(cli);
             off.setAlpha(cli ? 1f : 0.5f);
             addOption(actions, off);
-            addOption(actions, action("Limpar a base de nós do rádio", false, () -> meshCoreClearContacts(device)));
-            Button reset = action("Restaurar configurações de fábrica", false, () -> meshCoreFactoryReset(device));
+            addOption(actions, action(getString(R.string.admin_clear_nodes), false, () -> meshCoreClearContacts(device)));
+            Button reset = action(getString(R.string.admin_factory_reset), false, () -> meshCoreFactoryReset(device));
             reset.setTextColor(DANGER);
             addOption(actions, reset);
-            if (!cli) actions.addView(label("\"Desligar o rádio\" precisa do firmware MeshCore 1.19 ou mais novo (protocolo "
-                    + (device.version > 0 ? device.version : "desconhecido") + "; o comando chegou na versão 14). Atualize o firmware "
-                    + "ou desligue pelo botão do rádio.", 12, DIM, false));
+            if (!cli) actions.addView(label(getString(R.string.admin_power_off_needs_firmware,
+                    (device.version > 0 ? device.version : getString(R.string.admin_unknown))), 12, DIM, false));
         }
     }
 
@@ -12646,12 +12630,9 @@ public final class MainActivity extends Activity {
      * trying to reconnect, as after "Desconectar".
      */
     private void meshCorePowerOff(RadioSession device) {
-        new FitDialog(this).setTitle("Desligar o rádio MeshCore?")
-                .setMessage("O rádio desliga o LoRa, a tela e o GPS e entra em sono profundo. Ele só volta pelo botão, pelo reset ou "
-                        + "ao religar a energia: não dá para ligá-lo de novo pelo app.\n\nEnquanto estiver desligado, não recebe nem "
-                        + "repassa mensagens. Nem todas as placas desligam por comando: se esta não desligar, o app avisa."
-                        + "\n\nO app para de tentar reconectar; depois de ligar o rádio, toque em Reconectar na aba Conexões.")
-                .setNegativeButton("Cancelar", null).setPositiveButton("Desligar", (d, i) -> {
+        new FitDialog(this).setTitle(getString(R.string.admin_mc_power_off_title))
+                .setMessage(getString(R.string.admin_mc_power_off_message))
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.admin_power_off), (d, i) -> {
                     if (!stillReady(device)) return;
                     Wire.Network net = device.network;
                     boolean[] answered = {false};
@@ -12659,18 +12640,18 @@ public final class MainActivity extends Activity {
                         if (answered[0] || mesh == null) return;
                         answered[0] = true;
                         mesh.disconnect(net);
-                        say("Rádio " + net.title + " desligado · ligue pelo botão e toque em Reconectar");
+                        say(getString(R.string.admin_radio_powered_off, net.title));
                     };
                     device.powerOffMeshCore(outcome -> runOnUiThread(() -> {
                         if (outcome == RadioSession.POWER_OFF_SILENT) { quiet.run(); return; }
                         if (answered[0]) return;
                         answered[0] = true;
                         say(outcome == RadioSession.POWER_OFF_IGNORED
-                                ? "Esta placa não desliga por comando: o rádio continua ligado"
-                                : "O firmware recusou o comando de desligar");
+                                ? getString(R.string.admin_power_off_ignored)
+                                : getString(R.string.admin_power_off_refused));
                     }));
                     handler.postDelayed(quiet, 8000);
-                    say("Desligamento pedido ao rádio…");
+                    say(getString(R.string.admin_power_off_requested));
                 }).show();
     }
 
@@ -12681,20 +12662,17 @@ public final class MainActivity extends Activity {
     private void meshCoreClearContacts(RadioSession device) {
         if (mesh == null || !stillReady(device)) return;
         int[] slots = mesh.radioSlots(device.network);
-        if (slots == null) { say("Aguarde o app terminar de ler os contatos do rádio"); return; }
+        if (slots == null) { say(getString(R.string.admin_wait_contacts_read)); return; }
         LinearLayout fields = formFields();
-        fields.addView(label("O rádio tem " + slots[0] + " contatos. Eles saem da memória do rádio, um por vez, e continuam nos Contatos "
-                + "do app, marcados como \"só no app\".\n\nSem o contato gravado, o rádio não decifra mensagens diretas dessa pessoa "
-                + "nem envia para ela até o contato voltar: pela adição automática, quando ela se anunciar, ou por \"Cadastrar no "
-                + "rádio\" no perfil. O rádio não reinicia, e os canais não mudam.", 13, TEXT, false));
-        CheckBox keep = check("Manter favoritos e membros de grupos fechados", true);
+        fields.addView(label(getString(R.string.admin_clear_contacts_info, slots[0]), 13, TEXT, false));
+        CheckBox keep = check(getString(R.string.admin_keep_favorites), true);
         fields.addView(keep);
-        new FitDialog(this).setTitle("Limpar a base de nós do rádio?").setView(scroll(fields)).setNegativeButton("Cancelar", null)
-                .setPositiveButton("Limpar", (d, i) -> {
+        new FitDialog(this).setTitle(getString(R.string.admin_clear_nodes_title)).setView(scroll(fields)).setNegativeButton(getString(R.string.action_cancel), null)
+                .setPositiveButton(getString(R.string.admin_clear), (d, i) -> {
                     int queued = mesh.clearRadioContacts(device.network, keep.isChecked());
-                    if (queued < 0) say("Conecte o rádio e aguarde a leitura dos contatos");
-                    else if (queued == 0) say("Nenhum contato para remover do rádio");
-                    else say(queued + (queued == 1 ? " contato será removido" : " contatos serão removidos") + " do rádio");
+                    if (queued < 0) say(getString(R.string.admin_connect_wait_contacts));
+                    else if (queued == 0) say(getString(R.string.admin_no_contacts_to_remove));
+                    else say(getResources().getQuantityString(R.plurals.admin_contacts_removed, queued, queued));
                     refresh();
                 }).show();
     }
@@ -12704,20 +12682,18 @@ public final class MainActivity extends Activity {
      * Two confirmations, the second one typed, because the node comes back with a new identity.
      */
     private void meshCoreFactoryReset(RadioSession device) {
-        new FitDialog(this).setTitle("Restaurar o rádio MeshCore?")
-                .setMessage("O firmware apaga tudo o que está gravado no rádio: contatos, canais, nome, parâmetros de rádio e o par de chaves. "
-                        + "O rádio volta com uma identidade nova, e quem tinha você nos contatos ou nos grupos fechados vai precisar adicionar "
-                        + "de novo. Conversas e contatos guardados no celular continuam. Não dá para desfazer.")
-                .setNegativeButton("Cancelar", null).setPositiveButton("Continuar", (d, i) -> {
+        new FitDialog(this).setTitle(getString(R.string.admin_mc_factory_reset_title))
+                .setMessage(getString(R.string.admin_mc_factory_reset_message))
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.action_continue), (d, i) -> {
                     LinearLayout fields = formFields();
-                    fields.addView(label("Digite RESTAURAR para confirmar.", 13, DIM, false));
-                    EditText typed = field("RESTAURAR", "");
+                    fields.addView(label(getString(R.string.admin_type_to_confirm, getString(R.string.admin_reset_word)), 13, DIM, false));
+                    EditText typed = field(getString(R.string.admin_reset_word), "");
                     fields.addView(typed);
-                    new FitDialog(this).setTitle("Confirmar a restauração").setView(fields).setNegativeButton("Cancelar", null)
-                            .setPositiveButton("Restaurar", (d2, i2) -> {
-                                if (!typed.getText().toString().trim().equalsIgnoreCase("RESTAURAR")) { say("Restauração cancelada"); return; }
+                    new FitDialog(this).setTitle(getString(R.string.admin_confirm_reset_title)).setView(fields).setNegativeButton(getString(R.string.action_cancel), null)
+                            .setPositiveButton(getString(R.string.admin_restore), (d2, i2) -> {
+                                if (!typed.getText().toString().trim().equalsIgnoreCase(getString(R.string.admin_reset_word))) { say(getString(R.string.admin_reset_cancelled)); return; }
                                 if (!stillReady(device)) return;
-                                device.factoryResetMeshCore(result("O rádio está apagando os dados e vai reiniciar", "O firmware não conseguiu restaurar o rádio"));
+                                device.factoryResetMeshCore(result(getString(R.string.admin_mc_reset_done), getString(R.string.admin_mc_reset_failed)));
                             }).show();
                 }).show();
     }
@@ -12726,7 +12702,7 @@ public final class MainActivity extends Activity {
 
     /** The PIN field of a "PIN fixo" choice: six digits, shown only while that choice is picked. */
     private EditText pinField(String value) {
-        EditText pin = field("PIN fixo (6 dígitos)", value);
+        EditText pin = field(getString(R.string.admin_fixed_pin_hint), value);
         pin.setInputType(InputType.TYPE_CLASS_NUMBER);
         pin.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(6)});
         return pin;
@@ -12738,11 +12714,10 @@ public final class MainActivity extends Activity {
      */
     private void meshtasticPin(Screen screen, RadioSession device) {
         Wire.Proto bluetooth = device.mtSection(7);
-        LinearLayout box = section(screen, "PIN do Bluetooth");
-        box.addView(label("PIN que o Android pede ao parear com o rádio. O aleatório aparece na tela do rádio a cada pareamento: em rádios "
-                + "sem tela, use PIN fixo.", 12, DIM, false));
-        String[] modes = {"PIN aleatório (mostrado na tela do rádio)", "PIN fixo", "Sem PIN (qualquer celular pode parear)"};
-        android.widget.Spinner mode = spinner("Modo de pareamento", modes, Math.max(0, Math.min(2, bluetooth.number(2))));
+        LinearLayout box = section(screen, getString(R.string.admin_bluetooth_pin));
+        box.addView(label(getString(R.string.admin_mt_pin_info), 12, DIM, false));
+        String[] modes = {getString(R.string.admin_mt_pin_random), getString(R.string.admin_fixed_pin), getString(R.string.admin_no_pin)};
+        android.widget.Spinner mode = spinner(getString(R.string.admin_pairing_mode), modes, Math.max(0, Math.min(2, bluetooth.number(2))));
         box.addView(mode);
         long stored = bluetooth.number(3) > 0 ? Integer.toUnsignedLong(bluetooth.number(3)) : 123456;
         EditText pin = pinField(sixDigits(stored));
@@ -12756,14 +12731,14 @@ public final class MainActivity extends Activity {
         applyButton(box, screen, sync::inSync, apply -> {
             int chosen = mode.getSelectedItemPosition();
             String typed = pin.getText().toString().trim();
-            if (chosen == 1 && !typed.matches("\\d{6}")) { say("PIN fixo: digite 6 dígitos"); return; }
-            confirmRestart("Gravar o modo de PIN no rádio?", () -> {
+            if (chosen == 1 && !typed.matches("\\d{6}")) { say(getString(R.string.admin_pin_six_digits)); return; }
+            confirmRestart(getString(R.string.admin_save_pin_mode_title), () -> {
                 if (!stillReady(device)) return;
                 Wire.Proto changes = new Wire.Proto().value(2, chosen);
                 if (chosen == 1) changes.value(3, Integer.parseInt(typed));
                 device.setMeshtasticConfig(7, changes, chosen == 1 ? new int[]{2, 3} : new int[]{2}, apply.track(ok -> {
                     if (ok && mesh != null) mesh.rememberPin(device.network, chosen == 1 ? typed : null);
-                    result("PIN gravado · o rádio vai reiniciar", "O rádio não confirmou a alteração", device).accept(ok);
+                    result(getString(R.string.admin_pin_saved_restart), getString(R.string.admin_radio_not_confirmed_change), device).accept(ok);
                 }));
             });
         });
@@ -12774,18 +12749,18 @@ public final class MainActivity extends Activity {
      * screen, the board's default, usually 123456, on the others) or a fixed one from 100000 to 999999.
      */
     private void meshCorePin(Screen screen, RadioSession device) {
-        LinearLayout box = section(screen, "PIN do Bluetooth");
+        LinearLayout box = section(screen, getString(R.string.admin_bluetooth_pin));
         if (device.mcBlePin < 0) {
-            box.addView(label("Este firmware não informou o PIN. Atualize o MeshCore para alterá-lo pelo app.", 13, DIM, false));
+            box.addView(label(getString(R.string.admin_mc_pin_not_reported), 13, DIM, false));
             return;
         }
-        box.addView(label("PIN que o Android pede ao parear com o rádio. Vale depois que o rádio reiniciar.", 12, DIM, false));
-        String[] modes = {"PIN aleatório (novo a cada início, na tela do rádio)", "PIN fixo"};
-        android.widget.Spinner mode = spinner("Modo do PIN", modes, device.mcBlePin == 0 ? 0 : 1);
+        box.addView(label(getString(R.string.admin_mc_pin_info), 12, DIM, false));
+        String[] modes = {getString(R.string.admin_mc_pin_random), getString(R.string.admin_fixed_pin)};
+        android.widget.Spinner mode = spinner(getString(R.string.admin_pin_mode), modes, device.mcBlePin == 0 ? 0 : 1);
         box.addView(mode);
         EditText pin = pinField(device.mcBlePin == 0 ? "" : sixDigits(device.mcBlePin));
         box.addView(pin);
-        TextView note = label("Em placas sem tela o firmware usa o PIN padrão da placa (normalmente 123456) no lugar do aleatório.", 12, DIM, false);
+        TextView note = label(getString(R.string.admin_mc_pin_default_note), 12, DIM, false);
         box.addView(note);
         Runnable visible = () -> {
             pin.setVisibility(mode.getSelectedItemPosition() == 1 ? View.VISIBLE : View.GONE);
@@ -12800,87 +12775,86 @@ public final class MainActivity extends Activity {
             if (mode.getSelectedItemPosition() == 0) value = 0;
             else {
                 try { value = Long.parseLong(pin.getText().toString().trim()); } catch (NumberFormatException e) { value = -1; }
-                if (value < 100000 || value > 999999) { say("PIN fixo: use 6 dígitos, de 100000 a 999999"); return; }
+                if (value < 100000 || value > 999999) { say(getString(R.string.admin_pin_range)); return; }
             }
             if (!stillReady(device)) return;
             long chosen = value;
             device.setMeshCorePin(value, apply.track(ok -> {
                 if (ok && mesh != null) mesh.rememberPin(device.network, chosen == 0 ? null : sixDigits(chosen));
-                result("PIN gravado · vale após reiniciar o rádio", "O firmware recusou o PIN").accept(ok);
+                result(getString(R.string.admin_pin_saved_after_restart), getString(R.string.admin_firmware_refused_pin)).accept(ok);
             }));
         });
     }
-    private static final String[] MC_AUTOADD_TYPES = {"Pessoas (companion)", "Repetidores", "Salas (room server)", "Sensores"};
+    private static final int[] MC_AUTOADD_TYPES = {R.string.admin_autoadd_people, R.string.admin_autoadd_repeaters, R.string.admin_autoadd_rooms, R.string.admin_autoadd_sensors};
 
     /** Which kinds of node the radio still adds by itself when "only manually" is on (CMD_SET_AUTOADD_CONFIG). */
     private void meshCoreAutoAdd(Screen screen, RadioSession device) {
         if (device.mcAutoAdd < 0) return;
-        LinearLayout box = section(screen, "Adicionados sozinhos");
-        box.addView(label("Com \"Adicionar contatos só manualmente\" marcado, o rádio ainda adiciona sozinho os tipos marcados aqui. "
-                + "Desmarcado, ele adiciona todos os nós que ouvir.", 12, DIM, false));
+        LinearLayout box = section(screen, getString(R.string.admin_auto_added));
+        box.addView(label(getString(R.string.admin_auto_added_info), 12, DIM, false));
         List<CheckBox> kinds = new ArrayList<>();
         Sync sync = new Sync(device);
         for (int i = 0; i < MC_AUTOADD_TYPES.length; i++) {
             int bit = 2 << i;
-            CheckBox kind = check(MC_AUTOADD_TYPES[i], (device.mcAutoAdd & bit) != 0);
+            CheckBox kind = check(getString(MC_AUTOADD_TYPES[i]), (device.mcAutoAdd & bit) != 0);
             box.addView(kind);
             kinds.add(kind);
             sync.box(kind, r -> (r.mcAutoAdd & bit) != 0);
         }
-        CheckBox overwrite = check("Com a lista cheia, substituir o contato mais antigo", (device.mcAutoAdd & 1) != 0);
+        CheckBox overwrite = check(getString(R.string.admin_overwrite_oldest), (device.mcAutoAdd & 1) != 0);
         box.addView(overwrite);
         sync.box(overwrite, r -> (r.mcAutoAdd & 1) != 0);
-        caption(box, "Distância máxima em saltos (até 64)");
-        EditText hops = number("Saltos", Math.max(0, device.mcAutoAddHops));
+        caption(box, getString(R.string.admin_max_hops));
+        EditText hops = number(getString(R.string.admin_hops), Math.max(0, device.mcAutoAddHops));
         box.addView(hops);
         sync.num(hops, r -> Math.max(0, r.mcAutoAddHops));
         applyButton(box, screen, sync::inSync, apply -> {
             int limit;
-            try { limit = parseNumber(hops, 0, 64, "Saltos"); } catch (IllegalArgumentException e) { say(e.getMessage()); return; }
+            try { limit = parseNumber(hops, 0, 64, getString(R.string.admin_hops)); } catch (IllegalArgumentException e) { say(e.getMessage()); return; }
             int config = overwrite.isChecked() ? 1 : 0;
             for (int i = 0; i < kinds.size(); i++) if (kinds.get(i).isChecked()) config |= 2 << i;
             if (!stillReady(device)) return;
-            device.setMeshCoreAutoAdd(config, limit, apply.track(result("Adição automática gravada no rádio", "O firmware recusou a alteração")));
+            device.setMeshCoreAutoAdd(config, limit, apply.track(result(getString(R.string.admin_autoadd_saved), getString(R.string.admin_firmware_refused_change))));
         });
     }
 
     /** Fine tuning kept by the companion firmware: airtime factor, receive delay and extra ACKs. Applied without restarting. */
     private void meshCoreTuning(RadioSession device) {
-        Screen screen = screen("Ajuste fino do rádio");
-        LinearLayout box = section(screen, "Tempo no ar e retransmissão");
-        box.addView(label("Valores avançados: mude só se souber o efeito na malha. Todos os nós de uma região costumam usar os mesmos.", 12, RECORDING, false));
+        Screen screen = screen(getString(R.string.admin_tuning_title));
+        LinearLayout box = section(screen, getString(R.string.admin_airtime_section));
+        box.addView(label(getString(R.string.admin_tuning_warning), 12, RECORDING, false));
         if (device.mcAirtime < 0) {
-            box.addView(label("Este firmware não informou o ajuste fino. Atualize o MeshCore para alterá-lo pelo app.", 13, DIM, false));
+            box.addView(label(getString(R.string.admin_tuning_not_reported), 13, DIM, false));
         } else {
-            caption(box, "Fator de tempo no ar (0 a 9)");
-            EditText airtime = decimal("Fator de tempo no ar", device.mcAirtime / 1000d);
+            caption(box, getString(R.string.admin_airtime_factor_range));
+            EditText airtime = decimal(getString(R.string.admin_airtime_factor), device.mcAirtime / 1000d);
             box.addView(airtime);
-            box.addView(label("Quanto o rádio espera, em proporção ao tempo da última transmissão, antes de transmitir de novo. Maior deixa o canal "
-                    + "mais livre e as mensagens mais lentas. Padrão do firmware: 1.", 12, DIM, false));
-            caption(box, "Atraso base de recepção (0 a 20)");
-            EditText rxDelay = decimal("Atraso de recepção", device.mcRxDelay / 1000d);
+            box.addView(label(getString(R.string.admin_airtime_info), 12, DIM, false));
+            caption(box, getString(R.string.admin_rx_delay_range));
+            EditText rxDelay = decimal(getString(R.string.admin_rx_delay), device.mcRxDelay / 1000d);
             box.addView(rxDelay);
-            box.addView(label("Atraso antes de repassar um pacote ouvido, conforme a qualidade do sinal. 0 desliga.", 12, DIM, false));
+            box.addView(label(getString(R.string.admin_rx_delay_info), 12, DIM, false));
             Sync sync = new Sync(device).bind(() -> thousandths(airtime), r -> r.mcAirtime).bind(() -> thousandths(rxDelay), r -> r.mcRxDelay);
             applyButton(box, screen, sync::inSync, apply -> {
                 Object af = thousandths(airtime), rx = thousandths(rxDelay);
-                if (!(af instanceof Integer) || (Integer) af < 0 || (Integer) af > 9000) { say("Fator de tempo no ar: informe de 0 a 9"); return; }
-                if (!(rx instanceof Integer) || (Integer) rx < 0 || (Integer) rx > 20000) { say("Atraso de recepção: informe de 0 a 20"); return; }
+                if (!(af instanceof Integer) || (Integer) af < 0 || (Integer) af > 9000) { say(getString(R.string.admin_airtime_invalid)); return; }
+                if (!(rx instanceof Integer) || (Integer) rx < 0 || (Integer) rx > 20000) { say(getString(R.string.admin_rx_delay_invalid)); return; }
                 if (!stillReady(device)) return;
-                device.setMeshCoreTuning((Integer) rx, (Integer) af, apply.track(result("Ajuste fino gravado no rádio", "O firmware recusou a alteração")));
+                device.setMeshCoreTuning((Integer) rx, (Integer) af, apply.track(result(getString(R.string.admin_tuning_saved), getString(R.string.admin_firmware_refused_change))));
             });
         }
-        LinearLayout acks = section(screen, "Confirmações de entrega");
-        caption(acks, "Confirmações extras por mensagem direta recebida");
-        String[] counts = {"0 · só a confirmação normal", "1 extra", "2 extras", "3 extras"};
-        android.widget.Spinner extra = spinner("Confirmações extras", counts, Math.min(3, device.mcMultiAcks));
+        LinearLayout acks = section(screen, getString(R.string.admin_delivery_acks));
+        caption(acks, getString(R.string.admin_extra_acks_caption));
+        String[] counts = {getString(R.string.admin_acks_none), getResources().getQuantityString(R.plurals.admin_acks_extra, 1, 1),
+                getResources().getQuantityString(R.plurals.admin_acks_extra, 2, 2), getResources().getQuantityString(R.plurals.admin_acks_extra, 3, 3)};
+        android.widget.Spinner extra = spinner(getString(R.string.admin_extra_acks), counts, Math.min(3, device.mcMultiAcks));
         acks.addView(extra);
-        acks.addView(label("O rádio repete a confirmação de entrega para quem enviou. Ajuda em enlaces ruins, mas ocupa mais o canal.", 12, DIM, false));
+        acks.addView(label(getString(R.string.admin_extra_acks_info), 12, DIM, false));
         Sync ackSync = new Sync(device).pick(extra, r -> Math.min(3, r.mcMultiAcks));
         applyButton(acks, screen, ackSync::inSync, apply -> {
             if (!stillReady(device)) return;
             device.setMeshCoreOptions(device.mcManualAdd, device.mcTelemetry, device.mcLocationPolicy, extra.getSelectedItemPosition(),
-                    apply.track(result("Confirmações gravadas no rádio", "O firmware recusou a alteração")));
+                    apply.track(result(getString(R.string.admin_acks_saved), getString(R.string.admin_firmware_refused_change))));
         });
     }
 
@@ -12897,10 +12871,10 @@ public final class MainActivity extends Activity {
     }
 
     private void adminAction(RadioSession device, String title, String message, int field, int value) {
-        new FitDialog(this).setTitle(title).setMessage(message).setNegativeButton("Cancelar", null)
-                .setPositiveButton("Confirmar", (d, i) -> {
+        new FitDialog(this).setTitle(title).setMessage(message).setNegativeButton(getString(R.string.action_cancel), null)
+                .setPositiveButton(getString(R.string.admin_confirm), (d, i) -> {
                     if (!stillReady(device)) return;
-                    Consumer<Boolean> report = result("Comando aceito pelo rádio", "O rádio não confirmou o comando");
+                    Consumer<Boolean> report = result(getString(R.string.admin_command_accepted), getString(R.string.admin_command_not_confirmed));
                     device.meshtasticAction(field, value, ok -> {
                         report.accept(ok);
                         // shutdown_seconds: once the radio is off, stop the reconnection attempts, as after "Desconectar".
@@ -12914,14 +12888,13 @@ public final class MainActivity extends Activity {
         if (mesh == null) return;
         RadioSession device = radio(net);
         boolean radioToo = inRadio && net == Wire.Network.MESHTASTIC && device != null && device.ready;
-        if (inRadio && !radioToo) { say("Conecte o rádio " + net.title + " para limpar a base de nós dele"); return; }
-        new FitDialog(this).setTitle(radioToo ? "Limpar a base de nós do rádio?" : "Limpar nós " + net.title + " do celular?")
-                .setMessage("Os nós que não estão nos seus contatos saem da lista e do mapa. Conversas e contatos salvos ficam."
-                        + (radioToo ? " O rádio Meshtastic também apaga a base dele e reinicia." : " O rádio não é alterado."))
-                .setNegativeButton("Cancelar", null).setPositiveButton("Limpar", (d, i) -> {
+        if (inRadio && !radioToo) { say(getString(R.string.admin_connect_to_clear, net.title)); return; }
+        new FitDialog(this).setTitle(radioToo ? getString(R.string.admin_clear_nodes_title) : getString(R.string.admin_clear_phone_nodes_title, net.title))
+                .setMessage(radioToo ? getString(R.string.admin_clear_nodes_radio_too) : getString(R.string.admin_clear_nodes_phone_only))
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.admin_clear), (d, i) -> {
                     int removed = mesh.store.forgetDiscovered(net);
                     if (radioToo) device.meshtasticAction(100, 1, ok -> { });
-                    say(removed + " nós removidos");
+                    say(getResources().getQuantityString(R.plurals.admin_nodes_removed, removed, removed));
                     refresh();
                 }).show();
     }
@@ -12931,28 +12904,28 @@ public final class MainActivity extends Activity {
     private String gpsSummary(Wire.Network net) {
         String source = prefs.getString(net.name() + ":gps-source", "off");
         int minutes = prefs.getInt(net.name() + ":gps-interval", 15);
-        return source.equals("phone") ? "GPS do smartphone a cada " + minutes + " min"
-                : source.equals("radio") ? "GPS do rádio" : "Sem envio de posição";
+        return source.equals("phone") ? getString(R.string.admin_gps_phone_every, minutes)
+                : source.equals("radio") ? getString(R.string.admin_radio_gps) : getString(R.string.admin_no_position_sharing);
     }
 
     private static final int[] GPS_INTERVALS = {5, 10, 15, 30, 60, 120};
 
     private void positionSettings(Wire.Network net) {
-        Screen screen = screen("Posição e GPS · " + net.title);
+        Screen screen = screen(getString(R.string.admin_position_title, net.title));
         String p = net.name() + ":";
         Hardware hw = hardware(net, radio(net));
-        LinearLayout source = section(screen, "Fonte da posição enviada pelo " + net.title);
+        LinearLayout source = section(screen, getString(R.string.admin_position_source, net.title));
         android.widget.RadioGroup group = new android.widget.RadioGroup(this);
         List<String> values = new ArrayList<>(java.util.Arrays.asList("off", "phone"));
-        List<String> titles = new ArrayList<>(java.util.Arrays.asList("Não enviar posição", "GPS do smartphone"));
-        List<String> details = new ArrayList<>(java.util.Arrays.asList("Os outros nós não recebem sua localização por este rádio.",
-                net == Wire.Network.MESHTASTIC ? "O app lê o GPS do celular e envia pelo rádio um pacote de posição."
-                        : "O app lê o GPS do celular e envia pelo rádio um anúncio com coordenadas."));
+        List<String> titles = new ArrayList<>(java.util.Arrays.asList(getString(R.string.admin_no_position), getString(R.string.admin_phone_gps)));
+        List<String> details = new ArrayList<>(java.util.Arrays.asList(getString(R.string.admin_no_position_detail),
+                net == Wire.Network.MESHTASTIC ? getString(R.string.admin_phone_gps_detail_mt)
+                        : getString(R.string.admin_phone_gps_detail_mc)));
         String current = prefs.getString(p + "gps-source", "off");
         if (hw.show(hw.gps) || current.equals("radio")) {
             values.add("radio");
-            titles.add("GPS do rádio");
-            details.add(hw.gps ? "O rádio usa o próprio módulo GPS e envia sozinho." : "Nenhum GPS detectado neste rádio (opção liberada pela detecção forçada).");
+            titles.add(getString(R.string.admin_radio_gps));
+            details.add(hw.gps ? getString(R.string.admin_radio_gps_detail) : getString(R.string.admin_radio_gps_forced));
         }
         for (int i = 0; i < values.size(); i++) {
             android.widget.RadioButton option = new android.widget.RadioButton(this);
@@ -12966,24 +12939,23 @@ public final class MainActivity extends Activity {
         }
         source.addView(group);
         if (net == Wire.Network.MESHCORE) {
-            TextView shared = label("Ao compartilhar a posição, o app liga no rádio "
-                    + "\"Incluir a localização nos anúncios\". Sem isso, o MeshCore tira as coordenadas do anúncio e os outros nós não veem onde você está. "
-                    + "A posição fica visível para os nós MeshCore no alcance e pode aparecer em mapas públicos. Com \"Não enviar posição\", a opção volta a ficar desligada.", 12, DIM, false);
+            TextView shared = label(getString(R.string.admin_mc_position_shared_info), 12, DIM, false);
             shared.setPadding(0, dp(4), 0, dp(8));
             source.addView(shared);
         }
-        caption(source, "Intervalo de envio");
+        caption(source, getString(R.string.admin_send_interval));
         String[] intervals = new String[GPS_INTERVALS.length];
         int chosen = 2;
         for (int i = 0; i < intervals.length; i++) {
-            intervals[i] = GPS_INTERVALS[i] < 60 ? GPS_INTERVALS[i] + " minutos" : GPS_INTERVALS[i] / 60 + (GPS_INTERVALS[i] == 60 ? " hora" : " horas");
+            intervals[i] = GPS_INTERVALS[i] < 60 ? getResources().getQuantityString(R.plurals.admin_minutes, GPS_INTERVALS[i], GPS_INTERVALS[i])
+                    : getResources().getQuantityString(R.plurals.admin_hours, GPS_INTERVALS[i] / 60, GPS_INTERVALS[i] / 60);
             if (GPS_INTERVALS[i] == prefs.getInt(p + "gps-interval", 15)) chosen = i;
         }
-        android.widget.Spinner interval = spinner("Intervalo de envio", intervals, chosen);
+        android.widget.Spinner interval = spinner(getString(R.string.admin_send_interval), intervals, chosen);
         source.addView(interval);
-        CheckBox smart = check("Posição inteligente no Meshtastic (envia antes ao se mover)", true);
+        CheckBox smart = check(getString(R.string.admin_smart_position), true);
         if (net == Wire.Network.MESHTASTIC) source.addView(smart);
-        source.addView(label("Intervalos curtos ocupam o canal e gastam bateria. Para uso parado, 30 minutos ou mais é suficiente.", 12, DIM, false));
+        source.addView(label(getString(R.string.admin_short_interval_info), 12, DIM, false));
         Sync sync = new Sync(null)
                 .bind(() -> {
                     android.widget.RadioButton picked = group.findViewById(group.getCheckedRadioButtonId());
@@ -12999,23 +12971,23 @@ public final class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, GPS_PERMISSION);
             } else if (mesh != null) mesh.powerSettingsChanged();
             if (value.equals("radio")) applyRadioGps(net, minutes, smart.isChecked());
-            say("Posição " + net.title + ": " + gpsSummary(net));
+            say(getString(R.string.admin_position_saved, net.title, gpsSummary(net)));
             apply.saved();
         });
-        LinearLayout now = section(screen, "Enviar agora");
-        now.addView(label("Envia a última posição do celular pelo rádio " + net.title + ".", 13, DIM, false));
-        addOption(now, action("Enviar minha posição", false, () -> sendPhonePositionNow(net)));
+        LinearLayout now = section(screen, getString(R.string.admin_send_now));
+        now.addView(label(getString(R.string.admin_send_now_info, net.title), 13, DIM, false));
+        addOption(now, action(getString(R.string.admin_send_my_position), false, () -> sendPhonePositionNow(net)));
     }
 
     private void applyRadioGps(Wire.Network net, int minutes, boolean smart) {
         RadioSession device = radio(net);
-        if (device == null || !device.ready) { say("Conecte o rádio " + net.title + " para ativar o GPS dele"); return; }
+        if (device == null || !device.ready) { say(getString(R.string.admin_connect_to_enable_gps, net.title)); return; }
         if (net == Wire.Network.MESHTASTIC) {
             // gps_mode ENABLED, no fixed position, broadcast interval and smart broadcast.
             device.setMeshtasticConfig(2, new Wire.Proto().value(1, minutes * 60).value(2, smart ? 1 : 0).value(3, 0).value(13, 1),
-                    new int[]{1, 2, 3, 13}, result("GPS do rádio Meshtastic ativado · o rádio vai reiniciar", "O rádio Meshtastic não confirmou o GPS"));
+                    new int[]{1, 2, 3, 13}, result(getString(R.string.admin_mt_gps_enabled), getString(R.string.admin_mt_gps_not_confirmed)));
         } else {
-            Consumer<Boolean> done = result("GPS do rádio MeshCore ativado", "Este firmware MeshCore não tem GPS configurável");
+            Consumer<Boolean> done = result(getString(R.string.admin_mc_gps_enabled), getString(R.string.admin_mc_gps_unsupported));
             device.setMeshCoreOptions(device.mcManualAdd, device.mcTelemetry, 1, ok ->
                     device.setMeshCoreVariable("gps", "1", gps -> {
                         // gps_interval exists on boards built with GPS; the firmware limits it to 0..86400 s.
@@ -13041,15 +13013,19 @@ public final class MainActivity extends Activity {
             } catch (SecurityException | IllegalArgumentException ignored) { }
         }
         if (best == null || System.currentTimeMillis() - best.getTime() > 15 * 60_000L) {
-            say("Sem posição recente do celular. Abra o mapa e toque em Minha localização.");
+            say(getString(R.string.admin_no_recent_position));
             return;
         }
-        say(mesh.sendPositionNow(best, net) ? "Posição enviada à malha" : "Conecte o rádio " + net.title + " para enviar a posição");
+        say(mesh.sendPositionNow(best, net) ? getString(R.string.admin_position_sent) : getString(R.string.admin_connect_to_send_position, net.title));
     }
 
-    private static final String[] LINK_NAMES = {"Baixo consumo (intervalo longo)", "Equilibrada", "Alta (resposta rápida, mais consumo)"};
+    private String[] linkNames() {
+        return new String[]{getString(R.string.energy_link_low), getString(R.string.energy_link_balanced), getString(R.string.energy_link_high)};
+    }
     private static final int[] PRESENCE_MINUTES = {0, 2, 5, 15, 30};
-    private static final String[] WIFI_NAMES = {"Manter como está", "Desligar", "Ligar"};
+    private String[] wifiNames() {
+        return new String[]{getString(R.string.energy_wifi_keep), getString(R.string.energy_wifi_off), getString(R.string.energy_wifi_on)};
+    }
 
     /** Widgets of one energy plan; disabled (read-only) for the fixed presets, editable for Personalizado. */
     private final class PlanForm {
@@ -13061,58 +13037,55 @@ public final class MainActivity extends Activity {
         PlanForm(LinearLayout parent, Wire.Network net, Hardware hw, PowerPolicy.Plan plan) {
             boolean meshtastic = net == Wire.Network.MESHTASTIC;
             LinearLayout app = card();
-            app.addView(label("No aplicativo · vale na hora", 15, ACCENT, true));
-            sleep = check("Desconectar do rádio quando a malha estiver quieta", plan.sleep);
+            app.addView(label(getString(R.string.energy_in_app), 15, ACCENT, true));
+            sleep = check(getString(R.string.energy_sleep), plan.sleep);
             app.addView(sleep);
-            quiet = labeled(app, "Minutos sem tráfego antes de desconectar", plan.quietMinutes);
-            wake = labeled(app, "Reconectar para buscar mensagens a cada (minutos)", plan.wakeMinutes);
-            cap = labeled(app, "Espera máxima entre tentativas de reconexão (segundos)", plan.reconnectCapSeconds);
-            caption(app, "Prioridade da conexão Bluetooth");
-            link = spinner("Prioridade da conexão Bluetooth", LINK_NAMES, plan.linkPriority);
+            quiet = labeled(app, getString(R.string.energy_quiet_minutes), plan.quietMinutes);
+            wake = labeled(app, getString(R.string.energy_wake_minutes), plan.wakeMinutes);
+            cap = labeled(app, getString(R.string.energy_reconnect_cap), plan.reconnectCapSeconds);
+            caption(app, getString(R.string.energy_link_priority));
+            link = spinner(getString(R.string.energy_link_priority), linkNames(), plan.linkPriority);
             app.addView(link);
             if (!hw.show(hw.bluetooth)) { link.setVisibility(View.GONE); app.getChildAt(app.getChildCount() - 2).setVisibility(View.GONE); }
-            caption(app, "Verificar presença nas conversas abertas");
+            caption(app, getString(R.string.energy_presence_caption));
             String[] presenceNames = new String[PRESENCE_MINUTES.length];
             int presenceIndex = 0;
             for (int i = 0; i < PRESENCE_MINUTES.length; i++) {
-                presenceNames[i] = PRESENCE_MINUTES[i] == 0 ? "Desligada (só o que o rádio ouvir)" : "A cada " + PRESENCE_MINUTES[i] + " minutos";
+                presenceNames[i] = PRESENCE_MINUTES[i] == 0 ? getString(R.string.energy_presence_off) : getString(R.string.energy_presence_every, PRESENCE_MINUTES[i]);
                 if (PRESENCE_MINUTES[i] <= plan.presenceMinutes) presenceIndex = i;
             }
-            presence = spinner("Verificar presença", presenceNames, presenceIndex);
+            presence = spinner(getString(R.string.energy_presence), presenceNames, presenceIndex);
             app.addView(presence);
-            lightVoice = check("Áudio só com o codec mais eficiente (menos bytes no rádio)", plan.lightVoice);
+            lightVoice = check(getString(R.string.energy_light_voice), plan.lightVoice);
             app.addView(lightVoice);
-            app.addView(label("Fora do perfil com desconexão, o app nunca desconecta o rádio por conta própria. O Android não deixa apps "
-                    + "desligarem o Bluetooth ou o Wi-Fi do celular; o app encerra a conexão, o rádio guarda as mensagens e o app volta no intervalo.", 12, DIM, false));
+            app.addView(label(getString(R.string.energy_app_note), 12, DIM, false));
             parent.addView(app, spaced(-2));
 
             LinearLayout radio = card();
-            radio.addView(label("No rádio · gravado com \"Salvar e aplicar\"", 15, ACCENT, true));
-            radioSaving = check(meshtastic ? (hw.show(hw.esp32) ? "Modo de economia do rádio (Bluetooth e processador dormem quando ociosos)"
-                    : "Modo de economia do rádio (nesta placa só apaga a tela: não há sono leve)")
-                    : "Modo de economia do rádio", plan.radioSaving);
+            radio.addView(label(getString(R.string.energy_on_radio), 15, ACCENT, true));
+            radioSaving = check(meshtastic ? (hw.show(hw.esp32) ? getString(R.string.energy_radio_saving_esp32)
+                    : getString(R.string.energy_radio_saving_screen))
+                    : getString(R.string.energy_radio_saving), plan.radioSaving);
             if (meshtastic) radio.addView(radioSaving);
-            screenOn = labeled(radio, "Tela ligada por (segundos, 0 = sempre)", plan.screenSeconds);
+            screenOn = labeled(radio, getString(R.string.energy_screen_on), plan.screenSeconds);
             if (!meshtastic || !hw.show(hw.screen)) hideLast(radio, 2);
-            position = labeled(radio, "Envio da posição do GPS do rádio (minutos)", plan.positionMinutes);
+            position = labeled(radio, getString(R.string.energy_position), plan.positionMinutes);
             if (!meshtastic || !hw.show(hw.gps)) hideLast(radio, 2);
-            gps = labeled(radio, "Atualização do GPS do rádio (segundos)", plan.gpsSeconds);
+            gps = labeled(radio, getString(R.string.energy_gps), plan.gpsSeconds);
             if (!meshtastic || !hw.show(hw.gps)) hideLast(radio, 2);
-            telemetry = labeled(radio, "Telemetria do dispositivo (minutos)", plan.telemetryMinutes);
+            telemetry = labeled(radio, getString(R.string.energy_telemetry), plan.telemetryMinutes);
             if (!meshtastic || !hw.module(EXCL_TELEMETRY)) hideLast(radio, 2);
-            caption(radio, "Wi-Fi do rádio");
-            wifi = spinner("Wi-Fi do rádio", WIFI_NAMES, plan.wifi + 1 == 0 ? 0 : plan.wifi == 0 ? 1 : 2);
+            caption(radio, getString(R.string.energy_radio_wifi));
+            wifi = spinner(getString(R.string.energy_radio_wifi), wifiNames(), plan.wifi + 1 == 0 ? 0 : plan.wifi == 0 ? 1 : 2);
             radio.addView(wifi);
             if (!meshtastic || !hw.show(hw.wifi)) hideLast(radio, 2);
-            tx = labeled(radio, "Potência de transmissão (dBm, 0 = máximo permitido)", plan.txPower);
-            adaptive = check("Potência adaptativa pelo sinal dos vizinhos", plan.adaptivePower);
+            tx = labeled(radio, getString(R.string.energy_tx_power_field), plan.txPower);
+            adaptive = check(getString(R.string.energy_adaptive), plan.adaptivePower);
             radio.addView(adaptive);
-            powerMin = labeled(radio, "Potência mínima (dBm)", plan.powerMin);
-            powerMax = labeled(radio, "Potência máxima (dBm)", plan.powerMax);
-            radio.addView(label("Cada +3 dB dobra a corrente durante a transmissão, mas o rádio transmite pouco tempo: num cliente a economia de "
-                    + "bateria é pequena; num roteador movimentado ou numa placa de 1 W ela pesa. A potência adaptativa sobe 3 dB quando o vizinho "
-                    + "mais fraco chega perto do ruído e desce 2 dB quando todos chegam com folga."
-                    + (meshtastic ? " No Meshtastic ela muda no máximo a cada 6 horas, porque gravar LoRa pode reiniciar o rádio." : " No MeshCore ela muda sem reiniciar."),
+            powerMin = labeled(radio, getString(R.string.energy_power_min_dbm), plan.powerMin);
+            powerMax = labeled(radio, getString(R.string.energy_power_max_dbm), plan.powerMax);
+            radio.addView(label(getString(R.string.energy_power_note)
+                    + " " + (meshtastic ? getString(R.string.energy_power_note_mt) : getString(R.string.energy_power_note_mc)),
                     12, DIM, false));
             parent.addView(radio, spaced(-2));
             java.util.Collections.addAll(inputs, sleep, quiet, wake, cap, link, presence, lightVoice, radioSaving, screenOn, position, gps, telemetry, wifi, tx,
@@ -13136,35 +13109,35 @@ public final class MainActivity extends Activity {
             PowerPolicy.Plan plan = new PowerPolicy.Plan();
             plan.profile = PowerPolicy.Profile.CUSTOM;
             plan.sleep = sleep.isChecked();
-            plan.quietMinutes = parseNumber(quiet, 2, 240, "Minutos sem tráfego");
-            plan.wakeMinutes = parseNumber(wake, 5, 720, "Intervalo de reconexão");
-            plan.reconnectCapSeconds = parseNumber(cap, 5, 600, "Espera máxima de reconexão");
+            plan.quietMinutes = parseNumber(quiet, 2, 240, getString(R.string.energy_n_quiet));
+            plan.wakeMinutes = parseNumber(wake, 5, 720, getString(R.string.energy_n_wake));
+            plan.reconnectCapSeconds = parseNumber(cap, 5, 600, getString(R.string.energy_n_cap));
             plan.linkPriority = link.getSelectedItemPosition();
             plan.presenceMinutes = PRESENCE_MINUTES[presence.getSelectedItemPosition()];
             plan.radioSaving = radioSaving.isChecked();
-            plan.screenSeconds = parseNumber(screenOn, 0, 3600, "Tela ligada");
-            plan.positionMinutes = parseNumber(position, 1, 1440, "Envio da posição");
-            plan.gpsSeconds = parseNumber(gps, 30, 86400, "Atualização do GPS");
-            plan.telemetryMinutes = parseNumber(telemetry, 1, 1440, "Telemetria");
+            plan.screenSeconds = parseNumber(screenOn, 0, 3600, getString(R.string.energy_n_screen));
+            plan.positionMinutes = parseNumber(position, 1, 1440, getString(R.string.energy_n_position));
+            plan.gpsSeconds = parseNumber(gps, 30, 86400, getString(R.string.energy_gps_update));
+            plan.telemetryMinutes = parseNumber(telemetry, 1, 1440, getString(R.string.contact_telemetry));
             plan.wifi = wifi.getSelectedItemPosition() - 1 < 0 ? PowerPolicy.KEEP : wifi.getSelectedItemPosition() == 1 ? 0 : 1;
-            plan.txPower = parseNumber(tx, 0, 30, "Potência");
+            plan.txPower = parseNumber(tx, 0, 30, getString(R.string.energy_n_power));
             plan.adaptivePower = adaptive.isChecked();
             plan.lightVoice = lightVoice.isChecked();
-            plan.powerMin = parseNumber(powerMin, 1, 30, "Potência mínima");
-            plan.powerMax = parseNumber(powerMax, plan.powerMin, 30, "Potência máxima");
+            plan.powerMin = parseNumber(powerMin, 1, 30, getString(R.string.energy_n_power_min));
+            plan.powerMax = parseNumber(powerMax, plan.powerMin, 30, getString(R.string.energy_n_power_max));
             return plan;
         }
     }
 
     private void energyScreen(Wire.Network net) {
-        Screen screen = screen("Energia · " + net.title);
+        Screen screen = screen(getString(R.string.energy_title, net.title));
         String p = net.name() + ":";
         RadioSession device = radio(net);
         Hardware hw = hardware(net, device);
         PowerPolicy.Profile saved = PowerPolicy.Profile.of(prefs.getString(p + "power-profile", "BALANCED"));
-        LinearLayout profiles = section(screen, "Perfil de energia do " + net.title);
+        LinearLayout profiles = section(screen, getString(R.string.energy_profile_of, net.title));
         if (mesh != null && mesh.phoneSaverActive()) {
-            profiles.addView(label("A bateria do celular está baixa: o perfil Economia está em uso até recarregar.", 13, RECORDING, false));
+            profiles.addView(label(getString(R.string.energy_phone_low), 13, RECORDING, false));
         }
         android.widget.RadioGroup group = new android.widget.RadioGroup(this);
         for (PowerPolicy.Profile profile : PowerPolicy.Profile.values()) {
@@ -13224,18 +13197,16 @@ public final class MainActivity extends Activity {
             if (!savePlan(net, selected[0], form[0])) return;
             RadioSession live = radio(net);
             if (live == null || !live.ready) {
-                say("Energia " + net.title + ": perfil " + selected[0].title + " salvo · conecte o rádio para gravar a parte do rádio");
+                say(getString(R.string.energy_saved_connect, net.title, selected[0].title));
                 apply.saved();
                 return;
             }
             applyRadioPlan(net, live, activePlan(net), hardware(net, live), apply);
         });
         if (!prefs.getString(p + "restore", "").isEmpty()) {
-            addOption(actions, action("Restaurar a configuração anterior do rádio", false, () -> restoreRadioPlan(net)));
+            addOption(actions, action(getString(R.string.energy_restore_action), false, () -> restoreRadioPlan(net)));
         }
-        actions.addView(label("\"Salvar e aplicar\" muda na hora o comportamento do app com este rádio e, com o rádio conectado, mostra o que "
-                + "muda nele, guarda a configuração atual para restaurar depois e grava no rádio" + (net == Wire.Network.MESHTASTIC ? ", que reinicia." : ".")
-                + " O botão fica inativo enquanto o app e o rádio estão com os valores do perfil.", 12, DIM, false));
+        actions.addView(label(getString(net == Wire.Network.MESHTASTIC ? R.string.energy_apply_note_mt : R.string.energy_apply_note), 12, DIM, false));
     }
 
     private PowerPolicy.Plan activePlan(Wire.Network net) {
@@ -13295,7 +13266,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private static String onOff(int value) { return value != 0 ? "ligado" : "desligado"; }
+    private String onOff(int value) { return getString(value != 0 ? R.string.energy_on : R.string.energy_off); }
 
     /** What a plan changes in the radio (empty when the radio already holds it). */
     private RadioEdit radioEdit(Wire.Network net, RadioSession device, PowerPolicy.Plan plan, Hardware hw) {
@@ -13304,34 +13275,34 @@ public final class MainActivity extends Activity {
         if (net == Wire.Network.MESHCORE) {
             int max = device.mcMaxTxPower > 0 ? device.mcMaxTxPower : 30;
             edit.mcTarget = plan.txPower <= 0 ? max : Math.min(plan.txPower, max);
-            if (edit.mcTarget != device.mcTxPower) edit.changes.add("Potência de transmissão: " + device.mcTxPower + " → " + edit.mcTarget + " dBm");
+            if (edit.mcTarget != device.mcTxPower) edit.changes.add(getString(R.string.energy_change_tx_mc, device.mcTxPower, edit.mcTarget));
             return edit;
         }
         java.util.function.IntFunction<String> seconds = v -> v + " s", minutes = v -> v / 60 + " min";
         Wire.Proto power = device.mtSection(3);
-        edit.set("c", 3, power, 1, plan.radioSaving ? 1 : 0, "Modo de economia do rádio", MainActivity::onOff);
+        edit.set("c", 3, power, 1, plan.radioSaving ? 1 : 0, getString(R.string.energy_radio_saving), this::onOff);
         if (plan.radioSaving) {
-            edit.set("c", 3, power, 4, 60, "Bluetooth acordado sem conexão", seconds);
+            edit.set("c", 3, power, 4, 60, getString(R.string.energy_bt_awake), seconds);
             // Light sleep exists only on ESP32: on nRF52 and RP2040 the firmware ignores these two.
             if (hw.show(hw.esp32)) {
-                edit.set("c", 3, power, 7, 300, "Sono leve", seconds);
-                edit.set("c", 3, power, 8, 10, "Tempo mínimo acordado", seconds);
+                edit.set("c", 3, power, 7, 300, getString(R.string.energy_light_sleep), seconds);
+                edit.set("c", 3, power, 8, 10, getString(R.string.energy_min_wake), seconds);
             }
         }
-        if (hw.show(hw.screen)) edit.set("c", 5, device.mtSection(5), 1, plan.screenSeconds, "Tela ligada por", v -> v == 0 ? "padrão" : v + " s");
+        if (hw.show(hw.screen)) edit.set("c", 5, device.mtSection(5), 1, plan.screenSeconds, getString(R.string.energy_screen_on_for), v -> v == 0 ? getString(R.string.conv_default) : v + " s");
         if (hw.show(hw.gps)) {
             Wire.Proto position = device.mtSection(2);
-            edit.set("c", 2, position, 1, plan.positionMinutes * 60, "Envio da posição do GPS", minutes);
-            edit.set("c", 2, position, 5, plan.gpsSeconds, "Atualização do GPS", seconds);
+            edit.set("c", 2, position, 1, plan.positionMinutes * 60, getString(R.string.energy_gps_position), minutes);
+            edit.set("c", 2, position, 5, plan.gpsSeconds, getString(R.string.energy_gps_update), seconds);
         }
         if (hw.show(hw.wifi) && plan.wifi != PowerPolicy.KEEP) {
-            if (plan.wifi == 0 && prefs.getString(p + "endpoint", "").startsWith("tcp")) edit.note = "Wi-Fi mantido: o app está conectado a este rádio por Wi-Fi.";
-            else edit.set("c", 4, device.mtSection(4), 1, plan.wifi, "Wi-Fi", MainActivity::onOff);
+            if (plan.wifi == 0 && prefs.getString(p + "endpoint", "").startsWith("tcp")) edit.note = getString(R.string.energy_wifi_kept);
+            else edit.set("c", 4, device.mtSection(4), 1, plan.wifi, "Wi-Fi", this::onOff);
         }
         // The firmware's floor with the public default key (30 min, 12 h for routers); below it the radio would never match.
         int telemetryFloor = defaultPrimaryChannel(device) ? (isRouterRole(device.mtSection(1).number(1)) ? 720 : 30) : 0;
-        if (hw.module(EXCL_TELEMETRY)) edit.set("m", 6, device.mtModule(6), 1, Math.max(telemetryFloor, plan.telemetryMinutes) * 60, "Telemetria do dispositivo", minutes);
-        edit.set("c", 6, device.mtSection(6), 10, plan.txPower, "Potência de transmissão", v -> v <= 0 ? "máxima da região" : v + " dBm");
+        if (hw.module(EXCL_TELEMETRY)) edit.set("m", 6, device.mtModule(6), 1, Math.max(telemetryFloor, plan.telemetryMinutes) * 60, getString(R.string.energy_device_telemetry), minutes);
+        edit.set("c", 6, device.mtSection(6), 10, plan.txPower, getString(R.string.energy_tx_power), v -> v <= 0 ? getString(R.string.energy_region_max) : v + " dBm");
         return edit;
     }
 
@@ -13339,23 +13310,23 @@ public final class MainActivity extends Activity {
     private void applyRadioPlan(Wire.Network net, RadioSession device, PowerPolicy.Plan plan, Hardware hw, ApplyButton apply) {
         String p = net.name() + ":";
         RadioEdit edit = radioEdit(net, device, plan, hw);
-        String profile = "Energia " + net.title + ": perfil salvo";
+        String profile = getString(R.string.energy_profile_saved, net.title);
         if (edit.changes.isEmpty()) {
-            say(profile + " · " + (edit.note != null ? edit.note : "o rádio já está com estes valores"));
+            say(profile + " · " + (edit.note != null ? edit.note : getString(R.string.energy_radio_same)));
             apply.saved();
             return;
         }
         if (net == Wire.Network.MESHCORE) {
             int target = edit.mcTarget;
-            new FitDialog(this).setTitle("Aplicar no rádio MeshCore?")
-                    .setMessage("• " + edit.changes.get(0) + "\n\nO MeshCore aplica sem reiniciar. A potência atual fica guardada para restaurar.")
-                    .setNegativeButton("Cancelar", (d, i) -> say(profile + " · o rádio não foi alterado"))
-                    .setPositiveButton("Aplicar", (d, i) -> {
+            new FitDialog(this).setTitle(getString(R.string.energy_apply_mc_title))
+                    .setMessage(getString(R.string.energy_apply_mc_message, edit.changes.get(0)))
+                    .setNegativeButton(getString(R.string.action_cancel), (d, i) -> say(profile + " · " + getString(R.string.energy_radio_unchanged)))
+                    .setPositiveButton(getString(R.string.map_apply), (d, i) -> {
                         int old = device.mcTxPower;
                         if (!stillReady(device)) return;
                         device.setMeshCoreTxPower(target, apply.track(ok -> {
                             if (ok) prefs.edit().putString(p + "restore", "mc:tx:" + old).apply();
-                            if (!isDestroyed()) say(ok ? "Perfil salvo e potência gravada no rádio" : "Perfil salvo · o rádio não confirmou a potência");
+                            if (!isDestroyed()) say(ok ? getString(R.string.energy_mc_power_saved) : getString(R.string.energy_mc_power_unconfirmed));
                         }));
                     }).show();
             return;
@@ -13363,15 +13334,15 @@ public final class MainActivity extends Activity {
         StringBuilder message = new StringBuilder();
         for (String change : edit.changes) message.append("• ").append(change).append('\n');
         if (edit.note != null) message.append("• ").append(edit.note).append('\n');
-        message.append("\nO rádio grava e reinicia; a conexão cai por alguns segundos e o app reconecta. A configuração atual fica guardada para restaurar.");
-        new FitDialog(this).setTitle("Aplicar no rádio Meshtastic?").setMessage(message.toString())
-                .setNegativeButton("Cancelar", (d, i) -> say(profile + " · o rádio não foi alterado"))
-                .setPositiveButton("Aplicar", (d, i) -> {
+        message.append('\n').append(getString(R.string.energy_apply_mt_note));
+        new FitDialog(this).setTitle(getString(R.string.energy_apply_mt_title)).setMessage(message.toString())
+                .setNegativeButton(getString(R.string.action_cancel), (d, i) -> say(profile + " · " + getString(R.string.energy_radio_unchanged)))
+                .setPositiveButton(getString(R.string.map_apply), (d, i) -> {
                     if (!stillReady(device)) return;
                     String previous = String.join(",", edit.restore);
                     device.meshtasticTransaction(radioSteps(device, edit.protos, edit.fields), apply.track(ok -> {
                         if (ok) prefs.edit().putString(p + "restore", previous).apply();
-                        result("Perfil salvo e configuração de energia gravada · o rádio vai reiniciar", "O rádio não confirmou a alteração", device).accept(ok);
+                        result(getString(R.string.energy_mt_saved), getString(R.string.energy_change_unconfirmed), device).accept(ok);
                     }));
                 }).show();
     }
@@ -13395,16 +13366,16 @@ public final class MainActivity extends Activity {
     private void restoreRadioPlan(Wire.Network net) {
         String p = net.name() + ":";
         RadioSession device = radio(net);
-        if (device == null || !device.ready) { say("Conecte o rádio " + net.title + " para restaurar"); return; }
+        if (device == null || !device.ready) { say(getString(R.string.energy_connect_to_restore, net.title)); return; }
         String[] entries = prefs.getString(p + "restore", "").split(",");
-        new FitDialog(this).setTitle("Restaurar a configuração anterior?")
-                .setMessage("O rádio volta aos valores que tinha antes do último \"Aplicar no rádio\" (" + entries.length + " ajustes)."
-                        + (net == Wire.Network.MESHTASTIC ? " Ele reinicia ao final." : ""))
-                .setNegativeButton("Cancelar", null).setPositiveButton("Restaurar", (d, i) -> {
+        new FitDialog(this).setTitle(getString(R.string.energy_restore_title))
+                .setMessage(getResources().getQuantityString(R.plurals.energy_restore_message, entries.length, entries.length)
+                        + (net == Wire.Network.MESHTASTIC ? " " + getString(R.string.energy_restarts_at_end) : ""))
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.energy_restore), (d, i) -> {
                     if (!stillReady(device)) return;
                     Consumer<Boolean> done = ok -> {
                         if (ok) prefs.edit().remove(p + "restore").apply();
-                        if (!isDestroyed()) say(ok ? "Configuração anterior restaurada" : "O rádio não confirmou a restauração");
+                        if (!isDestroyed()) say(ok ? getString(R.string.energy_restored) : getString(R.string.energy_restore_unconfirmed));
                     };
                     if (net == Wire.Network.MESHCORE) {
                         try { device.setMeshCoreTxPower(Integer.parseInt(entries[0].split(":")[2]), done); }
@@ -13426,7 +13397,7 @@ public final class MainActivity extends Activity {
     }
 
     private void batteryScreen(Wire.Network net) {
-        Screen screen = screen("Bateria · " + net.title);
+        Screen screen = screen(getString(R.string.energy_battery_title, net.title));
         String p = net.name() + ":";
         RadioSession device = radio(net);
         Hardware hw = hardware(net, device);
@@ -13434,62 +13405,59 @@ public final class MainActivity extends Activity {
         java.util.function.Supplier<PowerPolicy.BatteryProfile> stored =
                 () -> PowerPolicy.BatteryProfile.load(MeshService.settings(prefs), p, radioId);
         PowerPolicy.BatteryProfile saved = stored.get();
-        LinearLayout battery = section(screen, "Bateria do rádio " + net.title);
-        battery.addView(label(radioId.isEmpty() ? "Nenhum rádio " + net.title + " conectado: o ajuste vale como padrão para os rádios desta rede."
-                : "Ajuste deste rádio (" + (device.deviceName == null || device.deviceName.isEmpty() ? radioId : device.deviceName)
-                + "). Cada rádio guarda o seu; um rádio novo começa com a última tecnologia escolhida.", 12, DIM, false));
+        LinearLayout battery = section(screen, getString(R.string.energy_battery_section, net.title));
+        battery.addView(label(radioId.isEmpty() ? getString(R.string.energy_battery_no_radio, net.title)
+                : getString(R.string.energy_battery_this_radio, (device.deviceName == null || device.deviceName.isEmpty() ? radioId : device.deviceName)), 12, DIM, false));
         PowerPolicy.Battery[] types = PowerPolicy.Battery.values();
         String[] names = new String[types.length];
         for (int i = 0; i < types.length; i++) names[i] = types[i].title;
-        caption(battery, "Tecnologia da bateria (usada para estimar a carga pela tensão)");
-        android.widget.Spinner type = spinner("Tecnologia da bateria", names, saved.type.ordinal());
+        caption(battery, getString(R.string.energy_battery_type_caption));
+        android.widget.Spinner type = spinner(getString(R.string.energy_battery_type), names, saved.type.ordinal());
         battery.addView(type);
 
-        caption(battery, "Faixa de tensão");
-        android.widget.Spinner range = spinner("Faixa de tensão", new String[]{"Padrão da tecnologia", "Personalizada"}, saved.custom ? 1 : 0);
+        caption(battery, getString(R.string.energy_voltage_range));
+        android.widget.Spinner range = spinner(getString(R.string.energy_voltage_range), new String[]{getString(R.string.energy_range_default), getString(R.string.energy_range_custom)}, saved.custom ? 1 : 0);
         battery.addView(range);
         LinearLayout customBox = new LinearLayout(this);
         customBox.setOrientation(LinearLayout.VERTICAL);
-        caption(customBox, "Tensão de 0 % (ex.: onde o rádio desliga), em volts");
-        EditText emptyField = voltsField("Tensão de 0 %", saved.emptyVolts());
+        caption(customBox, getString(R.string.energy_empty_caption));
+        EditText emptyField = voltsField(getString(R.string.energy_empty_hint), saved.emptyVolts());
         customBox.addView(emptyField);
-        caption(customBox, "Tensão de 100 % (carga completa), em volts");
-        EditText fullField = voltsField("Tensão de 100 %", saved.fullVolts());
+        caption(customBox, getString(R.string.energy_full_caption));
+        EditText fullField = voltsField(getString(R.string.energy_full_hint), saved.fullVolts());
         customBox.addView(fullField);
-        caption(customBox, "Forma do cálculo entre os dois valores");
-        android.widget.Spinner shape = spinner("Forma do cálculo", new String[]{"Curva da tecnologia (recomendado)", "Linear"}, saved.linear ? 1 : 0);
+        caption(customBox, getString(R.string.energy_shape_caption));
+        android.widget.Spinner shape = spinner(getString(R.string.energy_shape), new String[]{getString(R.string.energy_shape_curve), getString(R.string.energy_shape_linear)}, saved.linear ? 1 : 0);
         customBox.addView(shape);
-        customBox.addView(label("A curva da tecnologia segue a descarga real da célula, reescalada para a sua faixa. A linear é uma reta: "
-                + "na LiPo ela mostra carga demais no meio e cai rápido no fim.", 12, DIM, false));
+        customBox.addView(label(getString(R.string.energy_shape_note), 12, DIM, false));
         battery.addView(customBox);
 
         android.widget.Spinner source = null;
         if (net == Wire.Network.MESHTASTIC) {
-            caption(battery, "Origem do percentual");
-            source = spinner("Origem do percentual", new String[]{"Informado pelo firmware", "Calculado pelo app (usa a faixa acima)"}, saved.appCalc ? 1 : 0);
+            caption(battery, getString(R.string.energy_source));
+            source = spinner(getString(R.string.energy_source), new String[]{getString(R.string.energy_source_firmware), getString(R.string.energy_source_app)}, saved.appCalc ? 1 : 0);
             battery.addView(source);
-            battery.addView(label("O firmware calcula com uma curva fixa da placa. Escolha o cálculo do app para valer a sua faixa e correção.", 12, DIM, false));
+            battery.addView(label(getString(R.string.energy_source_note), 12, DIM, false));
         }
         android.widget.Spinner sourceChoice = source;
 
-        caption(battery, "Correção da leitura, em volts (soma à tensão informada pelo rádio)");
-        EditText offsetField = voltsField("Correção da leitura", saved.offsetMv / 1000d);
+        caption(battery, getString(R.string.energy_offset_caption));
+        EditText offsetField = voltsField(getString(R.string.energy_offset), saved.offsetMv / 1000d);
         offsetField.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
         if (saved.offsetMv == 0) offsetField.setText("0");
         battery.addView(offsetField);
-        Button calibrate = action("Calibrar: a bateria está carregada agora", false, () -> {
+        Button calibrate = action(getString(R.string.energy_calibrate), false, () -> {
             RadioSession now = radio(net);
             PowerPolicy.BatteryProfile form = batteryForm(types, type, range, emptyField, fullField, shape, sourceChoice, offsetField, saved);
-            if (now == null || now.voltage == null) { say("O rádio ainda não informou a tensão"); return; }
+            if (now == null || now.voltage == null) { say(getString(R.string.energy_no_voltage)); return; }
             Double average = now.voltages.average(System.currentTimeMillis());
             double measured = average != null ? average : now.voltage;
             double offset = form.fullVolts() - measured;
-            if (Math.abs(offset) > 0.5) { say("Diferença de mais de 0,5 V: confira se a bateria está mesmo carregada"); return; }
-            new FitDialog(this).setTitle("Calibrar a leitura")
-                    .setMessage(String.format(Locale.getDefault(), "O rádio lê %.2f V e a carga completa é %.2f V. A correção fica em %+.2f V.\n\n"
-                            + "Faça isso só com a bateria recém-carregada e o rádio fora do carregador há alguns minutos.", measured, form.fullVolts(), offset))
-                    .setPositiveButton("Aplicar correção", (d, w) -> offsetField.setText(String.format(Locale.getDefault(), "%.2f", offset)))
-                    .setNegativeButton("Cancelar", null).show();
+            if (Math.abs(offset) > 0.5) { say(getString(R.string.energy_calibrate_far)); return; }
+            new FitDialog(this).setTitle(getString(R.string.energy_calibrate_title))
+                    .setMessage(getString(R.string.energy_calibrate_message, measured, form.fullVolts(), offset))
+                    .setPositiveButton(getString(R.string.energy_apply_offset), (d, w) -> offsetField.setText(String.format(Locale.getDefault(), "%.2f", offset)))
+                    .setNegativeButton(getString(R.string.action_cancel), null).show();
         });
         addOption(battery, calibrate);
 
@@ -13499,14 +13467,13 @@ public final class MainActivity extends Activity {
         TextView warning = label("", 12, DANGER, false);
         battery.addView(warning);
 
-        SeekBar minimum = percentSlider(battery, "Limite mínimo", 0, 50, prefs.getInt(p + "battery-min", 15), "%");
-        CheckBox shutdown = check("Desligar o rádio ao atingir o mínimo", prefs.getBoolean(p + "battery-shutdown", false));
+        SeekBar minimum = percentSlider(battery, getString(R.string.energy_min_limit), 0, 50, prefs.getInt(p + "battery-min", 15), "%");
+        CheckBox shutdown = check(getString(R.string.energy_shutdown), prefs.getBoolean(p + "battery-shutdown", false));
         boolean canShutdown = net == Wire.Network.MESHTASTIC && hw.show(hw.shutdown);
         if (canShutdown) battery.addView(shutdown);
-        SeekBar maximum = percentSlider(battery, "Limite máximo de carga", 50, 100, prefs.getInt(p + "battery-max", 100), "%");
-        battery.addView(label("No mínimo o app avisa" + (canShutdown ? " e, se marcado, desliga o rádio para não esgotar a célula" : "")
-                + (net == Wire.Network.MESHCORE ? " (o MeshCore não aceita desligamento remoto)" : "")
-                + ". O limite máximo é controlado pelo carregador do rádio; o app avisa ao atingi-lo. 100% desativa o aviso.", 12, DIM, false));
+        SeekBar maximum = percentSlider(battery, getString(R.string.energy_max_limit), 50, 100, prefs.getInt(p + "battery-max", 100), "%");
+        battery.addView(label(getString(canShutdown ? R.string.energy_limits_note_shutdown
+                : net == Wire.Network.MESHCORE ? R.string.energy_limits_note_mc : R.string.energy_limits_note), 12, DIM, false));
         Sync sync = new Sync(null)
                 .bind(() -> batteryForm(types, type, range, emptyField, fullField, shape, sourceChoice, offsetField, saved).signature(),
                         r -> stored.get().signature())
@@ -13515,7 +13482,7 @@ public final class MainActivity extends Activity {
         if (canShutdown) sync.box(shutdown, r -> prefs.getBoolean(p + "battery-shutdown", false));
         applyButton(battery, screen, sync::inSync, apply -> {
             PowerPolicy.BatteryProfile form = batteryForm(types, type, range, emptyField, fullField, shape, sourceChoice, offsetField, saved);
-            if (form.custom && (form.emptyMv < 0 || form.fullMv < 0)) { say("Digite as duas tensões, por exemplo 3,35 e 4,20"); return; }
+            if (form.custom && (form.emptyMv < 0 || form.fullMv < 0)) { say(getString(R.string.energy_type_both_example)); return; }
             String problem = form.custom ? form.problem() : null;
             if (problem != null) { say(problem); return; }
             SharedPreferences.Editor edit = prefs.edit();
@@ -13523,7 +13490,7 @@ public final class MainActivity extends Activity {
             edit.putInt(p + "battery-min", minimum.getProgress()).putInt(p + "battery-max", maximum.getProgress() + 50)
                     .putBoolean(p + "battery-shutdown", canShutdown && shutdown.isChecked()).apply();
             if (mesh != null) mesh.powerSettingsChanged();
-            say("Bateria " + net.title + " salva");
+            say(getString(R.string.energy_battery_saved, net.title));
             apply.saved();
         });
 
@@ -13538,22 +13505,22 @@ public final class MainActivity extends Activity {
                 lastType[0] = chosen;
                 PowerPolicy.Battery now = types[chosen];
                 if (range.getSelectedItemPosition() == 1) {
-                    new FitDialog(this).setTitle("Faixa de tensão")
-                            .setMessage(String.format(Locale.getDefault(), "Usar a faixa padrão de %s (%.2f – %.2f V) no lugar dos valores personalizados?",
+                    new FitDialog(this).setTitle(getString(R.string.energy_voltage_range))
+                            .setMessage(getString(R.string.energy_use_default_range,
                                     PowerPolicy.BatteryProfile.shortName(now), now.empty(), now.full()))
-                            .setPositiveButton("Usar o padrão", (d, w) -> {
+                            .setPositiveButton(getString(R.string.energy_use_default), (d, w) -> {
                                 emptyField.setText(String.format(Locale.getDefault(), "%.2f", now.empty()));
                                 fullField.setText(String.format(Locale.getDefault(), "%.2f", now.full()));
                             })
-                            .setNegativeButton("Manter os meus", null).show();
+                            .setNegativeButton(getString(R.string.energy_keep_mine), null).show();
                 } else {
                     emptyField.setText(String.format(Locale.getDefault(), "%.2f", now.empty()));
                     fullField.setText(String.format(Locale.getDefault(), "%.2f", now.full()));
                 }
             }
             PowerPolicy.BatteryProfile form = batteryForm(types, type, range, emptyField, fullField, shape, sourceChoice, offsetField, saved);
-            String problem = form.custom ? (form.emptyMv < 0 || form.fullMv < 0 ? "Digite as duas tensões." : form.problem()) : null;
-            StringBuilder text = new StringBuilder(String.format(Locale.getDefault(), "Faixa usada: %.2f V = 0 %% · %.2f V = 100 %%",
+            String problem = form.custom ? (form.emptyMv < 0 || form.fullMv < 0 ? getString(R.string.energy_type_both) : form.problem()) : null;
+            StringBuilder text = new StringBuilder(getString(R.string.energy_range_used,
                     form.emptyVolts(), form.fullVolts()));
             RadioSession live = radio(net);
             String mismatch = null;
@@ -13561,15 +13528,15 @@ public final class MainActivity extends Activity {
                 Double average = live.voltages.average(System.currentTimeMillis());
                 double volts = average != null ? average : live.voltage;
                 boolean firmware = live.battery != null && live.battery >= 0 && live.battery <= 100 && !form.appCalc;
-                text.append(String.format(Locale.getDefault(), "\nAgora: %.2f V", volts));
-                if (form.offsetMv != 0) text.append(String.format(Locale.getDefault(), " (corrigida %.2f V)", form.corrected(volts)));
-                text.append(live.externalPower ? " · na tomada ou carregando, a carga não é estimada"
-                        : firmware ? " → " + live.battery + " % (informado pelo firmware)"
+                text.append('\n').append(getString(R.string.energy_now_volts, volts));
+                if (form.offsetMv != 0) text.append(" ").append(getString(R.string.energy_corrected, form.corrected(volts)));
+                text.append(live.externalPower ? " · " + getString(R.string.energy_external_power)
+                        : firmware ? " → " + getString(R.string.energy_firmware_percent, live.battery)
                         : " → ≈" + form.percent(volts) + " %");
                 if (!live.externalPower) mismatch = form.mismatch(live.voltage, live.voltages.highest(System.currentTimeMillis()));
             }
             if (problem == null && minimum.getProgress() > 0)
-                text.append(String.format(Locale.getDefault(), "\nMínimo %d %% ≈ %.2f V", minimum.getProgress(), form.voltageFor(minimum.getProgress())));
+                text.append('\n').append(getString(R.string.energy_min_volts, minimum.getProgress(), form.voltageFor(minimum.getProgress())));
             preview.setText(text);
             String alert = problem != null ? problem : mismatch;
             warning.setText(alert == null ? "" : "⚠ " + alert);
@@ -13616,9 +13583,9 @@ public final class MainActivity extends Activity {
         for (Wire.Network net : Wire.Network.values()) {
             RadioSession radio = mesh == null ? null : mesh.session(net);
             if (radio == null) continue;
-            parts.add(net.title + " " + airPercent(radio.airtime.used(now, null, false)) + " da hora");
+            parts.add(getString(R.string.energy_air_of_hour, net.title, airPercent(radio.airtime.used(now, null, false))));
         }
-        return parts.isEmpty() ? "Automático até " + (mesh == null ? AirtimeBudget.DEFAULT_PERCENT : mesh.airtimePercent(Wire.Network.MESHTASTIC)) + " % da hora"
+        return parts.isEmpty() ? getString(R.string.energy_auto_up_to, (mesh == null ? AirtimeBudget.DEFAULT_PERCENT : mesh.airtimePercent(Wire.Network.MESHTASTIC)))
                 : String.join(" · ", parts);
     }
 
@@ -13636,31 +13603,26 @@ public final class MainActivity extends Activity {
      * app may use by itself (receipts, presence, retries, automatic position, gateway, group control).
      */
     private void airtimeScreen() {
-        Screen screen = screen("Tempo de ar");
-        LinearLayout intro = section(screen, "Canal compartilhado");
-        intro.addView(label("A malha LoRa é dividida por todos os nós ao alcance: enquanto um rádio transmite, os outros esperam. "
-                + "O app conta o tempo que cada envio ocupa no ar e limita o que manda por conta própria. As mensagens que você "
-                + "escreve nunca esperam; recibos, sondas de presença, novas tentativas, posição automática, gateway e controle "
-                + "de grupos esperam a vez quando o limite da hora é atingido ou quando o rádio Meshtastic informa o canal "
-                + "acima de " + (int) AirtimeBudget.BUSY_CHANNEL + " % de uso.", 12, DIM, false));
+        Screen screen = screen(getString(R.string.energy_airtime));
+        LinearLayout intro = section(screen, getString(R.string.energy_shared_channel));
+        intro.addView(label(getString(R.string.energy_airtime_intro, (int) AirtimeBudget.BUSY_CHANNEL), 12, DIM, false));
         long now = SystemClock.elapsedRealtime();
         for (Wire.Network net : Wire.Network.values()) {
             LinearLayout box = section(screen, net.title);
             RadioSession radio = mesh == null ? null : mesh.session(net);
-            if (radio == null) box.addView(label("Rádio " + net.title + " não conectado nesta sessão.", 13, DIM, false));
+            if (radio == null) box.addView(label(getString(R.string.energy_radio_not_connected, net.title), 13, DIM, false));
             else {
                 long all = radio.airtime.used(now, null, false), auto = radio.airtime.used(now, null, true);
-                box.addView(label("Última hora: " + airSeconds(all) + " no ar (" + airPercent(all) + ") · automático "
-                        + airSeconds(auto) + " (" + airPercent(auto) + ")", 14, TEXT, true));
+                box.addView(label(getString(R.string.energy_last_hour, airSeconds(all), airPercent(all),
+                        airSeconds(auto), airPercent(auto)), 14, TEXT, true));
                 for (AirtimeBudget.Kind kind : AirtimeBudget.Kind.values()) {
                     long used = radio.airtime.used(now, kind, false);
                     if (used > 0) box.addView(label("• " + kind.title + ": " + airSeconds(used), 13, DIM, false));
                 }
                 int held = radio.airtime.held(now);
-                if (held > 0) box.addView(label(held + (held == 1 ? " envio automático esperou" : " envios automáticos esperaram")
-                        + " a vez na última hora.", 13, ACCENT, false));
-                if (net == Wire.Network.MESHTASTIC && radio.channelUse != null) box.addView(label(String.format(Locale.getDefault(),
-                        "Uso do canal informado pelo rádio: %.1f %%", radio.channelUse), 13,
+                if (held > 0) box.addView(label(getResources().getQuantityString(R.plurals.energy_held, held, held), 13, ACCENT, false));
+                if (net == Wire.Network.MESHTASTIC && radio.channelUse != null) box.addView(label(getString(R.string.energy_channel_use,
+                        radio.channelUse), 13,
                         radio.channelUse > AirtimeBudget.BUSY_CHANNEL ? RECORDING : DIM, false));
             }
             String key = net.name() + ":airtime-percent";
@@ -13668,10 +13630,10 @@ public final class MainActivity extends Activity {
             String[] levels = new String[AirtimeBudget.MAX_PERCENT - AirtimeBudget.MIN_PERCENT + 1];
             for (int i = 0; i < levels.length; i++) {
                 int percent = AirtimeBudget.MIN_PERCENT + i;
-                levels[i] = "Automático até " + percent + " % da hora (" + percent * 36 + " s)"
-                        + (percent == AirtimeBudget.DEFAULT_PERCENT ? " · padrão" : "");
+                levels[i] = getString(R.string.energy_auto_level, percent, percent * 36)
+                        + (percent == AirtimeBudget.DEFAULT_PERCENT ? " · " + getString(R.string.conv_default) : "");
             }
-            android.widget.Spinner limit = spinner("Limite do tráfego automático " + net.title, levels, current - AirtimeBudget.MIN_PERCENT);
+            android.widget.Spinner limit = spinner(getString(R.string.energy_auto_limit, net.title), levels, current - AirtimeBudget.MIN_PERCENT);
             limit.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
                 @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
                     prefs.edit().putInt(key, AirtimeBudget.MIN_PERCENT + position).apply();
@@ -13680,26 +13642,21 @@ public final class MainActivity extends Activity {
             });
             box.addView(limit);
         }
-        LinearLayout rules = section(screen, "Boas práticas");
-        rules.addView(label("Na faixa de 915 MHz o firmware não impõe ciclo de trabalho como na Europa (868 MHz, 1 % a 10 % da hora), mas a "
-                + "convivência é a mesma: o Meshtastic e o MeshCore reduzem o próprio tráfego quando o canal enche. Confira também "
-                + "as regras da Anatel para a sua faixa e potência. "
-                + "Os recursos próprios do Mesh Unity usam a porta privada 256 no Meshtastic e o prefixo ~MU no texto do "
-                + "MeshCore, sem alterar os pacotes padrão das redes. Detalhes em docs/POLITICA-REDES.md.", 12, DIM, false));
+        LinearLayout rules = section(screen, getString(R.string.energy_good_practice));
+        rules.addView(label(getString(R.string.energy_rules_note, 1, 10), 12, DIM, false));
     }
 
     private String relaySummary() {
         List<String> on = new ArrayList<>();
         for (Wire.Network net : Wire.Network.values()) if (prefs.getBoolean(net.name() + ":relay-voice", false)) on.add(net.title);
-        return on.isEmpty() ? "Desligado · áudio sem confirmação encerra as tentativas" : "Ligado em " + String.join(" e ", on);
+        return on.isEmpty() ? getString(R.string.energy_relay_off) : getString(R.string.energy_relay_on, String.join(" " + getString(R.string.energy_and) + " ", on));
     }
 
     /** "Retransmitir áudios": the app keeps unconfirmed direct clips and resends them, one switch per network. */
     private void relayScreen() {
-        Screen screen = screen("Retransmitir áudios");
-        LinearLayout box = section(screen, "Áudio direto sem confirmação");
-        box.addView(label("Ligado, o app guarda o áudio direto que não teve confirmação e o reenvia quando o contato aparecer "
-                + "de novo (até 3 vezes, por 24 h). Desligado, as tentativas param na primeira rodada.", 12, DIM, false));
+        Screen screen = screen(getString(R.string.energy_relay_title));
+        LinearLayout box = section(screen, getString(R.string.energy_relay_section));
+        box.addView(label(getString(R.string.energy_relay_note), 12, DIM, false));
         for (Wire.Network net : Wire.Network.values()) {
             String key = net.name() + ":relay-voice";
             CheckBox relay = check(net.title, prefs.getBoolean(key, false));
@@ -13710,93 +13667,84 @@ public final class MainActivity extends Activity {
 
     private String linkSummary(Wire.Network net) {
         boolean message = prefs.getBoolean(net.name() + ":wake-message", true), open = prefs.getBoolean(net.name() + ":wake-open", true);
-        if (message && open) return "Reconecta ao chegar mensagem e ao abrir conversas ou ajustes";
-        if (message) return "Reconecta ao chegar mensagem";
-        if (open) return "Reconecta ao abrir conversas ou ajustes";
-        return "Só reconecta no intervalo do perfil";
+        if (message && open) return getString(R.string.energy_link_both);
+        if (message) return getString(R.string.energy_link_message);
+        if (open) return getString(R.string.energy_link_open);
+        return getString(R.string.energy_link_interval);
     }
 
     private void linkScreen(Wire.Network net) {
-        Screen screen = screen("Reconexão · " + net.title);
+        Screen screen = screen(getString(R.string.energy_link_title, net.title));
         String p = net.name() + ":";
-        LinearLayout box = section(screen, "Reconexão automática");
-        CheckBox message = check("Reconectar ao chegar mensagem", prefs.getBoolean(p + "wake-message", true));
+        LinearLayout box = section(screen, getString(R.string.energy_auto_reconnect));
+        CheckBox message = check(getString(R.string.energy_wake_message), prefs.getBoolean(p + "wake-message", true));
         message.setOnCheckedChangeListener((view, checked) -> { prefs.edit().putBoolean(p + "wake-message", checked).apply(); if (mesh != null) mesh.update(); });
         box.addView(message);
-        box.addView(label(net == Wire.Network.MESHTASTIC
-                ? "O rádio não consegue chamar o celular: quem conecta é sempre o app. Com o rádio fora de alcance ou desconectado pela economia, "
-                + "o app escuta o Bluetooth do rádio em baixo consumo. No modo de economia do rádio, o Meshtastic religa o Bluetooth quando chega "
-                + "uma mensagem para o celular; o app percebe e reconecta na hora. Por USB ou Wi-Fi vale o intervalo do perfil."
-                : "O rádio não consegue chamar o celular: quem conecta é sempre o app. O MeshCore anuncia o Bluetooth o tempo todo, sem indicar mensagem nova; "
-                + "o app reconecta assim que o rádio volta ao alcance e, desconectado pela economia, busca as mensagens no intervalo do perfil.", 12, DIM, false));
-        CheckBox open = check("Reconectar ao abrir conversas ou ajustes", prefs.getBoolean(p + "wake-open", true));
+        box.addView(label(getString(net == Wire.Network.MESHTASTIC ? R.string.energy_link_note_mt : R.string.energy_link_note_mc), 12, DIM, false));
+        CheckBox open = check(getString(R.string.energy_wake_open), prefs.getBoolean(p + "wake-open", true));
         open.setOnCheckedChangeListener((view, checked) -> prefs.edit().putBoolean(p + "wake-open", checked).apply());
         box.addView(open);
-        box.addView(label("Ao abrir Conversas, uma conversa ou estes ajustes, o app reconecta na hora o rádio que estava desconectado pela "
-                + "economia ou esperando a próxima tentativa. Enviar uma mensagem também reconecta.", 12, DIM, false));
+        box.addView(label(getString(R.string.energy_link_open_note), 12, DIM, false));
         String status = mesh == null ? null : mesh.reconnectStatus(net);
         if (status != null) box.addView(label(status, 13, ACCENT, false));
-        if (mesh != null && mesh.autoReconnect(net)) addOption(box, action("Reconectar agora", false, () -> { mesh.reconnectNow(net); say("Reconectando ao " + net.title); }));
+        if (mesh != null && mesh.autoReconnect(net)) addOption(box, action(getString(R.string.energy_reconnect_now), false, () -> { mesh.reconnectNow(net); say(getString(R.string.msg_reconnecting_to, net.title)); }));
     }
 
     private void hopScreen(Wire.Network net) {
-        Screen screen = screen("Saltos por mensagem · " + net.title);
+        Screen screen = screen(getString(R.string.energy_hops_title, net.title));
         String p = net.name() + ":";
-        LinearLayout box = section(screen, "Limite de saltos de cada mensagem");
-        box.addView(label("O app escreve o limite em cada mensagem: um salto a mais do que a distância conhecida até o destino, dentro do "
-                + "mínimo e do máximo abaixo. Destinos sem rota conhecida e mensagens de canal usam o máximo. Menos saltos ocupam menos o canal "
-                + "da malha toda; o limite configurado no rádio (LoRa) continua valendo para o que ele mesmo envia.", 12, DIM, false));
+        LinearLayout box = section(screen, getString(R.string.energy_hops_section));
+        box.addView(label(getString(R.string.energy_hops_note), 12, DIM, false));
         String[] hops = {"1", "2", "3", "4", "5", "6", "7"};
-        caption(box, "Mínimo de saltos");
-        android.widget.Spinner min = spinner("Mínimo de saltos", hops, prefs.getInt(p + "hop-min", 1) - 1);
+        caption(box, getString(R.string.energy_hop_min));
+        android.widget.Spinner min = spinner(getString(R.string.energy_hop_min), hops, prefs.getInt(p + "hop-min", 1) - 1);
         box.addView(min);
-        caption(box, "Máximo de saltos");
-        android.widget.Spinner max = spinner("Máximo de saltos", hops, prefs.getInt(p + "hop-max", 3) - 1);
+        caption(box, getString(R.string.energy_hop_max));
+        android.widget.Spinner max = spinner(getString(R.string.energy_hop_max), hops, prefs.getInt(p + "hop-max", 3) - 1);
         box.addView(max);
         Sync sync = new Sync(null).pick(min, r -> prefs.getInt(p + "hop-min", 1) - 1).pick(max, r -> prefs.getInt(p + "hop-max", 3) - 1);
         applyButton(box, screen, sync::inSync, apply -> {
             int low = min.getSelectedItemPosition() + 1, high = max.getSelectedItemPosition() + 1;
-            if (low > high) { say("O mínimo não pode passar do máximo"); return; }
+            if (low > high) { say(getString(R.string.energy_hop_min_over)); return; }
             prefs.edit().putInt(p + "hop-min", low).putInt(p + "hop-max", high).apply();
-            say("Saltos por mensagem: " + low + " a " + high);
+            say(getString(R.string.energy_hops_saved, low, high));
             apply.saved();
         });
     }
 
     /** Sound, vibration, priority and light of one kind of notification; each change recreates its channel. */
     private void notificationStyle(Screen screen, String type) {
-        LinearLayout box = section(screen, NotifyStyle.title(type));
-        caption(box, "Som");
-        Button sound = action(NotifyStyle.soundTitle(prefs, type), false, null);
+        LinearLayout box = section(screen, NotifyStyle.title(this, type));
+        caption(box, getString(R.string.energy_sound));
+        Button sound = action(NotifyStyle.soundTitle(this, prefs, type), false, null);
         sound.setOnClickListener(v -> pickNotificationSound(type, sound));
         addOption(box, sound);
-        caption(box, "Vibração");
-        Button vibe = action(NotifyStyle.VIBE_NAMES[NotifyStyle.vibe(prefs, type)], false, null);
+        caption(box, getString(R.string.energy_vibration));
+        Button vibe = action(NotifyStyle.vibeNames(this)[NotifyStyle.vibe(prefs, type)], false, null);
         vibe.setOnClickListener(v -> pickVibration(type, vibe));
         addOption(box, vibe);
-        if (!type.equals(NotifyStyle.ALERTS)) box.addView(label("Segue o modo do celular: no modo vibrar, só vibra; no silencioso, "
-                + "não toca nem vibra; com o Não perturbe ligado, a notificação espera. \"Chamada\" vibra no ritmo de uma ligação.", 12, DIM, false));
-        CheckBox high = check("Prioridade alta (aparece no topo da tela)", NotifyStyle.high(prefs, type));
+        if (!type.equals(NotifyStyle.ALERTS)) box.addView(label(getString(R.string.energy_follow_mode), 12, DIM, false));
+        CheckBox high = check(getString(R.string.energy_high_priority), NotifyStyle.high(prefs, type));
         high.setOnCheckedChangeListener((view, checked) -> {
             prefs.edit().putBoolean("notify-" + type + "-high", checked).apply();
             NotifyStyle.changed(this, prefs, type);
         });
         box.addView(high);
-        CheckBox light = check("Luz de notificação do celular (se o aparelho tiver)", NotifyStyle.light(prefs, type));
+        CheckBox light = check(getString(R.string.energy_light), NotifyStyle.light(prefs, type));
         light.setOnCheckedChangeListener((view, checked) -> {
             prefs.edit().putBoolean("notify-" + type + "-light", checked).apply();
             NotifyStyle.changed(this, prefs, type);
         });
         box.addView(light);
-        addOption(box, action("Ajustes do Android para este tipo", false, () -> {
+        addOption(box, action(getString(R.string.energy_android_settings), false, () -> {
             String id = NotifyStyle.ensure(this, prefs, type);
             try {
                 startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                         .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
                         .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, id));
-            } catch (android.content.ActivityNotFoundException missing) { say("Este Android não abre os ajustes do canal"); }
+            } catch (android.content.ActivityNotFoundException missing) { say(getString(R.string.energy_no_channel_settings)); }
         }));
-        box.addView(label("Mudar aqui substitui o que tiver sido ajustado para este tipo nos ajustes do Android.", 12, DIM, false));
+        box.addView(label(getString(R.string.energy_override_note), 12, DIM, false));
     }
 
     /** Lists the phone's own notification sounds (RingtoneManager) with a preview on each tap. */
@@ -13804,19 +13752,19 @@ public final class MainActivity extends Activity {
         android.media.RingtoneManager manager = new android.media.RingtoneManager(this);
         manager.setType(android.media.RingtoneManager.TYPE_NOTIFICATION);
         List<String> titles = new ArrayList<>(), uris = new ArrayList<>();
-        titles.add("Silencioso"); uris.add(NotifyStyle.SILENT);
-        titles.add("Padrão do sistema"); uris.add(NotifyStyle.DEFAULT);
+        titles.add(getString(R.string.energy_silent)); uris.add(NotifyStyle.SILENT);
+        titles.add(getString(R.string.energy_system_default)); uris.add(NotifyStyle.DEFAULT);
         try (android.database.Cursor cursor = manager.getCursor()) {
             while (cursor.moveToNext()) {
                 titles.add(cursor.getString(android.media.RingtoneManager.TITLE_COLUMN_INDEX));
                 uris.add(manager.getRingtoneUri(cursor.getPosition()).toString());
             }
-        } catch (RuntimeException unreadable) { say("Não foi possível listar os sons do sistema"); }
+        } catch (RuntimeException unreadable) { say(getString(R.string.energy_sounds_unlisted)); }
         int current = Math.max(0, uris.indexOf(NotifyStyle.sound(prefs, type)));
         int[] chosen = {current};
         android.media.Ringtone[] playing = {null};
         Runnable stop = () -> { if (playing[0] != null) playing[0].stop(); playing[0] = null; };
-        new FitDialog(this).setTitle("Som · " + NotifyStyle.title(type))
+        new FitDialog(this).setTitle(getString(R.string.energy_sound_of, NotifyStyle.title(this, type)))
                 .setSingleChoiceItems(titles.toArray(new String[0]), current, (d, which) -> {
                     chosen[0] = which;
                     stop.run();
@@ -13825,12 +13773,12 @@ public final class MainActivity extends Activity {
                     playing[0] = android.media.RingtoneManager.getRingtone(this, uri);
                     if (playing[0] != null) playing[0].play();
                 })
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Usar", (d, i) -> {
+                .setNegativeButton(getString(R.string.action_cancel), null)
+                .setPositiveButton(getString(R.string.energy_use), (d, i) -> {
                     prefs.edit().putString("notify-" + type + "-sound", uris.get(chosen[0]))
                             .putString("notify-" + type + "-sound-title", titles.get(chosen[0])).apply();
                     NotifyStyle.changed(this, prefs, type);
-                    shown.setText(NotifyStyle.soundTitle(prefs, type));
+                    shown.setText(NotifyStyle.soundTitle(this, prefs, type));
                 })
                 .setOnDismissListener(d -> stop.run()).show();
     }
@@ -13840,7 +13788,7 @@ public final class MainActivity extends Activity {
     /** Plays a buzzer melody on the phone as a square wave, close to what a passive buzzer sounds like. */
     private void playMelody(String text) {
         short[] pcm;
-        try { pcm = Rtttl.pcm(text, 22050); } catch (IllegalArgumentException e) { say("Melodia inválida: " + e.getMessage()); return; }
+        try { pcm = Rtttl.pcm(text, 22050); } catch (IllegalArgumentException e) { say(getString(R.string.energy_bad_melody, e.getMessage())); return; }
         if (pcm.length == 0) return;
         if (melodyTrack != null) { try { melodyTrack.stop(); } catch (IllegalStateException ignored) { } melodyTrack.release(); }
         melodyTrack = new android.media.AudioTrack.Builder()
@@ -13857,8 +13805,8 @@ public final class MainActivity extends Activity {
         int current = NotifyStyle.vibe(prefs, type);
         int[] chosen = {current};
         android.os.Vibrator vibrator = getSystemService(android.os.Vibrator.class);
-        new FitDialog(this).setTitle("Vibração · " + NotifyStyle.title(type))
-                .setSingleChoiceItems(NotifyStyle.VIBE_NAMES, current, (d, which) -> {
+        new FitDialog(this).setTitle(getString(R.string.energy_vibration_of, NotifyStyle.title(this, type)))
+                .setSingleChoiceItems(NotifyStyle.vibeNames(this), current, (d, which) -> {
                     chosen[0] = which;
                     if (vibrator == null || !vibrator.hasVibrator()) return;
                     vibrator.cancel();
@@ -13867,20 +13815,20 @@ public final class MainActivity extends Activity {
                     else if (which == 1 && Build.VERSION.SDK_INT >= 29)
                         vibrator.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_DOUBLE_CLICK));
                 })
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Usar", (d, i) -> {
+                .setNegativeButton(getString(R.string.action_cancel), null)
+                .setPositiveButton(getString(R.string.energy_use), (d, i) -> {
                     prefs.edit().putInt("notify-" + type + "-vibe", chosen[0]).apply();
                     NotifyStyle.changed(this, prefs, type);
-                    shown.setText(NotifyStyle.VIBE_NAMES[chosen[0]]);
+                    shown.setText(NotifyStyle.vibeNames(this)[chosen[0]]);
                 })
                 .setOnDismissListener(d -> { if (vibrator != null) vibrator.cancel(); }).show();
     }
 
     private void notificationSettings() {
-        Screen screen = screen("Notificações e sons");
+        Screen screen = screen(getString(R.string.energy_notifications_title));
         soundGrid(screen);
-        LinearLayout background = section(screen, "Mensagens");
-        CheckBox notify = check("Notificar novas mensagens", prefs.getBoolean("notify", true));
+        LinearLayout background = section(screen, getString(R.string.energy_messages));
+        CheckBox notify = check(getString(R.string.energy_notify_new), prefs.getBoolean("notify", true));
         notify.setOnCheckedChangeListener((view, checked) -> {
             if (mesh != null) mesh.notifier.setEnabled(checked);
             else prefs.edit().putBoolean("notify", checked).apply();
@@ -13890,28 +13838,32 @@ public final class MainActivity extends Activity {
             }
         });
         background.addView(notify);
-        background.addView(label("Cada conversa e grupo pode ser silenciado pelo menu dela ou nos detalhes do grupo. "
-                + "O modo Não perturbe do Android continua valendo para todos os tipos abaixo.", 13, DIM, false));
+        background.addView(label(getString(R.string.energy_mute_note), 13, DIM, false));
         android.app.NotificationManager system = getSystemService(android.app.NotificationManager.class);
         if (system != null && system.getCurrentInterruptionFilter() > android.app.NotificationManager.INTERRUPTION_FILTER_ALL)
-            background.addView(label("⚠ O Não perturbe está ligado neste celular: as mensagens não tocam nem vibram até ele ser desligado "
-                    + "(ou até o Mesh Unity ser liberado nas exceções do Não perturbe).", 13, RECORDING, false));
+            background.addView(label(getString(R.string.energy_dnd_on), 13, RECORDING, false));
 
         for (String type : NotifyStyle.TYPES) notificationStyle(screen, type);
 
         android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
         boolean exempt = power != null && power.isIgnoringBatteryOptimizations(getPackageName());
-        LinearLayout keep = section(screen, "Segundo plano");
-        keep.addView(label(exempt ? "O Android não restringe o Mesh Unity em segundo plano."
-                : "O Android pode suspender o app em segundo plano e derrubar a conexão com o rádio.", 13, exempt ? DIM : RECORDING, false));
-        if (!exempt) addOption(keep, action("Permitir execução contínua", true, this::requestUnrestricted));
+        LinearLayout keep = section(screen, getString(R.string.energy_background));
+        keep.addView(label(exempt ? getString(R.string.energy_unrestricted)
+                : getString(R.string.energy_restricted), 13, exempt ? DIM : RECORDING, false));
+        if (!exempt) addOption(keep, action(getString(R.string.energy_allow_unrestricted), true, this::requestUnrestricted));
     }
 
     // ---- Notificações e sons: one grid for the phone and both radios ----
 
     private static final int SOUND = 0, VIBRA = 1, LIGHT = 2, URGENT = 3;
-    private static final String[] SOUND_ROWS = {"Som", "Vibração", "Luz / LED", "Só alertas (sino)"};
-    private static final String[] SOUND_COLUMNS = {"Celular", "Meshtastic", "MeshCore"};
+    private String[] soundRows() {
+        return new String[]{getString(R.string.pref_row_sound), getString(R.string.pref_row_vibration), getString(R.string.pref_row_light),
+                getString(R.string.pref_row_alerts_only)};
+    }
+
+    private String[] soundColumns() {
+        return new String[]{getString(R.string.pref_column_phone), "Meshtastic", "MeshCore"};
+    }
     /** External Notification fields per output: {message, bell}. */
     private static final int[][] MT_ALERT_FIELDS = {{11, 13}, {10, 12}, {5, 6}};
 
@@ -13939,7 +13891,7 @@ public final class MainActivity extends Activity {
     }
 
     private void soundGrid(Screen screen) {
-        LinearLayout card = section(screen, "Sons e alertas");
+        LinearLayout card = section(screen, getString(R.string.pref_sounds_alerts));
         RadioSession mt = radio(Wire.Network.MESHTASTIC), mc = radio(Wire.Network.MESHCORE);
         boolean mtReady = mt != null && mt.ready, mcReady = mc != null && mc.ready;
         Hardware hw = hardware(Wire.Network.MESHTASTIC, mt);
@@ -13950,16 +13902,15 @@ public final class MainActivity extends Activity {
                 {extnotif && hw.show(hw.buzzer), extnotif && hw.show(hw.vibra), extnotif && hw.show(hw.led), extnotif},
                 {mcBuzzer, false, false, false}};
         String[] status = {
-                "este aparelho",
-                !mtReady ? "desconectado" : !extnotif ? "sem avisos no firmware" : "conectado",
-                !mcReady ? "desconectado" : !mc.meshCoreCli() ? "firmware antigo" : !mc.mcBuzzerRead ? "lendo…" : mcBuzzer ? "conectado" : "sem buzzer"};
+                getString(R.string.pref_this_device),
+                !mtReady ? getString(R.string.pref_disconnected) : !extnotif ? getString(R.string.pref_no_fw_alerts) : getString(R.string.pref_connected),
+                !mcReady ? getString(R.string.pref_disconnected) : !mc.meshCoreCli() ? getString(R.string.pref_old_firmware) : !mc.mcBuzzerRead ? getString(R.string.pref_reading) : mcBuzzer ? getString(R.string.pref_connected) : getString(R.string.pref_no_buzzer)};
         // The buzzer of a MeshCore radio is known only after asking it; the screen is redrawn when the answer comes.
         if (mcReady && mc.meshCoreCli() && !mc.mcBuzzerRead) mc.meshCoreBuzzer(state -> runOnUiThread(() -> {
             if (screen.dialog.isShowing()) { screen.dialog.dismiss(); notificationSettings(); }
         }));
 
-        card.addView(label("Cada coluna é um aparelho. As colunas marcadas em “Vincular” mudam juntas: marcar ou desmarcar "
-                + "numa delas vale para as outras.", 13, DIM, false));
+        card.addView(label(getString(R.string.pref_sound_grid_intro), 13, DIM, false));
         boolean[][] now = soundNow();
         CheckBox[][] cells = new CheckBox[3][4];
         CheckBox[] links = new CheckBox[3];
@@ -13971,7 +13922,7 @@ public final class MainActivity extends Activity {
             LinearLayout column = new LinearLayout(this);
             column.setOrientation(LinearLayout.VERTICAL);
             column.setGravity(Gravity.CENTER_HORIZONTAL);
-            TextView title = label(SOUND_COLUMNS[c], 14, TEXT, true);
+            TextView title = label(soundColumns()[c], 14, TEXT, true);
             title.setGravity(Gravity.CENTER);
             TextView state = label(status[c], 11, DIM, false);
             state.setGravity(Gravity.CENTER);
@@ -13983,7 +13934,7 @@ public final class MainActivity extends Activity {
 
         for (int r = 0; r < 4; r++) {
             LinearLayout line = gridRow();
-            line.addView(label(SOUND_ROWS[r], 14, TEXT, false), gridCell(true));
+            line.addView(label(soundRows()[r], 14, TEXT, false), gridCell(true));
             for (int c = 0; c < 3; c++) {
                 if (!has[c][r]) {
                     TextView none = label("—", 15, DIM, false);
@@ -13993,7 +13944,7 @@ public final class MainActivity extends Activity {
                 }
                 CheckBox cell = new CheckBox(this);
                 cell.setChecked(now[c][r]);
-                cell.setContentDescription(SOUND_ROWS[r] + " · " + SOUND_COLUMNS[c]);
+                cell.setContentDescription(soundRows()[r] + " · " + soundColumns()[c]);
                 cells[c][r] = cell;
                 int column = c, row = r;
                 cell.setOnCheckedChangeListener((view, on) -> {
@@ -14012,9 +13963,9 @@ public final class MainActivity extends Activity {
         }
 
         // ---- Aplicar a todos: the links sit under the columns they belong to ----
-        caption(card, "Aplicar a todos");
+        caption(card, getString(R.string.pref_apply_to_all));
         LinearLayout linkRow = gridRow();
-        linkRow.addView(label("Vincular", 14, TEXT, false), gridCell(true));
+        linkRow.addView(label(getString(R.string.pref_link), 14, TEXT, false), gridCell(true));
         for (int c = 0; c < 3; c++) {
             boolean usable = has[c][SOUND] || has[c][VIBRA] || has[c][LIGHT];
             if (!usable) {
@@ -14026,7 +13977,7 @@ public final class MainActivity extends Activity {
             CheckBox link = new CheckBox(this);
             String key = "sound-link-" + c;
             link.setChecked(prefs.getBoolean(key, true));
-            link.setContentDescription("Vincular " + SOUND_COLUMNS[c]);
+            link.setContentDescription(getString(R.string.pref_link_column, soundColumns()[c]));
             link.setOnCheckedChangeListener((view, on) -> prefs.edit().putBoolean(key, on).apply());
             links[c] = link;
             linkRow.addView(centered(link), gridCell(false));
@@ -14034,7 +13985,7 @@ public final class MainActivity extends Activity {
         card.addView(linkRow);
 
         // Presets: {sound, vibration, light, urgent} for the phone and for the radios; null keeps the cell as it is.
-        String[] presetNames = {"Tudo", "Só alertas", "Silêncio"};
+        String[] presetNames = {getString(R.string.pref_preset_all), getString(R.string.pref_preset_alerts), getString(R.string.pref_preset_silence)};
         Boolean[][][] presets = {
                 {{true, true, true, false}, {true, true, true, false}},
                 {{false, true, true, null}, {true, true, true, true}},
@@ -14056,29 +14007,24 @@ public final class MainActivity extends Activity {
             presetRow.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
         }
         card.addView(presetRow);
-        card.addView(label("Os botões mudam as colunas vinculadas (ou todas, se nenhuma estiver vinculada). "
-                + "“Só alertas”: o celular só vibra e o rádio toca só nas mensagens com sino. Nada é gravado antes de "
-                + "“Salvar e aplicar”.", 12, DIM, false));
+        card.addView(label(getString(R.string.pref_presets_help), 12, DIM, false));
 
-        android.widget.Switch auto = toggle("Automático: o som do rádio segue o celular");
+        android.widget.Switch auto = toggle(getString(R.string.pref_sound_auto));
         auto.setChecked(prefs.getBoolean(MeshService.SOUND_AUTO, false));
         auto.setOnCheckedChangeListener((view, on) -> prefs.edit().putBoolean(MeshService.SOUND_AUTO, on).apply());
         card.addView(auto);
-        card.addView(label("Ao conectar: com o celular no silencioso, no vibrar ou no Não perturbe, o som do rádio é desligado; "
-                + "quando o celular voltar a tocar, o som volta na conexão seguinte. A troca só acontece na conexão porque no "
-                + "Meshtastic cada gravação reinicia o rádio (uns 20 s fora do ar). Se a conexão cair, o rádio fica como estava.",
+        card.addView(label(getString(R.string.pref_sound_auto_help),
                 12, DIM, false));
         for (RadioSession radio : new RadioSession[]{mt, mc}) {
             if (radio != null && radio.ready && prefs.getString(MeshService.autoMutedKey(radio), null) != null) {
-                card.addView(label("Agora: som do " + radio.network.title + " desligado pelo modo automático.", 12, ACCENT, false));
+                card.addView(label(getString(R.string.pref_sound_auto_now, radio.network.title), 12, ACCENT, false));
             }
         }
         if (mtReady && firmwareAtLeast(mt.firmware, 2, 7) && mt.mtSection(1).number(13) != 0) {
-            card.addView(label("Modo do buzzer do Meshtastic: " + MT_BUZZER_MODES[Math.max(0, Math.min(4, mt.mtSection(1).number(13)))]
-                    + " (Ajustes › Meshtastic › Avisos no dispositivo).", 12, DIM, false));
+            card.addView(label(getString(R.string.pref_mt_buzzer_mode, mtBuzzerModes()[Math.max(0, Math.min(4, mt.mtSection(1).number(13)))]), 12, DIM, false));
         }
         if (mcReady && mc.mcBuzzerRead && !mcBuzzer) {
-            card.addView(label("O rádio MeshCore conectado não tem buzzer (um Heltec V4, por exemplo): a coluna fica sem opções.",
+            card.addView(label(getString(R.string.pref_mc_no_buzzer),
                     12, DIM, false));
         }
 
@@ -14099,14 +14045,14 @@ public final class MainActivity extends Activity {
             if (changed[2] && mcReady) {
                 prefs.edit().remove(MeshService.autoMutedKey(mc)).apply();
                 mc.setMeshCoreBuzzer(want[2][SOUND], ok -> runOnUiThread(() ->
-                        say(ok ? "Buzzer do MeshCore " + (want[2][SOUND] ? "ligado" : "desligado") : "O MeshCore não aceitou o comando do buzzer")));
+                        say(ok ? getString(want[2][SOUND] ? R.string.pref_mc_buzzer_on : R.string.pref_mc_buzzer_off) : getString(R.string.pref_mc_buzzer_refused))));
             }
             if (!changed[1] || !mtReady) {
                 apply.saved();
-                if (changed[0]) say("Notificações do celular atualizadas");
+                if (changed[0]) say(getString(R.string.pref_phone_notifs_updated));
                 return;
             }
-            confirmRestart("Gravar o som do Meshtastic?", () -> {
+            confirmRestart(getString(R.string.pref_confirm_mt_sound), () -> {
                 if (!stillReady(mt)) return;
                 prefs.edit().remove(MeshService.autoMutedKey(mt)).apply();
                 Wire.Proto notify = mt.mtModule(3);
@@ -14144,8 +14090,8 @@ public final class MainActivity extends Activity {
                 if (sound && firmwareAtLeast(mt.firmware, 2, 7) && mt.mtSection(1).number(13) == 1) {
                     steps.add(done -> mt.setMeshtasticConfig(1, new Wire.Proto().value(13, 2), new int[]{13}, done));
                 }
-                mt.meshtasticTransaction(steps, apply.track(result("Som do Meshtastic atualizado · o rádio vai reiniciar",
-                        "O rádio não confirmou a alteração", mt)));
+                mt.meshtasticTransaction(steps, apply.track(result(getString(R.string.pref_mt_sound_updated),
+                        getString(R.string.pref_radio_not_confirmed), mt)));
             });
         });
     }
@@ -14201,19 +14147,18 @@ public final class MainActivity extends Activity {
     }
 
     private void deliverySettings() {
-        Screen screen = screen("Entrega privada");
-        LinearLayout retries = section(screen, "Tentativas");
-        retries.addView(label("As tentativas são retomadas quando o mesmo rádio voltar a conectar.", 14, DIM, false));
-        EditText max = number("Tentativas totais", prefs.getInt("tries", 4));
-        EditText period = number("Intervalo em segundos", prefs.getInt("period", 45));
-        CheckBox receipts = check("Recibo do aplicativo nas conversas privadas", prefs.getBoolean("private-receipts", false));
+        Screen screen = screen(getString(R.string.pref_private_delivery));
+        LinearLayout retries = section(screen, getString(R.string.pref_retries));
+        retries.addView(label(getString(R.string.pref_retries_resume), 14, DIM, false));
+        EditText max = number(getString(R.string.pref_total_tries), prefs.getInt("tries", 4));
+        EditText period = number(getString(R.string.pref_interval_seconds), prefs.getInt("period", 45));
+        CheckBox receipts = check(getString(R.string.pref_receipts_private), prefs.getBoolean("private-receipts", false));
         retries.addView(receipts);
-        CheckBox channelReceipts = check("Recibo do aplicativo nos canais Meshtastic", prefs.getBoolean("channel-receipts", true));
+        CheckBox channelReceipts = check(getString(R.string.pref_receipts_channels), prefs.getBoolean("channel-receipts", true));
         retries.addView(channelReceipts);
-        retries.addView(label("No canal, a mensagem fica entregue quando todos os nós on-line no envio confirmam. "
-                + "Só apps Mesh Unity enviam recibo; nós com outros apps ficam como sem confirmação.", 12, DIM, false));
-        caption(retries, "Tentativas totais"); retries.addView(max);
-        caption(retries, "Intervalo mínimo entre tentativas (s)"); retries.addView(period);
+        retries.addView(label(getString(R.string.pref_channel_receipts_help), 12, DIM, false));
+        caption(retries, getString(R.string.pref_total_tries)); retries.addView(max);
+        caption(retries, getString(R.string.pref_min_interval)); retries.addView(period);
         Sync sync = new Sync(null).box(receipts, r -> prefs.getBoolean("private-receipts", false))
                 .box(channelReceipts, r -> prefs.getBoolean("channel-receipts", true))
                 .num(max, r -> prefs.getInt("tries", 4)).num(period, r -> prefs.getInt("period", 45));
@@ -14223,34 +14168,33 @@ public final class MainActivity extends Activity {
                         .putInt("period", bounded(period.getText().toString(), 15, 3600))
                         .putBoolean("private-receipts", receipts.isChecked())
                         .putBoolean("channel-receipts", channelReceipts.isChecked()).apply();
-                say("Parâmetros de entrega salvos");
+                say(getString(R.string.pref_delivery_saved));
                 apply.saved();
             } catch (IllegalArgumentException error) { say(error.getMessage()); }
         });
     }
 
     private void voiceSettings() {
-        Screen screen = screen("Áudio e imagens LoRa");
-        LinearLayout voice = section(screen, "Gravação e codec");
-        voice.addView(label("Segure o microfone para gravar e solte para revisar. Um toque rápido abre a escolha do codec padrão. "
-                + "Codec2 funciona em qualquer celular; Lyra precisa do modelo. Áudios Voicetastic recebidos continuam tocando.", 14, DIM, false));
+        Screen screen = screen(getString(R.string.pref_audio_images));
+        LinearLayout voice = section(screen, getString(R.string.pref_recording_codec));
+        voice.addView(label(getString(R.string.pref_voice_help), 14, DIM, false));
         VoiceCodec[] codecs = VoiceCodec.SENDABLE;
         String[] codecNames = new String[codecs.length];
         for (int i = 0; i < codecs.length; i++) {
-            codecNames[i] = codecs[i].title + " · " + codecs[i].detail + (modelReady(codecs[i]) ? "" : " (não instalado)");
+            codecNames[i] = codecs[i].title + " · " + codecs[i].detail + (modelReady(codecs[i]) ? "" : " " + getString(R.string.pref_not_installed));
         }
-        caption(voice, "Codec padrão");
-        android.widget.Spinner codecChoice = spinner("Codec padrão", codecNames, java.util.Arrays.asList(codecs).indexOf(preferredCodec()));
+        caption(voice, getString(R.string.pref_default_codec));
+        android.widget.Spinner codecChoice = spinner(getString(R.string.pref_default_codec), codecNames, java.util.Arrays.asList(codecs).indexOf(preferredCodec()));
         voice.addView(codecChoice);
-        SeekBar receive = settingSlider(voice, "Espera por fragmentos", 15, 180, prefs.getInt("voice-timeout", 30));
-        caption(voice, "Corte de silêncio no envio");
-        String[] silenceNames = {"Não cortar · envia a gravação inteira", "Só início e fim", "Início, fim e pausas longas (mais leve)"};
-        android.widget.Spinner silenceChoice = spinner("Corte de silêncio no envio", silenceNames,
+        SeekBar receive = settingSlider(voice, getString(R.string.pref_fragment_wait), 15, 180, prefs.getInt("voice-timeout", 30));
+        caption(voice, getString(R.string.pref_silence_cut));
+        String[] silenceNames = {getString(R.string.pref_silence_none), getString(R.string.pref_silence_ends), getString(R.string.pref_silence_pauses)};
+        android.widget.Spinner silenceChoice = spinner(getString(R.string.pref_silence_cut), silenceNames,
                 prefs.getInt("voice-silence", VoiceAudio.SILENCE_PAUSES));
         voice.addView(silenceChoice);
-        voice.addView(label("Cortar silêncio reduz os pacotes e o tempo no ar. Pausas longas ficam com 0,3 s.", 12, DIM, false));
-        CheckBox partial = check("Reproduzir áudio parcial após o prazo", prefs.getBoolean("voice-partial", true));
-        CheckBox noise = check("Supressão de ruído do aparelho", prefs.getBoolean("voice-noise", false));
+        voice.addView(label(getString(R.string.pref_silence_help), 12, DIM, false));
+        CheckBox partial = check(getString(R.string.pref_partial_audio), prefs.getBoolean("voice-partial", true));
+        CheckBox noise = check(getString(R.string.pref_noise_suppression), prefs.getBoolean("voice-noise", false));
         voice.addView(partial);
         voice.addView(noise);
         Sync sync = new Sync(null).pick(codecChoice, r -> java.util.Arrays.asList(codecs).indexOf(preferredCodec()))
@@ -14264,24 +14208,18 @@ public final class MainActivity extends Activity {
                     .putInt("voice-timeout", receive.getProgress() + 15).putBoolean("voice-partial", partial.isChecked())
                     .putBoolean("voice-noise", noise.isChecked())
                     .putInt("voice-silence", silenceChoice.getSelectedItemPosition()).apply();
-            say("Preferências de áudio salvas");
+            say(getString(R.string.pref_audio_saved));
             apply.saved();
         });
-        LinearLayout models = section(screen, "Modelos de voz por IA");
-        addOption(models, action(lyra.installed() ? "Lyra v2 instalado" : "Instalar Lyra v2", false, this::lyraOptions));
-        LinearLayout sent = section(screen, "Imagens enviadas");
-        sent.addView(label("Algoritmo " + ImagePrep.ALGORITHM + ": o app testa vários tamanhos dentro do limite de bytes e envia o mais fiel à foto. "
-                + "O diálogo de envio sempre deixa trocar entre colorida e tons de cinza.", 14, DIM, false));
+        LinearLayout models = section(screen, getString(R.string.pref_ai_voice_models));
+        addOption(models, action(lyra.installed() ? getString(R.string.pref_lyra_installed) : getString(R.string.pref_lyra_install), false, this::lyraOptions));
+        LinearLayout sent = section(screen, getString(R.string.pref_sent_images));
+        sent.addView(label(getString(R.string.pref_image_algorithm, ImagePrep.ALGORITHM), 14, DIM, false));
         android.widget.RadioGroup colourGroup = new android.widget.RadioGroup(this);
         String[][] colourNames = {
-                {"Colorida", "Mantém as cores. Parte dos bytes vai para a cor, então o mesmo limite carrega menos detalhe. "
-                        + "Normal: 1,8 KB, cerca de 20 pacotes no Meshtastic e 24 no MeshCore. Use quando a cor importa (sinalização, mapas coloridos, roupas)."},
-                {"Tons de cinza (recomendado)", "Envio rápido e fiel às formas: sem cor, todos os bytes vão para luz, contornos e letras. "
-                        + "Usa " + ImagePrep.GRAY_PERCENT + "% dos bytes: Normal com 1,3 KB, cerca de 14 pacotes no Meshtastic e 17 no MeshCore, "
-                        + "uns 30% menos tempo no ar. Nos testes, textos e bordas ficaram tão nítidos quanto na colorida: "
-                        + "com o mesmo limite, o cinza mediu mais fidelidade (33,5 contra 33,2 dB num desenho com texto); com 70% dos bytes, ficou perto (33,1 contra 34,4 dB). "
-                        + "A Leve, que ficaria pequena demais, usa o limite cheio."},
-                {"Perguntar a cada envio", "O diálogo de envio destaca a escolha entre as duas."}};
+                {getString(R.string.media_colour), getString(R.string.pref_colour_help)},
+                {getString(R.string.pref_gray_recommended), getString(R.string.pref_gray_help, ImagePrep.GRAY_PERCENT)},
+                {getString(R.string.pref_ask_each_send), getString(R.string.pref_ask_each_send_help)}};
         for (int i = 0; i < colourNames.length; i++) {
             android.widget.RadioButton option = new android.widget.RadioButton(this);
             option.setId(View.generateViewId());
@@ -14302,18 +14240,18 @@ public final class MainActivity extends Activity {
             colourGroup.addView(option);
         }
         sent.addView(colourGroup);
-        LinearLayout images = section(screen, "Imagens recebidas");
-        images.addView(label("Imagens pelo LoRa chegam pequenas (120 a 240 px). Com o modelo instalado, o celular amplia 4 vezes as recebidas e marca \"Melhorada por IA\"; a original continua guardada.", 14, DIM, false));
-        CheckBox ai = check("Melhorar imagens recebidas com IA", prefs.getBoolean("image-ai", true));
+        LinearLayout images = section(screen, getString(R.string.pref_received_images));
+        images.addView(label(getString(R.string.pref_received_images_help), 14, DIM, false));
+        CheckBox ai = check(getString(R.string.pref_ai_enhance), prefs.getBoolean("image-ai", true));
         ai.setOnCheckedChangeListener((button, on) -> {
             prefs.edit().putBoolean("image-ai", on).apply();
             imageViews.clear();
             chatSignature = "";
-            say(on ? "Imagens recebidas serão melhoradas por IA" : "Imagens recebidas aparecem como chegaram");
+            say(on ? getString(R.string.pref_ai_enhance_on) : getString(R.string.pref_ai_enhance_off));
         });
         images.addView(ai);
         android.widget.RadioGroup aiGroup = new android.widget.RadioGroup(this);
-        String[] aiNames = {"IA fiel · inventa menos (recomendado)", "IA máxima · mais nítida, pode inventar letras e traços"};
+        String[] aiNames = {getString(R.string.pref_ai_faithful), getString(R.string.pref_ai_max)};
         for (int i = 0; i < aiNames.length; i++) {
             android.widget.RadioButton option = new android.widget.RadioButton(this);
             option.setId(View.generateViewId());
@@ -14332,34 +14270,33 @@ public final class MainActivity extends Activity {
             aiGroup.addView(option);
         }
         images.addView(aiGroup);
-        upscaleButton = action(upscaler.installed() ? "Real-ESRGAN instalado" : "Instalar Real-ESRGAN (ampliação 4×)", false, this::upscaleOptions);
+        upscaleButton = action(upscaler.installed() ? getString(R.string.media_real_esrgan_installed) : getString(R.string.pref_esrgan_install), false, this::upscaleOptions);
         addOption(images, upscaleButton);
     }
 
-    private static final String[] BRIDGE_WAYS = {"Meshtastic → MeshCore", "MeshCore → Meshtastic", "Nos dois sentidos"};
+    private String[] bridgeWays() { return new String[]{"Meshtastic → MeshCore", "MeshCore → Meshtastic", getString(R.string.pref_bridge_both_ways)}; }
 
     /**
      * Ponte entre redes: links between a Meshtastic channel and a MeshCore channel. Each message leaves only through
      * the radio of the network it goes to; while that radio is away it waits in its queue.
      */
     private void bridgeSettings() {
-        Screen screen = screen("Ponte entre redes");
+        Screen screen = screen(getString(R.string.pref_bridge_title));
         renderBridge(screen);
     }
 
     private void renderBridge(Screen screen) {
         screen.body.removeAllViews();
         LinearLayout bridge = section(screen, "Meshtastic ⇄ MeshCore");
-        bridge.addView(label("Leva as mensagens de canal de uma rede para a outra. O que vai para o Meshtastic sai sempre pelo rádio "
-                + "Meshtastic, e o que vai para o MeshCore, pelo rádio MeshCore. Ative só em canais em que você pode compartilhar as mensagens.", 13, DIM, false));
-        android.widget.Switch enabled = toggle("Ponte ativada");
+        bridge.addView(label(getString(R.string.pref_bridge_intro), 13, DIM, false));
+        android.widget.Switch enabled = toggle(getString(R.string.pref_bridge_on));
         enabled.setChecked(prefs.getBoolean("bridge", false));
-        enabled.setOnCheckedChangeListener((v, on) -> { prefs.edit().putBoolean("bridge", on).apply(); say(on ? "Ponte ativada" : "Ponte desativada"); });
+        enabled.setOnCheckedChangeListener((v, on) -> { prefs.edit().putBoolean("bridge", on).apply(); say(on ? getString(R.string.pref_bridge_on) : getString(R.string.pref_bridge_off)); });
         bridge.addView(enabled);
 
-        LinearLayout links = section(screen, "Ligações de canais");
+        LinearLayout links = section(screen, getString(R.string.pref_bridge_links));
         List<MeshService.BridgeLink> list = MeshService.bridgeLinks(prefs);
-        if (list.isEmpty()) links.addView(label("Nenhuma ligação. Adicione uma abaixo.", 13, DIM, false));
+        if (list.isEmpty()) links.addView(label(getString(R.string.pref_bridge_none), 13, DIM, false));
         for (int i = 0; i < list.size(); i++) {
             MeshService.BridgeLink link = list.get(i);
             int index = i;
@@ -14369,9 +14306,9 @@ public final class MainActivity extends Activity {
             LinearLayout copy = column();
             String arrow = link.ways == 3 ? " ⇄ " : link.ways == 1 ? " → " : " ← ";
             copy.addView(label(channelName(Wire.Network.MESHTASTIC, link.meshtastic) + arrow + channelName(Wire.Network.MESHCORE, link.meshcore), 15, TEXT, true));
-            copy.addView(label("Meshtastic canal " + link.meshtastic + arrow + "MeshCore canal " + link.meshcore, 12, DIM, false));
+            copy.addView(label(getString(R.string.pref_bridge_link_detail, link.meshtastic, arrow, link.meshcore), 12, DIM, false));
             line.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
-            line.addView(iconAction(R.drawable.ic_delete, "Remover ligação", DANGER, PANEL, () -> {
+            line.addView(iconAction(R.drawable.ic_delete, getString(R.string.pref_bridge_remove), DANGER, PANEL, () -> {
                 List<MeshService.BridgeLink> next = MeshService.bridgeLinks(prefs);
                 if (index < next.size()) next.remove(index);
                 MeshService.saveBridgeLinks(prefs, next);
@@ -14380,24 +14317,20 @@ public final class MainActivity extends Activity {
             line.setOnClickListener(v -> editBridgeLink(screen, index));
             links.addView(line);
         }
-        addOption(links, action("Adicionar ligação", false, () -> editBridgeLink(screen, -1)));
+        addOption(links, action(getString(R.string.pref_bridge_add), false, () -> editBridgeLink(screen, -1)));
 
-        LinearLayout how = section(screen, "Como a mensagem chega do outro lado");
-        how.addView(label("• Texto: \"↪ Ana (Meshtastic): mensagem\", dividido em partes (1/2) quando passa do limite do MeshCore.\n"
-                + "• Localização: vira waypoint no Meshtastic e link geo: no MeshCore.\n"
-                + "• Rádio de destino desligado: a mensagem espera na fila dele e sai quando ele conectar.\n"
-                + "• O que outra ponte já levou não é repetido, e nada volta para a rede de origem.\n"
-                + "• Mensagens privadas e grupos fechados nunca passam pela ponte; use Encaminhar.", 12, DIM, false));
+        LinearLayout how = section(screen, getString(R.string.pref_bridge_how));
+        how.addView(label(getString(R.string.pref_bridge_how_text), 12, DIM, false));
     }
 
-    private static final String[] GATEWAY_WHO = {"Qualquer usuário do Mesh Unity", "Só contatos salvos"};
+    private String[] gatewayWho() { return new String[]{getString(R.string.pref_gw_who_anyone), getString(R.string.pref_gw_who_contacts)}; }
 
     /**
      * Gateway entre redes: this phone with both radios carries private texts for Mesh Unity users who have only one
      * network; or this phone uses such a gateway to talk to nodes of the network it has no radio for.
      */
     private void gatewaySettings() {
-        Screen screen = screen("Gateway entre redes");
+        Screen screen = screen(getString(R.string.pref_gw_title));
         renderGateway(screen);
     }
 
@@ -14406,45 +14339,41 @@ public final class MainActivity extends Activity {
         RadioSession mt = radio(Wire.Network.MESHTASTIC), mc = radio(Wire.Network.MESHCORE);
         boolean both = mt != null && mt.ready && mc != null && mc.ready;
 
-        LinearLayout serve = section(screen, "Ser gateway");
-        serve.addView(label("Com os dois rádios conectados, este celular leva mensagens privadas de usuários do Mesh Unity que só têm uma "
-                + "das redes para os nós da outra, e devolve as respostas. O que vai para o Meshtastic sai pelo seu rádio Meshtastic, e o "
-                + "que vai para o MeshCore, pelo seu rádio MeshCore.", 12, DIM, false));
-        android.widget.Switch on = toggle("Atuar como gateway");
+        LinearLayout serve = section(screen, getString(R.string.pref_gw_serve));
+        serve.addView(label(getString(R.string.pref_gw_serve_help), 12, DIM, false));
+        android.widget.Switch on = toggle(getString(R.string.pref_gw_act));
         on.setChecked(prefs.getBoolean("gateway", false));
         on.setOnCheckedChangeListener((v, checked) -> { prefs.edit().putBoolean("gateway", checked).apply(); renderGateway(screen); });
         serve.addView(on);
         if (prefs.getBoolean("gateway", false)) {
-            caption(serve, "Aceitar mensagens de");
-            android.widget.Spinner who = spinner("Aceitar mensagens de", GATEWAY_WHO, prefs.getInt("gateway-who", 0));
+            caption(serve, getString(R.string.pref_gw_accept_from));
+            android.widget.Spinner who = spinner(getString(R.string.pref_gw_accept_from), gatewayWho(), prefs.getInt("gateway-who", 0));
             who.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
                 @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int position, long id) { prefs.edit().putInt("gateway-who", position).apply(); }
                 @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
             });
             serve.addView(who);
-            serve.addView(label((both ? "✓ Os dois rádios estão conectados." : "⚠ Conecte os dois rádios: sem o rádio de destino, as mensagens esperam na fila dele.")
-                    + " Mensagens levadas: " + prefs.getInt("gw-relayed", 0) + ". Limite: 12 por usuário a cada 10 minutos.", 12, both ? DIM : RECORDING, false));
-            addOption(serve, action("Avisar os usuários do Mesh Unity por perto", false, () -> {
+            serve.addView(label(getString(both ? R.string.pref_gw_status_ready : R.string.pref_gw_status_waiting, prefs.getInt("gw-relayed", 0)), 12, both ? DIM : RECORDING, false));
+            addOption(serve, action(getString(R.string.pref_gw_announce), false, () -> {
                 if (mesh == null) return;
                 int told = mesh.announceGateway();
-                say(told == 0 ? "Nenhum usuário do Mesh Unity ouvido nas últimas 2 horas" : "Gateway anunciado a " + told + (told == 1 ? " usuário" : " usuários"));
+                say(told == 0 ? getString(R.string.pref_gw_none_2h) : getResources().getQuantityString(R.plurals.pref_gw_announced, told, told));
             }));
         }
 
-        LinearLayout use = section(screen, "Usar um gateway");
-        use.addView(label("Fale em particular com nós da rede que você não tem, através do celular de outro usuário do Mesh Unity que seja "
-                + "gateway. Só texto; a entrega é confirmada pelo gateway.", 12, DIM, false));
-        addOption(use, action("Procurar gateways", true, () -> {
+        LinearLayout use = section(screen, getString(R.string.pref_gw_use));
+        use.addView(label(getString(R.string.pref_gw_use_help), 12, DIM, false));
+        addOption(use, action(getString(R.string.pref_gw_search), true, () -> {
             if (mesh == null) return;
             int asked = mesh.discoverGateways();
-            say(asked == 0 ? "Nenhum usuário do Mesh Unity ouvido nas últimas 6 horas" : "Pergunta enviada a " + asked + (asked == 1 ? " usuário" : " usuários") + ". As respostas aparecem aqui.");
+            say(asked == 0 ? getString(R.string.pref_gw_none_6h) : getResources().getQuantityString(R.plurals.pref_gw_asked, asked, asked));
             // The answers come over the radio: the list is redrawn while the screen stays open.
             for (long wait : new long[]{8_000, 20_000, 45_000}) handler.postDelayed(() -> {
                 if (screen.dialog.isShowing() && !isDestroyed()) renderGateway(screen);
             }, wait);
         }));
         List<Gateway.Info> list = Gateway.gateways(prefs);
-        if (list.isEmpty()) use.addView(label("Nenhum gateway conhecido ainda.", 13, DIM, false));
+        if (list.isEmpty()) use.addView(label(getString(R.string.pref_gw_none_known), 13, DIM, false));
         for (Gateway.Info info : list) {
             LinearLayout line = row();
             line.setGravity(Gravity.CENTER_VERTICAL);
@@ -14458,27 +14387,22 @@ public final class MainActivity extends Activity {
             LinearLayout copy = column();
             copy.setPadding(dp(12), 0, 0, 0);
             copy.addView(label(info.name + " · " + info.via.title + " → " + info.target.title, 15, TEXT, true));
-            copy.addView(label((info.accepting ? "Aceitando" : "Sem o rádio " + info.target.title + " agora") + " · " + info.contacts
-                    + (info.contacts == 1 ? " contato" : " contatos") + " · " + relativeTime(info.time), 12, info.accepting ? ACCENT : DIM, false));
+            copy.addView(label((info.accepting ? getString(R.string.pref_gw_accepting) : getString(R.string.pref_gw_no_radio, info.target.title)) + " · "
+                    + getResources().getQuantityString(R.plurals.pref_gw_contacts, info.contacts, info.contacts) + " · " + relativeTime(info.time), 12, info.accepting ? ACCENT : DIM, false));
             line.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
             line.setOnClickListener(v -> gatewayContacts(screen, info));
             use.addView(line, spaced(-2));
         }
-        LinearLayout rules = section(screen, "Como funciona");
-        rules.addView(label("• Sua mensagem vai pelo seu rádio até o gateway; dele, sai pelo rádio da outra rede até o contato.\n"
-                + "• O contato recebe \"↪ Seu nome (Rede): mensagem\" vindo do nó do gateway, e a resposta dele volta para esta conversa "
-                + "por até 24 horas.\n"
-                + "• Os estados mostram: com o gateway, entregue pelo gateway, não confirmada ou recusada.\n"
-                + "• Só texto privado. Canais usam a Ponte entre redes; áudio não passa pelo gateway.\n"
-                + "• O gateway vê o texto que leva: use só gateways de pessoas em quem você confia.", 12, DIM, false));
+        LinearLayout rules = section(screen, getString(R.string.pref_how_it_works));
+        rules.addView(label(getString(R.string.pref_gw_rules), 12, DIM, false));
     }
 
     private void gatewayContacts(Screen screen, Gateway.Info info) {
         List<Gateway.Contact> contacts = Gateway.contacts(prefs, info.via, info.id);
         LinearLayout fields = formFields();
-        fields.addView(label("Contatos " + info.target.title + " que " + info.name + " alcança. Toque para conversar.", 13, DIM, false));
+        fields.addView(label(getString(R.string.pref_gw_contacts_intro, info.target.title, info.name), 13, DIM, false));
         AlertDialog[] shown = {null};
-        if (contacts.isEmpty()) fields.addView(label("O gateway ainda não mandou contatos.", 13, DIM, false));
+        if (contacts.isEmpty()) fields.addView(label(getString(R.string.pref_gw_no_contacts), 13, DIM, false));
         for (Gateway.Contact contact : contacts) {
             LinearLayout line = row();
             line.setGravity(Gravity.CENTER_VERTICAL);
@@ -14487,7 +14411,7 @@ public final class MainActivity extends Activity {
             LinearLayout copy = column();
             copy.setPadding(dp(10), 0, 0, 0);
             copy.addView(label(contact.name.isEmpty() ? contact.id : contact.name, 15, TEXT, true));
-            copy.addView(label(contact.net.title + " · " + (contact.heard <= 0 ? "sem registro recente" : "ouvido " + relativeTime(contact.heard)), 12, DIM, false));
+            copy.addView(label(contact.net.title + " · " + (contact.heard <= 0 ? getString(R.string.pref_heard_none) : getString(R.string.contact_heard_ago, relativeTime(contact.heard))), 12, DIM, false));
             line.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
             line.setOnClickListener(v -> {
                 if (shown[0] != null) shown[0].dismiss();
@@ -14498,12 +14422,12 @@ public final class MainActivity extends Activity {
             });
             fields.addView(line);
         }
-        shown[0] = new FitDialog(this).setTitle(info.name).setView(scroll(fields)).setNegativeButton("Fechar", null)
-                .setNeutralButton("Atualizar", (d, i) -> {
-                    try { mesh.askGateway(info.via, info.id); say("Pedido de contatos enviado a " + info.name); }
+        shown[0] = new FitDialog(this).setTitle(info.name).setView(scroll(fields)).setNegativeButton(getString(R.string.action_close), null)
+                .setNeutralButton(getString(R.string.update_strip_action), (d, i) -> {
+                    try { mesh.askGateway(info.via, info.id); say(getString(R.string.pref_gw_contacts_asked, info.name)); }
                     catch (RuntimeException error) { say(error.getMessage()); }
                 })
-                .setPositiveButton("Esquecer", (d, i) -> {
+                .setPositiveButton(getString(R.string.pref_forget), (d, i) -> {
                     prefs.edit().remove("gw:" + Gateway.key(info.via, info.id)).remove("gwc:" + Gateway.key(info.via, info.id)).apply();
                     renderGateway(screen);
                 }).show();
@@ -14521,88 +14445,87 @@ public final class MainActivity extends Activity {
         String[] mtNames = new String[mtChannels.size()], mcNames = new String[mcChannels.size()];
         for (int i = 0; i < mtNames.length; i++) mtNames[i] = mtChannels.get(i) + " · " + channelName(Wire.Network.MESHTASTIC, mtChannels.get(i));
         for (int i = 0; i < mcNames.length; i++) mcNames[i] = mcChannels.get(i) + " · " + channelName(Wire.Network.MESHCORE, mcChannels.get(i));
-        caption(fields, "Canal Meshtastic");
-        android.widget.Spinner mt = spinner("Canal Meshtastic", mtNames, mtChannels.indexOf(current.meshtastic));
+        caption(fields, getString(R.string.pref_mt_channel));
+        android.widget.Spinner mt = spinner(getString(R.string.pref_mt_channel), mtNames, mtChannels.indexOf(current.meshtastic));
         fields.addView(mt);
-        caption(fields, "Canal MeshCore");
-        android.widget.Spinner mc = spinner("Canal MeshCore", mcNames, mcChannels.indexOf(current.meshcore));
+        caption(fields, getString(R.string.pref_mc_channel));
+        android.widget.Spinner mc = spinner(getString(R.string.pref_mc_channel), mcNames, mcChannels.indexOf(current.meshcore));
         fields.addView(mc);
-        caption(fields, "Sentido");
-        android.widget.Spinner ways = spinner("Sentido", BRIDGE_WAYS, current.ways - 1);
+        caption(fields, getString(R.string.pref_direction));
+        android.widget.Spinner ways = spinner(getString(R.string.pref_direction), bridgeWays(), current.ways - 1);
         fields.addView(ways);
-        new FitDialog(this).setTitle(index < 0 ? "Nova ligação" : "Editar ligação").setView(fields)
-                .setNegativeButton("Cancelar", null).setPositiveButton("Salvar", (d, i) -> {
+        new FitDialog(this).setTitle(index < 0 ? getString(R.string.pref_bridge_new) : getString(R.string.pref_bridge_edit)).setView(fields)
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.action_save), (d, i) -> {
                     MeshService.BridgeLink link = new MeshService.BridgeLink(mtChannels.get(mt.getSelectedItemPosition()),
                             mcChannels.get(mc.getSelectedItemPosition()), ways.getSelectedItemPosition() + 1);
                     List<MeshService.BridgeLink> next = MeshService.bridgeLinks(prefs);
                     if (index >= 0 && index < next.size()) next.set(index, link); else next.add(link);
                     MeshService.saveBridgeLinks(prefs, next);
                     renderBridge(screen);
-                    say("Ligação salva");
+                    say(getString(R.string.pref_bridge_saved));
                 }).show();
     }
     // ---- Aplicativo tab ----
 
     private void appSettingsTab(SettingsList entries) {
-        entries.header("Geral");
+        entries.header(getString(R.string.app_general));
         String theme = prefs.getString("theme", "dark");
-        entries.row(R.drawable.ic_palette, TEXT, "Aparência", "Tema " + (theme.equals("system") ? "do sistema" : theme.equals("light") ? "claro" : "escuro"),
+        entries.row(R.drawable.ic_palette, TEXT, getString(R.string.app_appearance), getString(theme.equals("system") ? R.string.app_theme_system : theme.equals("light") ? R.string.app_theme_light : R.string.app_theme_dark),
                 true, this::pickTheme);
         String language = Lang.picked(this);
         entries.row(R.drawable.ic_language, TEXT, getString(R.string.settings_language), language.isEmpty()
                 ? getString(R.string.language_auto_now, Lang.name(this, getResources().getConfiguration().getLocales().get(0).getLanguage()))
                 : Lang.name(this, language), true, this::pickLanguage);
         int missing = missingPermissions().size() + (unrestricted() ? 0 : 1) + (Build.VERSION.SDK_INT >= 30 && !Mirror.canAccess(this) ? 1 : 0);
-        entries.row(R.drawable.ic_shield, missing == 0 ? TEXT : RECORDING, "Permissões", missing == 0 ? "Todas concedidas"
-                : missing + (missing == 1 ? " permissão pendente" : " permissões pendentes"), true, this::permissionsScreen);
+        entries.row(R.drawable.ic_shield, missing == 0 ? TEXT : RECORDING, getString(R.string.app_permissions), missing == 0 ? getString(R.string.app_permissions_all_granted)
+                : getResources().getQuantityString(R.plurals.app_permissions_pending, missing, missing), true, this::permissionsScreen);
 
-        entries.header("Notificações");
-        entries.row(R.drawable.ic_bell, TEXT, "Notificações e sons", !prefs.getBoolean("notify", true) ? "Desligadas"
-                : prefs.getBoolean(MeshService.SOUND_AUTO, false) ? "Celular e rádios · som do rádio automático"
-                : "Celular e rádios: som, vibração e luz · execução contínua", true, this::notificationSettings);
+        entries.header(getString(R.string.app_notifications));
+        entries.row(R.drawable.ic_bell, TEXT, getString(R.string.app_notifications_sounds), !prefs.getBoolean("notify", true) ? getString(R.string.app_off_plural)
+                : prefs.getBoolean(MeshService.SOUND_AUTO, false) ? getString(R.string.app_notify_auto_sound)
+                : getString(R.string.app_notify_full), true, this::notificationSettings);
 
-        entries.header("Mensagens");
-        entries.row(R.drawable.ic_send, TEXT, "Entrega privada", "Tentativas, intervalo e recibos", true, this::deliverySettings);
-        entries.row(R.drawable.ic_mic, TEXT, "Áudio e imagens LoRa", "Codec padrão, modelos de voz e ampliação de imagens", true, this::voiceSettings);
-        entries.row(R.drawable.ic_mic, TEXT, "Retransmitir áudios", relaySummary(), true, this::relayScreen);
-        entries.row(R.drawable.ic_bridge, TEXT, "Ponte entre redes", prefs.getBoolean("bridge", false)
-                ? "Ativada · " + MeshService.bridgeLinks(prefs).size() + (MeshService.bridgeLinks(prefs).size() == 1 ? " ligação" : " ligações") : "Desativada", true, this::bridgeSettings);
+        entries.header(getString(R.string.app_messages));
+        entries.row(R.drawable.ic_send, TEXT, getString(R.string.app_private_delivery), getString(R.string.app_private_delivery_summary), true, this::deliverySettings);
+        entries.row(R.drawable.ic_mic, TEXT, getString(R.string.app_audio_images), getString(R.string.app_audio_images_summary), true, this::voiceSettings);
+        entries.row(R.drawable.ic_mic, TEXT, getString(R.string.app_relay_audio), relaySummary(), true, this::relayScreen);
+        entries.row(R.drawable.ic_bridge, TEXT, getString(R.string.app_bridge), prefs.getBoolean("bridge", false)
+                ? getResources().getQuantityString(R.plurals.app_bridge_on_links, MeshService.bridgeLinks(prefs).size(), MeshService.bridgeLinks(prefs).size()) : getString(R.string.app_disabled_f), true, this::bridgeSettings);
         int gateways = Gateway.gateways(prefs).size();
-        entries.row(R.drawable.ic_bridge, TEXT, "Gateway entre redes", (prefs.getBoolean("gateway", false) ? "Este celular é gateway" : "Mensagens privadas para a outra rede")
-                + (gateways > 0 ? " · " + gateways + (gateways == 1 ? " gateway conhecido" : " gateways conhecidos") : ""), true, this::gatewaySettings);
-        entries.row(R.drawable.ic_send, TEXT, "Tempo de ar", airtimeSummary(), true, this::airtimeScreen);
+        entries.row(R.drawable.ic_bridge, TEXT, getString(R.string.app_gateway), (prefs.getBoolean("gateway", false) ? getString(R.string.app_gateway_this_phone) : getString(R.string.app_gateway_private))
+                + (gateways > 0 ? " · " + getResources().getQuantityString(R.plurals.app_gateways_known, gateways, gateways) : ""), true, this::gatewaySettings);
+        entries.row(R.drawable.ic_send, TEXT, getString(R.string.app_airtime), airtimeSummary(), true, this::airtimeScreen);
 
-        entries.header("Energia");
+        entries.header(getString(R.string.app_energy));
         for (Wire.Network net : Wire.Network.values()) {
             PowerPolicy.Plan plan = mesh != null ? mesh.plan(net) : PowerPolicy.Plan.load(MeshService.settings(prefs), net.name() + ":", false);
-            entries.row(R.drawable.ic_battery, TEXT, "Perfil de energia · " + net.title, plan.profile.title
-                    + (plan.forced ? " (bateria do celular baixa)" : ""), true, () -> energyScreen(net));
+            entries.row(R.drawable.ic_battery, TEXT, getString(R.string.app_energy_profile_of, net.title), plan.forced
+                    ? getString(R.string.app_profile_forced, plan.profile.title) : plan.profile.title, true, () -> energyScreen(net));
         }
-        entries.row(R.drawable.ic_battery, TEXT, "Bateria do celular", phoneSaverSummary(), true, this::phoneSaverScreen);
+        entries.row(R.drawable.ic_battery, TEXT, getString(R.string.app_phone_battery), phoneSaverSummary(), true, this::phoneSaverScreen);
 
-        entries.header("Conexão com os rádios");
+        entries.header(getString(R.string.app_radio_connection));
         for (Wire.Network net : Wire.Network.values()) {
-            entries.row(R.drawable.ic_bluetooth, TEXT, "Reconexão · " + net.title, linkSummary(net), true, () -> linkScreen(net));
+            entries.row(R.drawable.ic_bluetooth, TEXT, getString(R.string.app_reconnect_of, net.title), linkSummary(net), true, () -> linkScreen(net));
         }
-        entries.row(R.drawable.ic_power, TEXT, "Encerrar sessões de rádio", "Desconecta e para a reconexão automática", true, () -> {
+        entries.row(R.drawable.ic_power, TEXT, getString(R.string.app_end_sessions), getString(R.string.app_end_sessions_summary), true, () -> {
             if (mesh != null) mesh.stopRadios();
-            say("Sessões encerradas");
+            say(getString(R.string.app_sessions_ended));
         });
 
-        entries.header("Dados");
+        entries.header(getString(R.string.app_data));
         boolean storage = Mirror.canAccess(this);
         long mirrored = prefs.getLong("mirror-saved", 0);
-        entries.row(R.drawable.ic_download, storage ? TEXT : RECORDING, "Dados no celular", !storage ? "Sem acesso ao armazenamento · toque para permitir"
-                : mirrored > 0 ? "Cópia automática em MeshUnity · " + shortDate(mirrored) : "Cópia automática em MeshUnity", true, this::storageScreen);
-        entries.row(R.drawable.ic_upload, TEXT, "Fazer backup", "Escolha: app, presets dos rádios, contatos, conversas e grupos", true, this::backupScreen);
-        entries.row(R.drawable.ic_download, TEXT, "Restaurar backup", "Escolha o que restaurar de um arquivo do Mesh Unity", true, this::chooseRestore);
+        entries.row(R.drawable.ic_download, storage ? TEXT : RECORDING, getString(R.string.app_phone_data), !storage ? getString(R.string.app_no_storage_tap)
+                : mirrored > 0 ? getString(R.string.app_mirror_auto_at, shortDate(mirrored)) : getString(R.string.app_mirror_auto), true, this::storageScreen);
+        entries.row(R.drawable.ic_upload, TEXT, getString(R.string.app_backup), getString(R.string.app_backup_summary), true, this::backupScreen);
+        entries.row(R.drawable.ic_download, TEXT, getString(R.string.app_restore_backup), getString(R.string.app_restore_backup_summary), true, this::chooseRestore);
         for (Wire.Network net : Wire.Network.values()) {
-            entries.row(R.drawable.ic_database, TEXT, "Limpar nós · " + net.title, "Esquece no celular os nós " + net.title
-                    + " que não são contatos salvos", true, () -> clearNodeDatabase(net, false));
+            entries.row(R.drawable.ic_database, TEXT, getString(R.string.app_clear_nodes_of, net.title), getString(R.string.app_clear_nodes_summary, net.title), true, () -> clearNodeDatabase(net, false));
         }
 
-        entries.header("Sobre");
-        entries.row(R.drawable.ic_info, TEXT, "Sobre o Mesh Unity", "Versão " + appVersion() + " · página do projeto e apoio", true, () -> aboutScreen(false));
+        entries.header(getString(R.string.app_about));
+        entries.row(R.drawable.ic_info, TEXT, getString(R.string.app_about_title), getString(R.string.app_about_summary, appVersion()), true, () -> aboutScreen(false));
         int found = prefs.getInt("update-build", 0);
         boolean notice = prefs.getBoolean("update-check", true);
         entries.row(R.drawable.ic_download, found > installedBuild() ? ACCENT : TEXT, getString(R.string.settings_updates),
@@ -14618,21 +14541,21 @@ public final class MainActivity extends Activity {
             drawPage();
         });
         boolean reminder = prefs.getBoolean("support-strip", true);
-        entries.row(R.drawable.ic_bell, TEXT, "Lembrete de apoio", reminder ? "Ligado · faixa discreta no topo, no máximo 2 vezes"
-                : "Desligado", true, () -> {
+        entries.row(R.drawable.ic_bell, TEXT, getString(R.string.app_support_reminder), reminder ? getString(R.string.app_support_reminder_on_summary)
+                : getString(R.string.settings_off), true, () -> {
             prefs.edit().putBoolean("support-strip", !reminder).apply();
-            say(reminder ? "Lembrete de apoio desligado" : "Lembrete de apoio ligado");
+            say(getString(reminder ? R.string.app_support_reminder_off : R.string.app_support_reminder_on));
             drawPage();
         });
-        entries.row(R.drawable.ic_power, RECORDING, "Encerrar aplicativo", "Desliga os rádios e fecha o app até você abrir de novo", true, this::quitApp);
+        entries.row(R.drawable.ic_power, RECORDING, getString(R.string.app_quit), getString(R.string.app_quit_summary), true, this::quitApp);
     }
 
     /** "Encerrar aplicativo": confirms, shuts the radio service down cleanly, closes every screen and ends the process. */
     private void quitApp() {
-        AlertDialog dialog = new FitDialog(this).setTitle("Encerrar o aplicativo?")
-                .setMessage("A conexão com os rádios será desligada e você não receberá mensagens até abrir o app de novo.")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Encerrar", (d, which) -> {
+        AlertDialog dialog = new FitDialog(this).setTitle(getString(R.string.app_quit_title))
+                .setMessage(getString(R.string.app_quit_message))
+                .setNegativeButton(getString(R.string.action_cancel), null)
+                .setPositiveButton(getString(R.string.app_quit_button), (d, which) -> {
                     if (mesh != null) {
                         mesh.unsubscribe(redraw);
                         mesh.shutdown();
@@ -14651,8 +14574,8 @@ public final class MainActivity extends Activity {
     /** "Bateria do celular": the automatic switch to economy when the phone's battery runs low. */
     private String phoneSaverSummary() {
         int threshold = prefs.getInt("phone-saver", 0);
-        return threshold == 0 ? "Troca automática para economia desligada"
-                : "Economia nos dois rádios abaixo de " + threshold + "%" + (mesh != null && mesh.phoneSaverActive() ? " · ativa agora" : "");
+        return threshold == 0 ? getString(R.string.app_saver_off)
+                : getString(mesh != null && mesh.phoneSaverActive() ? R.string.app_saver_below_active : R.string.app_saver_below, threshold);
     }
 
     private String appVersion() {
@@ -14665,7 +14588,7 @@ public final class MainActivity extends Activity {
     /** Icon, name and version of the app, a link to the project page and a note asking for support. */
     /** {@code toSupport}: opened from the support strip, the page scrolls to the Pix card. */
     private void aboutScreen(boolean toSupport) {
-        Screen screen = screen("Sobre o Mesh Unity");
+        Screen screen = screen(getString(R.string.app_about_title));
         LinearLayout body = screen.body;
         body.setGravity(Gravity.CENTER_HORIZONTAL);
         boolean glow = Build.VERSION.SDK_INT >= 28;
@@ -14679,7 +14602,7 @@ public final class MainActivity extends Activity {
         halo.setBackground(light);
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.mipmap.ic_launcher);
-        icon.setContentDescription("Ícone do Mesh Unity");
+        icon.setContentDescription(getString(R.string.app_icon_desc));
         FrameLayout.LayoutParams iconSize = new FrameLayout.LayoutParams(dp(132), dp(132), Gravity.CENTER);
         halo.addView(icon, iconSize);
         LinearLayout.LayoutParams haloSize = new LinearLayout.LayoutParams(dp(220), dp(220));
@@ -14690,16 +14613,16 @@ public final class MainActivity extends Activity {
         name.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
         name.setGravity(Gravity.CENTER);
         body.addView(name, new LinearLayout.LayoutParams(-1, -2));
-        TextView version = label("Versão " + appVersion(), 15, DIM, false);
+        TextView version = label(getString(R.string.app_version, appVersion()), 15, DIM, false);
         version.setGravity(Gravity.CENTER);
         version.setPadding(0, dp(2), 0, dp(28));
         body.addView(version, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView project = label("Página do Projeto", 16, ACCENT, true);
+        TextView project = label(getString(R.string.app_project_page), 16, ACCENT, true);
         project.setGravity(Gravity.CENTER);
         project.setPadding(dp(28), dp(14), dp(28), dp(14));
         project.setBackground(ripple(shape(PANEL, ACCENT, 28)));
-        project.setContentDescription("Página do Projeto, abre " + PROJECT_URL);
+        project.setContentDescription(getString(R.string.app_project_page_desc, PROJECT_URL));
         project.setFocusable(true);
         project.setOnClickListener(v -> openLink(PROJECT_URL));
         if (glow) neonGlow(project, dp(10));
@@ -14711,9 +14634,8 @@ public final class MainActivity extends Activity {
         support.setPadding(dp(18), dp(16), dp(18), dp(18));
         support.setBackground(shape(PANEL, ACCENT, 14));
         if (glow) neonGlow(support, dp(8));
-        support.addView(label("Apoie o Mesh Unity", 18, ACCENT, true));
-        TextView text = label("O Mesh Unity é gratuito, livre e sem anúncios. As doações pagam rádios para teste, antenas e horas "
-                + "de desenvolvimento.", 14, TEXT, false);
+        support.addView(label(getString(R.string.app_support_title), 18, ACCENT, true));
+        TextView text = label(getString(R.string.app_support_text), 14, TEXT, false);
         text.setPadding(0, dp(8), 0, 0);
         text.setLineSpacing(dp(2), 1f);
         support.addView(text);
@@ -14725,7 +14647,7 @@ public final class MainActivity extends Activity {
             if (body.getParent() instanceof ScrollView) ((ScrollView) body.getParent()).smoothScrollTo(0, Math.max(0, support.getTop() - dp(12)));
         });
 
-        TextView license = label("Software livre · GPL-3.0-only", 12, DIM, false);
+        TextView license = label(getString(R.string.app_license), 12, DIM, false);
         license.setGravity(Gravity.CENTER);
         body.addView(license, new LinearLayout.LayoutParams(-1, -2));
     }
@@ -14742,25 +14664,25 @@ public final class MainActivity extends Activity {
         catch (IOException e) { qr.setVisibility(View.GONE); }
         qr.setBackgroundColor(0xffffffff);
         qr.setPadding(dp(4), dp(4), dp(4), dp(4));
-        qr.setContentDescription("QR Code Pix do Mesh Unity. Toque para ampliar");
+        qr.setContentDescription(getString(R.string.app_pix_qr_desc_tap));
         qr.setOnClickListener(v -> pixQrFull(code));
         box.addView(qr, new LinearLayout.LayoutParams(dp(112), dp(112)));
         LinearLayout side = column();
         side.setPadding(dp(12), 0, 0, 0);
         side.addView(label("Pix", 16, TEXT, true));
-        TextView free = label("Qualquer valor, sem taxa", 12, DIM, false);
+        TextView free = label(getString(R.string.app_pix_any_amount), 12, DIM, false);
         free.setSingleLine(true);
         side.addView(free);
-        side.addView(action("Copiar chave Pix", true, () -> {
+        side.addView(action(getString(R.string.app_pix_copy_key), true, () -> {
             getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Chave Pix", Pix.KEY));
-            say("Chave Pix copiada");
+            say(getString(R.string.app_pix_key_copied));
         }), new LinearLayout.LayoutParams(-1, -2));
         box.addView(side, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout.LayoutParams boxSize = new LinearLayout.LayoutParams(-1, -2);
         boxSize.setMargins(0, dp(12), 0, 0);
         card.addView(box, boxSize);
 
-        TextView bank = label("Pagar no app do meu banco ›", 14, ACCENT, true);
+        TextView bank = label(getString(R.string.app_pix_pay_in_bank), 14, ACCENT, true);
         bank.setGravity(Gravity.CENTER);
         bank.setPadding(0, dp(12), 0, dp(8));
         bank.setFocusable(true);
@@ -14768,14 +14690,13 @@ public final class MainActivity extends Activity {
         bank.setOnClickListener(v -> pixBankChooser(code));
         card.addView(bank, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView key = label("Chave aleatória · " + Pix.KEY, 11, DIM, false);
+        TextView key = label(getString(R.string.app_pix_random_key, Pix.KEY), 11, DIM, false);
         key.setGravity(Gravity.CENTER);
         key.setSingleLine(true);
         key.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         key.setTextIsSelectable(true);
         card.addView(key, new LinearLayout.LayoutParams(-1, -2));
-        TextView fine = label("Cole no app do seu banco, na área Pix, e escolha o valor. Confira o nome do recebedor antes de "
-                + "confirmar. Nenhuma função do app fica bloqueada.", 11, DIM, false);
+        TextView fine = label(getString(R.string.app_pix_fine_print), 11, DIM, false);
         fine.setPadding(0, dp(8), 0, 0);
         card.addView(fine);
     }
@@ -14788,17 +14709,17 @@ public final class MainActivity extends Activity {
         for (String[] bank : Pix.BANKS) if (pm.getLaunchIntentForPackage(bank[0]) != null) found.add(bank);
         String[] names = new String[found.size() + 1];
         for (int i = 0; i < found.size(); i++) names[i] = found.get(i)[1];
-        names[found.size()] = "Outro app (compartilhar código)";
-        new FitDialog(this).setTitle("Pagar com qual banco?")
+        names[found.size()] = getString(R.string.app_pix_other_app);
+        new FitDialog(this).setTitle(getString(R.string.app_pix_which_bank))
                 .setItems(names, (d, which) -> {
-                    if (which == found.size()) { share("Pix copia e cola · Mesh Unity", code); return; }
+                    if (which == found.size()) { share(getString(R.string.app_pix_share_title), code); return; }
                     Intent open = pm.getLaunchIntentForPackage(found.get(which)[0]);
-                    if (open == null) { say("App do banco indisponível"); return; }
+                    if (open == null) { say(getString(R.string.app_pix_bank_unavailable)); return; }
                     startActivity(open);
-                    Toast.makeText(this, "Código Pix copiado. Abra a área Pix e cole o código", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, getString(R.string.app_pix_code_copied_open), Toast.LENGTH_LONG).show();
                 })
-                .setNegativeButton("Cancelar", null).show();
-        say(found.isEmpty() ? "Código Pix copiado. Nenhum banco conhecido instalado" : "Código Pix copiado");
+                .setNegativeButton(getString(R.string.action_cancel), null).show();
+        say(getString(found.isEmpty() ? R.string.app_pix_code_copied_no_bank : R.string.app_pix_code_copied));
     }
 
     /** The Pix QR code in a large dialog, for someone else to scan with their bank app. */
@@ -14808,11 +14729,11 @@ public final class MainActivity extends Activity {
             image.setImageBitmap(QrCodes.render(code, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.Q));
             image.setBackgroundColor(0xffffffff);
             image.setAdjustViewBounds(true);
-            image.setContentDescription("QR Code Pix do Mesh Unity");
+            image.setContentDescription(getString(R.string.app_pix_qr_desc));
             LinearLayout fields = column();
             fields.setPadding(dp(16), dp(8), dp(16), dp(8));
             fields.addView(image, new LinearLayout.LayoutParams(-1, -2));
-            new FitDialog(this).setTitle("Pix · Mesh Unity").setView(fields).setNegativeButton("Fechar", null).show();
+            new FitDialog(this).setTitle("Pix · Mesh Unity").setView(fields).setNegativeButton(getString(R.string.action_close), null).show();
         } catch (IOException e) { say(e.getMessage()); }
     }
 
@@ -14826,30 +14747,29 @@ public final class MainActivity extends Activity {
 
     private void openLink(String url) {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
-        catch (android.content.ActivityNotFoundException none) { say("Nenhum navegador encontrado para abrir " + url); }
+        catch (android.content.ActivityNotFoundException none) { say(getString(R.string.app_no_browser, url)); }
     }
 
     private void phoneSaverScreen() {
-        Screen screen = screen("Bateria do celular");
-        LinearLayout box = section(screen, "Troca automática de perfil");
-        box.addView(label("Quando a bateria do celular cai abaixo do limite e ele não está carregando, os dois rádios passam a usar o perfil "
-                + "Economia no lado do app (desconexão com malha quieta, reconexão espaçada, Bluetooth de baixo consumo). Cada rádio volta ao seu "
-                + "perfil ao carregar ou 10 pontos acima do limite. A configuração gravada no rádio não muda.", 12, DIM, false));
+        Screen screen = screen(getString(R.string.app_phone_battery));
+        LinearLayout box = section(screen, getString(R.string.app_saver_section));
+        box.addView(label(getString(R.string.app_saver_explain), 12, DIM, false));
         int[] limits = {0, 10, 15, 20, 30};
-        String[] names = {"Desligada", "Abaixo de 10%", "Abaixo de 15%", "Abaixo de 20%", "Abaixo de 30%"};
+        String[] names = {getString(R.string.app_off_f), getString(R.string.app_below_percent, 10), getString(R.string.app_below_percent, 15),
+                getString(R.string.app_below_percent, 20), getString(R.string.app_below_percent, 30)};
         int current = 0;
         for (int i = 0; i < limits.length; i++) if (limits[i] == prefs.getInt("phone-saver", 0)) current = i;
-        android.widget.Spinner choice = spinner("Limite da bateria do celular", names, current);
+        android.widget.Spinner choice = spinner(getString(R.string.app_saver_limit), names, current);
         box.addView(choice);
         if (mesh != null) {
             int phone = mesh.phoneBattery();
-            if (phone >= 0) box.addView(label("Celular agora · " + phone + "%" + (mesh.phoneSaverActive() ? " · Economia em uso" : ""), 13, TEXT, false));
+            if (phone >= 0) box.addView(label(getString(mesh.phoneSaverActive() ? R.string.app_phone_now_saver : R.string.app_phone_now, phone), 13, TEXT, false));
         }
         Sync sync = new Sync(null).bind(() -> limits[choice.getSelectedItemPosition()], r -> prefs.getInt("phone-saver", 0));
         applyButton(box, screen, sync::inSync, apply -> {
             prefs.edit().putInt("phone-saver", limits[choice.getSelectedItemPosition()]).apply();
             if (mesh != null) mesh.powerSettingsChanged();
-            say(limits[choice.getSelectedItemPosition()] == 0 ? "Troca automática desligada" : "Troca automática salva");
+            say(getString(limits[choice.getSelectedItemPosition()] == 0 ? R.string.app_saver_switch_off : R.string.app_saver_switch_saved));
             apply.saved();
         });
     }
@@ -14895,12 +14815,10 @@ public final class MainActivity extends Activity {
     }
 
     private void askFilesAccess() {
-        new FitDialog(this).setTitle("Guardar os dados no celular")
-                .setMessage("O Mesh Unity mantém uma cópia das configurações, conversas, grupos, rádios conectados e codecs "
-                        + "na pasta MeshUnity da memória interna. Assim nada se perde ao atualizar ou reinstalar o app.\n\n"
-                        + "Na tela a seguir, ligue \"Permitir acesso para gerenciar todos os arquivos\" e volte.")
-                .setPositiveButton("Abrir", (d, i) -> openFilesAccess())
-                .setNegativeButton("Agora não", (d, i) -> nextStartupStep()).show();
+        new FitDialog(this).setTitle(getString(R.string.app_files_title))
+                .setMessage(getString(R.string.app_files_message))
+                .setPositiveButton(getString(R.string.action_open), (d, i) -> openFilesAccess())
+                .setNegativeButton(getString(R.string.action_not_now), (d, i) -> nextStartupStep()).show();
     }
 
     private void openFilesAccess() {
@@ -14913,7 +14831,7 @@ public final class MainActivity extends Activity {
             startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName())));
         } catch (RuntimeException unavailable) {
             try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); }
-            catch (RuntimeException none) { awaitingFilesAccess = false; say("Abra Configurações › Apps › Mesh Unity › Arquivos"); }
+            catch (RuntimeException none) { awaitingFilesAccess = false; say(getString(R.string.app_open_settings_files)); }
         }
     }
 
@@ -14937,23 +14855,23 @@ public final class MainActivity extends Activity {
             prefs.edit().putBoolean(Mirror.DECIDED, true).apply();
             return;
         }
-        String origin = "Cópia de " + shortDate(info.time) + (info.versionName.isEmpty() ? "" : " · versão " + info.versionName);
+        String origin = info.versionName.isEmpty() ? getString(R.string.app_copy_of, shortDate(info.time))
+                : getString(R.string.app_copy_of_version, shortDate(info.time), info.versionName);
         if (info.schema > Store.VERSION) {
-            new FitDialog(this).setTitle("Dados de uma versão mais nova")
-                    .setMessage(origin + ".\n\nEsses dados vêm de uma versão mais nova do Mesh Unity e não podem ser abertos por esta. "
-                            + "Instale a versão mais nova para recuperá-los.")
-                    .setPositiveButton("Agora não", null)
-                    .setNegativeButton("Descartar a cópia", (d, i) -> prefs.edit().putBoolean(Mirror.DECIDED, true).apply()).show();
+            new FitDialog(this).setTitle(getString(R.string.app_newer_data_title))
+                    .setMessage(getString(R.string.app_newer_data_message, origin))
+                    .setPositiveButton(getString(R.string.action_not_now), null)
+                    .setNegativeButton(getString(R.string.app_discard_copy), (d, i) -> prefs.edit().putBoolean(Mirror.DECIDED, true).apply()).show();
             return;
         }
         if (pristine) {
             restoreMirror(origin);
             return;
         }
-        new FitDialog(this).setTitle("Dados anteriores encontrados")
-                .setMessage(origin + ", na pasta MeshUnity.\n\nRestaurar substitui as conversas, contatos e ajustes atuais por essa cópia.")
-                .setPositiveButton("Restaurar", (d, i) -> restoreMirror(origin))
-                .setNegativeButton("Manter os atuais", (d, i) -> {
+        new FitDialog(this).setTitle(getString(R.string.app_previous_data_title))
+                .setMessage(getString(R.string.app_previous_data_message, origin))
+                .setPositiveButton(getString(R.string.app_restore), (d, i) -> restoreMirror(origin))
+                .setNegativeButton(getString(R.string.app_keep_current), (d, i) -> {
                     prefs.edit().putBoolean(Mirror.DECIDED, true).apply();
                     if (mesh != null) mesh.saveMirror();
                 }).show();
@@ -14961,13 +14879,13 @@ public final class MainActivity extends Activity {
 
     /** Stages the copy and restarts the app; MeshApp puts it in place before the database opens. */
     private void restoreMirror(String origin) {
-        say("Restaurando os dados · " + origin);
+        say(getString(R.string.app_restoring, origin));
         tasks.execute(() -> {
             try {
                 Mirror.stage(this);
                 runOnUiThread(this::restartApp);
             } catch (IOException | RuntimeException failed) {
-                runOnUiThread(() -> say("Não foi possível restaurar: " + failed.getMessage()));
+                runOnUiThread(() -> say(getString(R.string.app_restore_failed, failed.getMessage())));
             }
         });
     }
@@ -14985,25 +14903,23 @@ public final class MainActivity extends Activity {
     }
 
     private void storageScreen() {
-        Screen screen = screen("Dados no celular");
-        LinearLayout box = section(screen, "Cópia automática");
+        Screen screen = screen(getString(R.string.app_phone_data));
+        LinearLayout box = section(screen, getString(R.string.app_auto_copy));
         boolean access = Mirror.canAccess(this);
-        box.addView(label("Pasta: " + Mirror.root().getPath(), 13, DIM, false));
-        box.addView(label(access ? "✓  Acesso ao armazenamento concedido" : "✗  Sem acesso ao armazenamento · a cópia está parada",
+        box.addView(label(getString(R.string.app_folder, Mirror.root().getPath()), 13, DIM, false));
+        box.addView(label(access ? "✓  " + getString(R.string.app_storage_granted) : "✗  " + getString(R.string.app_storage_denied),
                 14, access ? TEXT : RECORDING, false));
         long saved = prefs.getLong("mirror-saved", 0), restored = prefs.getLong("mirror-restored", 0);
-        box.addView(label(saved > 0 ? "Última cópia · " + shortDate(saved) : "Nenhuma cópia feita ainda", 14, TEXT, false));
-        if (restored > 0) box.addView(label("Dados restaurados em " + shortDate(restored), 13, DIM, false));
+        box.addView(label(saved > 0 ? getString(R.string.app_last_copy, shortDate(saved)) : getString(R.string.app_no_copy_yet), 14, TEXT, false));
+        if (restored > 0) box.addView(label(getString(R.string.app_restored_on, shortDate(restored)), 13, DIM, false));
         String error = prefs.getString("mirror-error", "");
-        if (!error.isEmpty()) box.addView(label("Último erro · " + error, 13, RECORDING, false));
-        box.addView(label("A cópia inclui banco de dados, ajustes, rádios conectados e codecs de voz. Ela é atualizada alguns "
-                + "segundos depois de cada alteração e não é apagada quando o app é desinstalado. Codecs que uma versão nova não "
-                + "consiga abrir são descartados da cópia.", 12, DIM, false));
-        if (!access) addOption(box, action("Permitir acesso", true, () -> { screen.dialog.dismiss(); openFilesAccess(); }));
-        else addOption(box, action("Copiar agora", true, () -> {
+        if (!error.isEmpty()) box.addView(label(getString(R.string.app_last_error, error), 13, RECORDING, false));
+        box.addView(label(getString(R.string.app_copy_explain), 12, DIM, false));
+        if (!access) addOption(box, action(getString(R.string.app_allow_access), true, () -> { screen.dialog.dismiss(); openFilesAccess(); }));
+        else addOption(box, action(getString(R.string.app_copy_now), true, () -> {
             if (!prefs.getBoolean(Mirror.DECIDED, false)) { checkMirror(); return; }
             if (mesh != null) mesh.saveMirror();
-            say("Cópia em andamento");
+            say(getString(R.string.app_copy_in_progress));
         }));
     }
 
@@ -15027,7 +14943,7 @@ public final class MainActivity extends Activity {
         boolean exempt = unrestricted();
         boolean files = Mirror.canAccess(this);
         if (missing.isEmpty() && exempt && (files || !fromSettings && prefs.getBoolean("asked-files", false))) {
-            if (fromSettings) say("Todas as permissões já foram concedidas");
+            if (fromSettings) say(getString(R.string.app_all_permissions_granted));
             checkMirror();
             return;
         }
@@ -15042,81 +14958,74 @@ public final class MainActivity extends Activity {
             nextStartupStep();
             return;
         }
-        AlertDialog.Builder dialog = new FitDialog(this).setTitle("Permissões do Mesh Unity")
-                .setMessage("Para funcionar por completo, o app precisa de:\n\n"
-                        + "• Bluetooth — encontrar e conectar os rádios e reconectar quando eles voltam\n"
-                        + "• Localização — mapa, sua posição e o GPS do celular enviado à malha\n"
-                        + "• Microfone — mensagens de voz\n"
-                        + "• Notificações — novas mensagens e alertas de bateria\n"
-                        + "• Armazenamento — cópia dos dados na pasta MeshUnity, que sobrevive à reinstalação\n"
-                        + "• Execução contínua — manter a conexão com o rádio em segundo plano\n\n"
-                        + "O Android vai pedir cada uma a seguir. Você pode mudar depois em Ajustes › Aplicativo › Permissões.")
-                .setPositiveButton("Continuar", (d, i) -> requestPermissions(missing.toArray(new String[0]), STARTUP_PERMISSIONS))
-                .setNegativeButton("Agora não", null);
-        if (!fromSettings) dialog.setNeutralButton("Não perguntar de novo", (d, i) -> prefs.edit().putBoolean("permissions-quiet", true).apply());
+        AlertDialog.Builder dialog = new FitDialog(this).setTitle(getString(R.string.app_permissions_title))
+                .setMessage(getString(R.string.app_permissions_message))
+                .setPositiveButton(getString(R.string.action_continue), (d, i) -> requestPermissions(missing.toArray(new String[0]), STARTUP_PERMISSIONS))
+                .setNegativeButton(getString(R.string.action_not_now), null);
+        if (!fromSettings) dialog.setNeutralButton(getString(R.string.app_dont_ask_again), (d, i) -> prefs.edit().putBoolean("permissions-quiet", true).apply());
         dialog.show();
     }
 
     private void permissionsScreen() {
-        Screen screen = screen("Permissões");
-        LinearLayout list = section(screen, "Situação");
+        Screen screen = screen(getString(R.string.app_permissions));
+        LinearLayout list = section(screen, getString(R.string.app_status));
         String[][] items = {
-                {Build.VERSION.SDK_INT >= 31 ? Manifest.permission.BLUETOOTH_CONNECT : Manifest.permission.ACCESS_FINE_LOCATION, "Bluetooth", "Conectar aos rádios"},
-                {Build.VERSION.SDK_INT >= 31 ? Manifest.permission.BLUETOOTH_SCAN : Manifest.permission.ACCESS_FINE_LOCATION, "Busca Bluetooth", "Encontrar rádios e perceber quando voltam"},
-                {Manifest.permission.ACCESS_FINE_LOCATION, "Localização precisa", "Mapa e GPS do celular para a malha"},
-                {Manifest.permission.RECORD_AUDIO, "Microfone", "Mensagens de voz"},
-                {Build.VERSION.SDK_INT >= 33 ? Manifest.permission.POST_NOTIFICATIONS : null, "Notificações", "Mensagens e alertas de bateria"}};
+                {Build.VERSION.SDK_INT >= 31 ? Manifest.permission.BLUETOOTH_CONNECT : Manifest.permission.ACCESS_FINE_LOCATION, "Bluetooth", getString(R.string.app_perm_connect_radios)},
+                {Build.VERSION.SDK_INT >= 31 ? Manifest.permission.BLUETOOTH_SCAN : Manifest.permission.ACCESS_FINE_LOCATION, getString(R.string.app_perm_bt_scan), getString(R.string.app_perm_bt_scan_summary)},
+                {Manifest.permission.ACCESS_FINE_LOCATION, getString(R.string.app_perm_location), getString(R.string.app_perm_location_summary)},
+                {Manifest.permission.RECORD_AUDIO, getString(R.string.app_perm_mic), getString(R.string.app_perm_mic_summary)},
+                {Build.VERSION.SDK_INT >= 33 ? Manifest.permission.POST_NOTIFICATIONS : null, getString(R.string.app_notifications), getString(R.string.app_perm_notify_summary)}};
         for (String[] item : items) {
             boolean granted = item[0] == null || checkSelfPermission(item[0]) == PackageManager.PERMISSION_GRANTED;
             list.addView(label((granted ? "✓  " : "✗  ") + item[1] + " · " + item[2], 14, granted ? TEXT : RECORDING, false));
         }
         boolean exempt = unrestricted();
-        list.addView(label((exempt ? "✓  " : "✗  ") + "Execução contínua · manter a conexão em segundo plano", 14, exempt ? TEXT : RECORDING, false));
+        list.addView(label((exempt ? "✓  " : "✗  ") + getString(R.string.app_perm_unrestricted), 14, exempt ? TEXT : RECORDING, false));
         boolean files = Mirror.canAccess(this);
-        list.addView(label((files ? "✓  " : "✗  ") + "Armazenamento · cópia dos dados na pasta MeshUnity", 14, files ? TEXT : RECORDING, false));
-        if (!files) addOption(list, action("Permitir acesso aos arquivos", false, () -> { screen.dialog.dismiss(); openFilesAccess(); }));
-        addOption(list, action("Pedir as permissões que faltam", true, () -> { screen.dialog.dismiss(); askStartupPermissions(true); }));
-        if (!exempt) addOption(list, action("Permitir execução contínua", false, this::requestUnrestricted));
-        addOption(list, action("Abrir as permissões do app no Android", false, () -> {
+        list.addView(label((files ? "✓  " : "✗  ") + getString(R.string.app_perm_storage), 14, files ? TEXT : RECORDING, false));
+        if (!files) addOption(list, action(getString(R.string.app_allow_files_access), false, () -> { screen.dialog.dismiss(); openFilesAccess(); }));
+        addOption(list, action(getString(R.string.app_ask_missing_permissions), true, () -> { screen.dialog.dismiss(); askStartupPermissions(true); }));
+        if (!exempt) addOption(list, action(getString(R.string.app_allow_unrestricted), false, this::requestUnrestricted));
+        addOption(list, action(getString(R.string.app_open_android_permissions), false, () -> {
             try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
-            catch (RuntimeException unavailable) { say("Abra Configurações › Apps › Mesh Unity"); }
+            catch (RuntimeException unavailable) { say(getString(R.string.app_open_settings_app)); }
         }));
-        list.addView(label("Se o Android não mostrar mais o pedido (duas recusas), libere pela tela de permissões do app.", 12, DIM, false));
+        list.addView(label(getString(R.string.app_permissions_denied_twice), 12, DIM, false));
     }
 
     // ---- Backup by category ----
 
     private static final String[] BACKUP_KEYS = {BackupJson.SETTINGS, BackupJson.PRESETS_MT, BackupJson.PRESETS_MC, BackupJson.CONTACTS, BackupJson.MESSAGES, BackupJson.GROUPS};
-    private static final String[] BACKUP_TITLES = {"Configurações do app", "Preset do rádio Meshtastic", "Preset do rádio MeshCore", "Lista de contatos",
-            "Conversas armazenadas", "Grupos vinculados"};
-    private static final String[] BACKUP_DETAILS = {"Tema, notificações, entrega, áudio, ponte e troca automática de perfil",
-            "Perfil de energia e Personalizado, bateria, posição, saltos, reconexão e a configuração anterior guardada",
-            "Perfil de energia e Personalizado, bateria, posição, reconexão e a configuração anterior guardada",
-            "Nomes, apelidos, favoritos e chaves públicas", "Textos e áudios de todas as conversas",
-            "Grupos fechados e grupos com recibos: funções, membros e chaves de acesso (guarde o arquivo em local seguro)"};
+    private static final int[] BACKUP_TITLES = {R.string.app_backup_settings, R.string.app_backup_preset_mt, R.string.app_backup_preset_mc, R.string.app_backup_contacts,
+            R.string.app_backup_messages, R.string.app_backup_groups};
+    private static final int[] BACKUP_DETAILS = {R.string.app_backup_settings_detail,
+            R.string.app_backup_preset_mt_detail,
+            R.string.app_backup_preset_mc_detail,
+            R.string.app_backup_contacts_detail, R.string.app_backup_messages_detail,
+            R.string.app_backup_groups_detail};
     private java.util.Set<String> backupChoice = new java.util.HashSet<>();
 
     private void backupScreen() {
-        Screen screen = screen("Fazer backup");
-        LinearLayout box = section(screen, "O que entra no arquivo");
+        Screen screen = screen(getString(R.string.app_backup));
+        LinearLayout box = section(screen, getString(R.string.app_backup_what));
         List<CheckBox> boxes = new ArrayList<>();
         for (int i = 0; i < BACKUP_KEYS.length; i++) {
             Wire.Network radioKey = BACKUP_KEYS[i].equals(BackupJson.PRESETS_MT) ? Wire.Network.MESHTASTIC
                     : BACKUP_KEYS[i].equals(BackupJson.PRESETS_MC) ? Wire.Network.MESHCORE : null;
             // A radio's preset is offered only for a radio this phone has used; with both, the user picks one or both.
             if (radioKey != null && !radioUsed(radioKey)) { boxes.add(check("", false)); continue; }
-            CheckBox item = check(BACKUP_TITLES[i], true);
+            CheckBox item = check(getString(BACKUP_TITLES[i]), true);
             box.addView(item);
-            TextView detail = label(BACKUP_DETAILS[i], 12, DIM, false);
+            TextView detail = label(getString(BACKUP_DETAILS[i]), 12, DIM, false);
             detail.setPadding(dp(32), 0, 0, dp(6));
             box.addView(detail);
             boxes.add(item);
         }
-        box.addView(label("Endereços dos rádios pareados e chaves privadas dos rádios nunca entram no backup.", 12, DIM, false));
-        addOption(box, action("Exportar", true, () -> {
+        box.addView(label(getString(R.string.app_backup_never), 12, DIM, false));
+        addOption(box, action(getString(R.string.map_export), true, () -> {
             backupChoice = new java.util.HashSet<>();
             for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked()) backupChoice.add(BACKUP_KEYS[i]);
-            if (backupChoice.isEmpty()) { say("Escolha pelo menos uma categoria"); return; }
+            if (backupChoice.isEmpty()) { say(getString(R.string.app_choose_one_category)); return; }
             screen.dialog.dismiss();
             String day = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE)
@@ -15138,11 +15047,11 @@ public final class MainActivity extends Activity {
         tasks.execute(() -> {
             try (Store database = new Store(getApplicationContext());
                  OutputStream output = getContentResolver().openOutputStream(uri)) {
-                if (output == null) throw new IOException("Destino indisponível");
+                if (output == null) throw new IOException(getString(R.string.app_destination_unavailable));
                 try (JsonWriter json = new JsonWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
                     BackupJson.export(database, prefs, json, chosen);
                 }
-                runOnUiThread(() -> say("Backup salvo · " + chosen.size() + (chosen.size() == 1 ? " categoria" : " categorias")));
+                runOnUiThread(() -> say(getResources().getQuantityString(R.plurals.app_backup_saved, chosen.size(), chosen.size())));
             } catch (IOException | RuntimeException e) { runOnUiThread(() -> say(e.getMessage())); }
         });
     }
@@ -15151,7 +15060,7 @@ public final class MainActivity extends Activity {
     private void restoreBackup(Uri uri) {
         tasks.execute(() -> {
             try (java.io.InputStream source = getContentResolver().openInputStream(uri)) {
-                if (source == null) throw new IOException("Backup indisponível");
+                if (source == null) throw new IOException(getString(R.string.app_backup_unavailable));
                 java.util.Set<String> present = BackupJson.sections(source);
                 runOnUiThread(() -> { if (!isDestroyed()) pickRestore(uri, present); });
             } catch (IOException | RuntimeException e) {
@@ -15163,13 +15072,13 @@ public final class MainActivity extends Activity {
     private void pickRestore(Uri uri, java.util.Set<String> present) {
         List<String> keys = new ArrayList<>();
         List<String> names = new ArrayList<>();
-        for (int i = 0; i < BACKUP_KEYS.length; i++) if (present.contains(BACKUP_KEYS[i])) { keys.add(BACKUP_KEYS[i]); names.add(BACKUP_TITLES[i]); }
-        if (keys.isEmpty()) { say("O arquivo não tem dados do Mesh Unity"); return; }
+        for (int i = 0; i < BACKUP_KEYS.length; i++) if (present.contains(BACKUP_KEYS[i])) { keys.add(BACKUP_KEYS[i]); names.add(getString(BACKUP_TITLES[i])); }
+        if (keys.isEmpty()) { say(getString(R.string.app_file_no_data)); return; }
         boolean[] checked = new boolean[keys.size()];
         java.util.Arrays.fill(checked, true);
-        new FitDialog(this).setTitle("Restaurar do backup")
+        new FitDialog(this).setTitle(getString(R.string.app_restore_from_backup))
                 .setMultiChoiceItems(names.toArray(new String[0]), checked, (d, which, on) -> checked[which] = on)
-                .setNegativeButton("Cancelar", null).setPositiveButton("Restaurar", (d, i) -> {
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.app_restore), (d, i) -> {
                     java.util.Set<String> wanted = new java.util.HashSet<>();
                     for (int k = 0; k < keys.size(); k++) if (checked[k]) wanted.add(keys.get(k));
                     if (!wanted.isEmpty()) runRestore(uri, wanted);
@@ -15181,16 +15090,16 @@ public final class MainActivity extends Activity {
         tasks.execute(() -> {
             try (Store database = new Store(getApplicationContext());
                  java.io.InputStream source = getContentResolver().openInputStream(uri)) {
-                if (source == null) throw new IOException("Backup indisponível");
+                if (source == null) throw new IOException(getString(R.string.app_backup_unavailable));
                 java.util.Map<String, Integer> counts = BackupJson.restore(database, prefs, source, wanted);
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     List<String> parts = new ArrayList<>();
                     for (int i = 0; i < BACKUP_KEYS.length; i++) {
                         Integer count = counts.get(BACKUP_KEYS[i]);
-                        if (count != null) parts.add(BACKUP_TITLES[i] + " (" + count + ")");
+                        if (count != null) parts.add(getString(BACKUP_TITLES[i]) + " (" + count + ")");
                     }
-                    say("Restaurado: " + String.join(", ", parts));
+                    say(getString(R.string.app_restored_list, String.join(", ", parts)));
                     if (mesh != null) mesh.powerSettingsChanged();
                     if (!theme.equals(prefs.getString("theme", "dark"))) recreate();
                     else { drawPage(); refresh(); }
@@ -15208,7 +15117,7 @@ public final class MainActivity extends Activity {
                     Uri.parse("package:" + getPackageName())));
         } catch (RuntimeException unavailable) {
             try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
-            catch (RuntimeException ignored) { say("Abra Configurações > Bateria e libere o Mesh Unity"); }
+            catch (RuntimeException ignored) { say(getString(R.string.app_open_battery_settings)); }
         }
     }
 
@@ -15221,17 +15130,17 @@ public final class MainActivity extends Activity {
 
     private int dp(float pixels) { return Math.round(pixels * getResources().getDisplayMetrics().density); }
 
-    private static int bounded(String text, int min, int max) {
+    private int bounded(String text, int min, int max) {
         try {
             int value = Integer.parseInt(text.trim());
             if (value >= min && value <= max) return value;
         } catch (NumberFormatException ignored) { }
-        throw new IllegalArgumentException("Informe um valor entre " + min + " e " + max);
+        throw new IllegalArgumentException(getString(R.string.app_value_between, min, max));
     }
 
     /** Shown right after the user confirms sending a voice clip or a picture, while it is encoded and queued. */
 
-    private void say(String text) { Toast.makeText(this, text == null ? "Operação indisponível" : text, Toast.LENGTH_SHORT).show(); }
+    private void say(String text) { Toast.makeText(this, text == null ? getString(R.string.app_operation_unavailable) : text, Toast.LENGTH_SHORT).show(); }
 
     /** A horizontal row; buttons side by side stack when they would not fit on one line each (see FitRow). */
     private LinearLayout row() { return new FitRow(this); }
@@ -15381,7 +15290,7 @@ public final class MainActivity extends Activity {
             content = wrapper;
         }
         AlertDialog dialog = new FitDialog(this).setTitle(title).setView(content)
-                .setNegativeButton("Cancelar", null).setPositiveButton(submit, null).create();
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(submit, null).create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             try { save.run(); dialog.dismiss(); }

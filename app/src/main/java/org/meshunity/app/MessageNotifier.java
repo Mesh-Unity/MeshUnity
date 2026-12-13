@@ -74,9 +74,13 @@ final class MessageNotifier {
         prune(null);
         ArrayDeque<Notification.MessagingStyle.Message> lines = recent.computeIfAbsent(conversation, unused -> new ArrayDeque<>());
         Person sender = new Person.Builder().setName(author).setKey(chat.net.name() + ":" + chat.author).build();
-        lines.add(new Notification.MessagingStyle.Message(chat.audio != null ? (MeshService.IMAGE_LABEL.equals(chat.body) ? "🖼️ " : "🎤 ") + chat.body : RadioPackets.readable(chat.body), chat.time, sender));
+        lines.add(new Notification.MessagingStyle.Message(chat.audio == null ? RadioPackets.readable(chat.body)
+                : MeshService.IMAGE_LABEL.equals(chat.body) ? "🖼️ " + context.getString(R.string.media_image)
+                : chat.body.startsWith("Mensagem de voz") // chave interna
+                ? "🎤 " + context.getString(R.string.svc_notify_voice, chat.body.substring("Mensagem de voz".length())) // chave interna
+                : "🎤 " + chat.body, chat.time, sender));
         while (lines.size() > LINES) lines.poll();
-        Notification.MessagingStyle style = new Notification.MessagingStyle(new Person.Builder().setName("Você").build())
+        Notification.MessagingStyle style = new Notification.MessagingStyle(new Person.Builder().setName(context.getString(R.string.chat_you)).build())
                 .setConversationTitle(group ? title : null).setGroupConversation(group);
         for (Notification.MessagingStyle.Message line : lines) style.addMessage(line);
         Intent open = new Intent(context, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -89,7 +93,7 @@ final class MessageNotifier {
                 .setSmallIcon(R.drawable.ic_tab_chat).setStyle(style).setContentIntent(content).setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_MESSAGE).setShowWhen(true).setWhen(chat.time)
                 .setGroup(GROUP).setSortKey(String.format(java.util.Locale.ROOT, "%019d", Long.MAX_VALUE - chat.time))
-                .setSubText(mention ? chat.net.title + " · mencionou você" : chat.net.title).build();
+                .setSubText(mention ? context.getString(R.string.svc_notify_mentioned, chat.net.title) : chat.net.title).build();
         titles.put(conversation, group ? title : author);
         manager.notify(conversation, 2, notification);
         summary(conversation);
@@ -136,10 +140,11 @@ final class MessageNotifier {
         for (Map.Entry<String, ArrayDeque<Notification.MessagingStyle.Message>> entry : conversations) {
             messages += entry.getValue().size();
             Notification.MessagingStyle.Message newest = entry.getValue().peekLast();
-            inbox.addLine(titles.getOrDefault(entry.getKey(), "Conversa") + ": " + (newest == null ? "" : newest.getText()));
+            inbox.addLine(titles.getOrDefault(entry.getKey(), context.getString(R.string.chat_conversation)) + ": " + (newest == null ? "" : newest.getText()));
         }
-        String text = messages + (messages == 1 ? " mensagem" : " mensagens") + " de " + conversations.size()
-                + (conversations.size() == 1 ? " conversa" : " conversas");
+        String text = context.getString(R.string.svc_notify_summary,
+                context.getResources().getQuantityString(R.plurals.svc_notify_messages, messages, messages),
+                context.getResources().getQuantityString(R.plurals.svc_notify_conversations, conversations.size(), conversations.size()));
         inbox.setSummaryText(text);
         Intent open = new Intent(context, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent content = PendingIntent.getActivity(context, 3, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);

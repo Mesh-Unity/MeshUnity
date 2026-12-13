@@ -18,7 +18,6 @@ import java.io.InputStream;
 final class ImagePrep {
     /** Sizes offered: longest side in pixels and the most bytes of WebP. */
     static final int[][] SIZES = {{120, 1000}, {160, 1800}, {240, 3400}};
-    static final String[] SIZE_NAMES = {"Leve", "Normal", "Detalhada"};
 
     /** Reads a picked picture at most about 1600 px wide, turned upright from its EXIF orientation. */
     static Bitmap load(Context context, Uri uri) throws IOException {

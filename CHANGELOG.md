@@ -2,6 +2,14 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 101
+
+- **Tradução, etapa 1c:** Ajustes (aba Aplicativo, ajustes de cada rádio, LoRa, canais, segurança, avisos no dispositivo, administração, posição e GPS, energia, bateria, tempo de ar, sons, entrega, voz, ponte e gateway), a aba Conexões, o assistente inicial, o PIN, as notificações e as mensagens do serviço de rádio já têm inglês e espanhol.
+  - Os canais de notificação do Android trocam de nome junto com o idioma do app.
+  - A palavra que se digita para confirmar a restauração de fábrica do MeshCore segue o idioma: RESTAURAR em português e espanhol, RESET em inglês.
+  - Datas em Contatos e no caminho das mensagens seguem o idioma escolhido, e os tamanhos de imagem (Leve, Normal, Detalhada) também foram traduzidos.
+  - Ainda em português: nomes de regiões e presets LoRa, perfis de energia, Pix, grupos fechados e alguns textos de estado da conexão. Eles ficam para a etapa 1d; até lá, English e Español seguem marcados como "(parcial)".
+
 ## Build 100
 
 - **Aviso de nova versão e atualização pelo próprio app.** O app confere no GitHub, no máximo a cada 12 horas e só com internet, se saiu uma build nova. Quando sai, uma faixa fina aparece no topo da tela inicial: "⬇ Nova versão: Build N · Atualizar".

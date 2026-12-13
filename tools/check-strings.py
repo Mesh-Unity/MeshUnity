@@ -32,7 +32,7 @@ PROTOCOL_MARKS = ("// protocolo", "// chave interna")
 # Portuguese is the language of today's users: it must have every key. Other languages fall back to English.
 COMPLETE = {"pt"}
 
-PLACEHOLDER = re.compile(r"%(\d+\$)?[-#+ 0,(]*\d*(\.\d+)?[sdfxXc%]")
+PLACEHOLDER = re.compile(r"%(\d+\$)?[-#+0,(]*\d*(\.\d+)?[sdfxXc%]")
 LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"')
 PORTUGUESE = re.compile(r"[ãõçáéíóúâêôà]|\b(não|para|com|sem|uma?|do|da|dos|das|no|na|ao|à|toque|rádio|mensage[mn]s?|"
                         r"conversas?|enviar|enviada|recebida|ligad[oa]|desligad[oa]|aguard\w*|tentativa\w*|contato\w*)\b",

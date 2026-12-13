@@ -18,8 +18,13 @@ final class NotifyStyle {
     static final String DIRECT = "direct", GROUP = "group", ALERTS = "alerts";
     static final String[] TYPES = {DIRECT, GROUP, ALERTS};
 
-    static final String[] VIBE_NAMES = {"Sem vibração", "Padrão do sistema", "Curta", "Dupla", "Longa", "Pulsante", "Batimento", "SOS",
-            "Chamada", "Chamada longa"};
+    /** Names of the vibration patterns, in the order of VIBES. */
+    static String[] vibeNames(Context context) {
+        return new String[]{context.getString(R.string.svc_vibe_none), context.getString(R.string.svc_system_default),
+                context.getString(R.string.svc_vibe_short), context.getString(R.string.svc_vibe_double), context.getString(R.string.svc_vibe_long),
+                context.getString(R.string.svc_vibe_pulse), context.getString(R.string.svc_vibe_heartbeat), "SOS",
+                context.getString(R.string.svc_vibe_call), context.getString(R.string.svc_vibe_call_long)};
+    }
     /** Waveforms (off, on, off, on… in ms); null = no vibration (0) or the system default (1). New ones go at the end. */
     static final long[][] VIBES = {
             null, null,
@@ -38,14 +43,15 @@ final class NotifyStyle {
 
     private NotifyStyle() { }
 
-    static String title(String type) {
-        return type.equals(DIRECT) ? "Mensagens privadas" : type.equals(GROUP) ? "Mensagens de grupos" : "Bateria e conexão";
+    static String title(Context context, String type) {
+        return context.getString(type.equals(DIRECT) ? R.string.svc_channel_direct : type.equals(GROUP) ? R.string.svc_channel_group
+                : R.string.svc_channel_alerts);
     }
 
-    private static String description(String type) {
-        return type.equals(DIRECT) ? "Novas mensagens recebidas em conversas privadas"
-                : type.equals(GROUP) ? "Novas mensagens recebidas em grupos e canais"
-                : "Bateria dos rádios, limites de carga e conferência de configuração";
+    private static String description(Context context, String type) {
+        return context.getString(type.equals(DIRECT) ? R.string.svc_channel_direct_desc
+                : type.equals(GROUP) ? R.string.svc_channel_group_desc
+                : R.string.svc_channel_alerts_desc);
     }
 
     /** Channel id before any change; kept so existing installs keep their channel until the user edits it. */
@@ -60,11 +66,11 @@ final class NotifyStyle {
 
     static String sound(SharedPreferences prefs, String type) { return prefs.getString("notify-" + type + "-sound", DEFAULT); }
 
-    static String soundTitle(SharedPreferences prefs, String type) {
+    static String soundTitle(Context context, SharedPreferences prefs, String type) {
         String sound = sound(prefs, type);
-        if (sound.equals(SILENT)) return "Silencioso";
-        if (sound.equals(DEFAULT)) return "Padrão do sistema";
-        return prefs.getString("notify-" + type + "-sound-title", "Som escolhido");
+        if (sound.equals(SILENT)) return context.getString(R.string.svc_sound_silent);
+        if (sound.equals(DEFAULT)) return context.getString(R.string.svc_system_default);
+        return prefs.getString("notify-" + type + "-sound-title", context.getString(R.string.svc_sound_chosen));
     }
 
     static int vibe(SharedPreferences prefs, String type) {
@@ -89,11 +95,19 @@ final class NotifyStyle {
             changed(context, prefs, type);
             return channelId(prefs, type);
         }
-        if (existing != null) return id;
+        if (existing != null) {
+            // Same channel, new app language: Android lets the name and description change without recreating it.
+            if (!title(context, type).contentEquals(existing.getName())) {
+                existing.setName(title(context, type));
+                existing.setDescription(description(context, type));
+                manager.createNotificationChannel(existing);
+            }
+            return id;
+        }
         prefs.edit().putBoolean(fixed, true).apply();
-        NotificationChannel channel = new NotificationChannel(id, title(type),
+        NotificationChannel channel = new NotificationChannel(id, title(context, type),
                 high(prefs, type) ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT);
-        channel.setDescription(description(type));
+        channel.setDescription(description(context, type));
         String sound = sound(prefs, type);
         AudioAttributes audio = new AudioAttributes.Builder()
                 .setUsage(type.equals(ALERTS) ? AudioAttributes.USAGE_NOTIFICATION : AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)

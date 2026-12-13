@@ -33,7 +33,7 @@ Cada parte vira uma build com release, como de costume. O português precisa fic
 ### 1b · Telas principais (Build 100, feita)
 Conversas (lista, conversa, rodapés, menus, reações, seleção), Contatos e Mapa, com a tabela `StateText` que traduz na tela os estados de mensagem gravados no banco.
 
-### 1c · Ajustes, Conexões e avisos (1 a 2 builds)
+### 1c · Ajustes, Conexões, avisos e notificações (Build 101, feita)
 Todas as páginas de Ajustes, Conexões e pareamento, Sobre e apoio (faixa e cartão Pix), diálogos, avisos (`say`), notificações (`MeshService`, `MessageNotifier`) e mensagens de erro.
 
 ### 1d · Restante (1 build)

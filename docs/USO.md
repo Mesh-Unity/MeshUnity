@@ -1,5 +1,9 @@
 # Guia de uso
 
+## Instalar e atualizar
+
+Cada build sai como release em [github.com/Mesh-Unity/MeshUnity/releases](https://github.com/Mesh-Unity/MeshUnity/releases), com o APK anexado. Para receber as builds novas sem procurar, use o [Obtainium](https://github.com/ImranR98/Obtainium): toque em **Add App**, cole `https://github.com/Mesh-Unity/MeshUnity` e toque em **Add**. Ele avisa quando sai uma build e instala por cima da atual. O README tem um selo que faz isso com um toque.
+
 ## Conectar e conversar
 
 1. Em **Rádios**, escolha **BLE**, **USB** ou **TCP** em cada cartão. Os rádios podem usar enlaces diferentes. USB usa Android Host/OTG com CDC-ACM ou CP210x. Em TCP, use um rádio com a interface habilitada ou um adaptador que preserve o enquadramento serial do protocolo. O rádio Meshtastic normalmente usa a porta 4403. A porta MeshCore depende do firmware ou da ponte.

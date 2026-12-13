@@ -6,6 +6,10 @@
   <a href="#português">Português</a>
 </p>
 
+<p align="center">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22org.meshunity.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FMesh-Unity%2FMeshUnity%22%2C%22author%22%3A%22Mesh-Unity%22%2C%22name%22%3A%22Mesh%20Unity%22%7D"><img src="docs/images/badge-obtainium.png" alt="Get it on Obtainium" height="48"></a>
+</p>
+
 ---
 
 ## English
@@ -58,6 +62,17 @@ The app is in Brazilian Portuguese. Radio names in the screenshots are blurred.
 1. Download the latest APK from [Releases](https://github.com/Mesh-Unity/MeshUnity/releases/latest).
 2. Open it on the phone and allow installing from that source when Android asks.
 3. Each build is a debug-signed APK. To update, install the new APK over the old one. If Android reports a signature conflict, export a backup, then uninstall the old version first.
+
+#### Automatic updates with Obtainium
+
+[Obtainium](https://github.com/ImranR98/Obtainium) installs apps straight from GitHub Releases and warns you when a new build comes out. Every new build of Mesh Unity is published as a release with the APK, so Obtainium always finds it.
+
+- **One tap:** on the phone, with Obtainium installed, tap the **Get it on Obtainium** badge at the top of this page and confirm.
+- **By hand:** in Obtainium, tap **Add App**, paste `https://github.com/Mesh-Unity/MeshUnity` and tap **Add**.
+
+Obtainium reads the version from the release tag (`build-93`) and matches it with the version shown by the app (`Build 93`), so it knows when you are up to date. If you already installed Mesh Unity by hand, Obtainium detects it and only offers newer builds.
+
+The APK is signed with this certificate (SHA-256), the same on every build: `ED:24:EE:77:E4:CA:A1:7B:2C:82:F0:86:2A:A6:65:EA:DB:A9:86:7E:86:40:5B:D5:12:61:C7:53:8C:D2:09:04`
 
 ### Requirements
 
@@ -116,6 +131,17 @@ As capturas estão na [seção em inglês](#screenshots). O app é em português
 1. Baixe o APK mais recente em [Releases](https://github.com/Mesh-Unity/MeshUnity/releases/latest).
 2. Abra no celular e autorize a instalação dessa origem quando o Android pedir.
 3. Cada build é um APK assinado com chave de depuração. Para atualizar, instale o APK novo por cima do antigo. Se o Android acusar conflito de assinatura, exporte um backup e desinstale a versão antiga antes.
+
+#### Atualização automática com o Obtainium
+
+O [Obtainium](https://github.com/ImranR98/Obtainium) instala apps direto dos Releases do GitHub e avisa quando sai uma build nova. Cada nova build do Mesh Unity é publicada como release com o APK, então o Obtainium sempre a encontra.
+
+- **Com um toque:** no celular, com o Obtainium instalado, toque no selo **Get it on Obtainium** no topo desta página e confirme.
+- **Manualmente:** no Obtainium, toque em **Add App**, cole `https://github.com/Mesh-Unity/MeshUnity` e toque em **Add**.
+
+O Obtainium lê a versão na tag do release (`build-93`) e a compara com a versão mostrada pelo app (`Build 93`), então sabe quando você está em dia. Se você já instalou o Mesh Unity à mão, o Obtainium o reconhece e só oferece builds mais novas.
+
+O APK é assinado com este certificado (SHA-256), o mesmo em todas as builds: `ED:24:EE:77:E4:CA:A1:7B:2C:82:F0:86:2A:A6:65:EA:DB:A9:86:7E:86:40:5B:D5:12:61:C7:53:8C:D2:09:04`
 
 ### Requisitos
 

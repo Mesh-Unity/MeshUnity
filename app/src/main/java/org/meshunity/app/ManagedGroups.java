@@ -427,6 +427,16 @@ final class ManagedGroups {
             byte[] data = body(packet, credential);
             if (canEditMeta(group, sender) && applyMeta(group, data)) broadcastMeta(radio, group, data);
             control(radio, group, sender, signed(ACK, packet.id, group.id, new byte[0], credential));
+        } else if (packet.type == REACT) {
+            // A member's reaction: kept here and passed on to the others. The author is the member who signed it.
+            byte[] data = body(packet, credential);
+            String emoji = GroupPacket.reactionEmoji(group.net, data);
+            if (emoji != null) {
+                byte[] own = GroupPacket.reaction(group.net, data, sender, emoji);
+                applyReaction(radio, group, own, sender, emoji);
+                forwardReaction(radio, group, sender, own);
+            }
+            control(radio, group, sender, signed(ACK, packet.id, group.id, new byte[0], credential));
         }
     }
 
@@ -494,6 +504,10 @@ final class ManagedGroups {
             receiveRoster(group, body(packet, group.secret));
         } else if (packet.type == META) {
             applyMeta(group, body(packet, group.secret));
+        } else if (packet.type == REACT) {
+            byte[] data = body(packet, group.secret);
+            String emoji = GroupPacket.reactionEmoji(group.net, data);
+            if (emoji != null) applyReaction(radio, group, data, GroupPacket.author(group.net, data, 8), emoji);
         } else if (packet.type == ACK) {
             body(packet, group.secret);
             stopJob(manageKey(packet.id), group.admin);
@@ -714,6 +728,42 @@ final class ManagedGroups {
             if (id != null) control(radio, group, recipient, signed(META, Reliable.id(), group.id,
                     GroupPacket.metaPin(group.net, id, pin.author, pin.excerpt), secret));
         }
+    }
+
+    // ---- Reactions ----------------------------------------------------------------------------------------------
+
+    /**
+     * Sends the own reaction to a group message (an empty emoji takes it back). A member sends it to the owner's
+     * radio, which confirms it and passes it on to the other members; the owner sends it to every member.
+     */
+    void react(RadioSession radio, Group requested, Store.Chat chat, String emoji) {
+        if (requested == null) throw new IllegalArgumentException("Grupo indisponível neste rádio");
+        Group group = activeHere(radio, requested);
+        byte[] message = messageId(group, chat.id);
+        if (message == null) throw new IllegalArgumentException("Esta mensagem não pertence ao grupo");
+        byte[] body = GroupPacket.reaction(group.net, message, radio.self, emoji);
+        if (group.administrator()) {
+            forwardReaction(radio, group, radio.self, body);
+            return;
+        }
+        byte[] id = Reliable.id();
+        queue(radio, group, group.admin, manageKey(id), signed(REACT, id, group.id, body, group.secret), Store.MANAGED_CONFIRM);
+    }
+
+    /** Passes a reaction on to every active member except the one who made it. */
+    private void forwardReaction(RadioSession radio, Group group, String author, byte[] body) {
+        for (String member : members(group, false)) {
+            if (member.equals(author) || keyChanged(group, member)) continue;
+            byte[] secret = memberSecret(group, member, false);
+            if (secret != null) control(radio, group, member, signed(REACT, Reliable.id(), group.id, body, secret));
+        }
+    }
+
+    /** Shows someone else's reaction on the message it points at, when that message is in this phone's history. */
+    private void applyReaction(RadioSession radio, Group group, byte[] body, String author, String emoji) {
+        if (author.equals(radio.self)) return;
+        String chatId = chatKey(group, Arrays.copyOf(body, 8));
+        if (store.chat(chatId) != null) store.putReaction(chatId, author, emoji, System.currentTimeMillis());
     }
 
     private Group requireAdmin(RadioSession radio, Group requested) {

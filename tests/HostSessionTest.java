@@ -106,6 +106,17 @@ final class HostSessionTest {
         check(sink.rssi == null && Float.valueOf(-6.5f).equals(sink.snr) && sink.heard > 0,
                 "Meshtastic contact activity can be measured from SNR without RSSI");
 
+        // Native reaction on a channel: what this app writes is what another app reads back as a reaction.
+        byte[] reaction = Wire.join(new byte[]{(byte) 0xde, (byte) 0xad, (byte) 0xbe, (byte) 0xef}, Wire.utf("👍"));
+        mt.send(RadioPackets.BROADCAST, 0, RadioPackets.REACTION, reaction, false, (ok, t, delay) -> { });
+        Wire.Proto sentReaction = Wire.Proto.parse(mtLink.take()).sub(1);
+        Wire.Proto reactionData = sentReaction.sub(4);
+        check(sentReaction.number(2) == -1 && reactionData.number(1) == RadioPackets.TEXT && reactionData.number(7) == 0xdeadbeef
+                && reactionData.number(8) == 1 && "👍".equals(Wire.str(reactionData.bytes(2))), "native reaction on the air: text, reply_id, emoji flag");
+        mt.received(new Wire.Proto().blob(2, new Wire.Proto().fixed(1, 0xabcdef01).fixed(2, -1).value(3, 0)
+                .blob(4, sentReaction.bytes(4)).fixed(6, 0x1234).encode()).encode());
+        check(sink.port == RadioPackets.REACTION && Arrays.equals(sink.last, reaction), "native reaction from a channel reaches the app");
+
         byte[] amr = Arrays.copyOf(Voice.AMR, 19);
         amr[6] = 4;
         byte[] clip = Voice.split(amr, Voice.MC_DIRECT_FRAME, 123, 4, false).get(0).encode();

@@ -20,7 +20,12 @@ final class GroupPacket {
     /** Group metadata: member tags and pinned messages, from the owner to members or from an admin to the owner. */
     static final int META = 15;
     static final int META_TAG = 1, META_PIN = 2, META_UNPIN = 3;
-    static final int TAG_LIMIT = 24, PIN_EXCERPT = 36;
+    /**
+     * Reaction to a group message: 8-byte message id, the node that reacts, the emoji in UTF-8 (empty takes the
+     * reaction back). A member sends it to the owner's radio, which passes it on to the other members.
+     */
+    static final int REACT = 16;
+    static final int TAG_LIMIT = 24, PIN_EXCERPT = 36, REACT_EMOJI = 16;
     static final int TEXT_LIMIT = 52, NAME_LIMIT = 40;
     /** Roster entries per packet: 6 × (6-byte MeshCore ID + role) keeps the DM inside the MeshCore text budget. */
     static final int ROSTER_PAGE = 6, MANAGE_BODY = 17;
@@ -38,6 +43,7 @@ final class GroupPacket {
             case ROSTER: return size >= 27 && size <= 27 + ROSTER_PAGE * 7;
             case MANAGE: return size == 24 + MANAGE_BODY;
             case META: return size >= 26 && size <= 24 + 1 + 8 + 6 + PIN_EXCERPT;
+            case REACT: return size >= 24 + 8 + 4 && size <= 24 + 8 + 6 + REACT_EMOJI;
             default: return false;
         }
     }
@@ -105,6 +111,20 @@ final class GroupPacket {
     }
 
     static byte[] metaUnpin(byte[] message) { return Wire.join(new byte[]{META_UNPIN}, Arrays.copyOf(message, 8)); }
+
+    /** Reaction body: 8-byte message id, the node that reacts, the emoji (empty takes it back). */
+    static byte[] reaction(Wire.Network network, byte[] message, String author, String emoji) {
+        return Wire.join(Wire.join(Arrays.copyOf(message, 8), Arrays.copyOf(Wire.fromHex(author), idLength(network))),
+                clipUtf(emoji, REACT_EMOJI));
+    }
+
+    /** The emoji of a reaction body ("" takes it back), or null when the body is not a valid reaction. */
+    static String reactionEmoji(Wire.Network network, byte[] body) {
+        int start = 8 + idLength(network);
+        if (body.length < start || body.length > start + REACT_EMOJI) return null;
+        String emoji = Wire.str(Arrays.copyOfRange(body, start, body.length)).trim();
+        return emoji.codePointCount(0, emoji.length()) <= 8 ? emoji : null;
+    }
 
     /** UTF-8 of a text cut to whole characters within the limit. */
     static byte[] clipUtf(String text, int limit) {

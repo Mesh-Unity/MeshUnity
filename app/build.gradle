@@ -8,8 +8,8 @@ android {
         applicationId 'org.meshunity.app'
         minSdk 26
         targetSdk 34
-        versionCode 94
-        versionName 'Build 94'
+        versionCode 95
+        versionName 'Build 95'
         // LiteRT and Codec2 ship native libraries; phones and LoRa companion devices are ARM.
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'

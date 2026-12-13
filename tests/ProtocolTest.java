@@ -393,6 +393,27 @@ final class ProtocolTest {
                 GroupPacket.manage(ACT_INVITE, token), credential).encode()), credential);
         check(Arrays.equals(Arrays.copyOfRange(invite, 1, 17), token), "admin invite request carries the token");
         reject(() -> Reliable.parse(Arrays.copyOf(request.encode(), request.encode().length - 1)), "truncated manage request rejected");
+
+        // Reactions: encrypted to the owner's radio and passed on; the longest one still fits a MeshCore DM.
+        byte[] message = Reliable.id();
+        for (Wire.Network net : Wire.Network.values()) {
+            String author = net == Wire.Network.MESHTASTIC ? "a1b2c3d4" : "0a1b2c3d4e5f";
+            for (String emoji : new String[]{"👍", "❤️", "", "🙏🏽🙏🏽🙏🏽🙏🏽🙏🏽"}) {
+                Reliable react = Reliable.parse(GroupPacket.signed(GroupPacket.REACT, Reliable.id(), group,
+                        GroupPacket.reaction(net, message, author, emoji), credential).encode());
+                byte[] body = GroupPacket.body(react, credential);
+                String back = GroupPacket.reactionEmoji(net, body);
+                check(back != null && Wire.str(GroupPacket.clipUtf(emoji, GroupPacket.REACT_EMOJI)).equals(back)
+                        && Arrays.equals(Arrays.copyOf(body, 8), message) && GroupPacket.author(net, body, 8).equals(author),
+                        net.title + " group reaction keeps message, author and emoji " + emoji);
+                check(RadioPackets.mcDirect("0a1b2c3d4e5f", Wire.join(Wire.utf(RadioPackets.MC_CONTROL_PREFIX),
+                        Base64.getUrlEncoder().withoutPadding().encode(react.encode())), 1).length <= 165, net.title + " group reaction fits MeshCore DM");
+            }
+            check(!Wire.str(GroupPacket.signed(GroupPacket.REACT, Reliable.id(), group, GroupPacket.reaction(net, message, author, "😂"),
+                    credential).encode()).contains("😂"), net.title + " group reaction is encrypted");
+        }
+        check(GroupPacket.reactionEmoji(Wire.Network.MESHCORE, new byte[13]) == null, "short reaction body rejected");
+        check(!GroupPacket.validSize(GroupPacket.REACT, 24 + 8 + 6 + GroupPacket.REACT_EMOJI + 1), "oversized reaction rejected");
     }
 
     /** Editing one field of a radio config section keeps the rest; energy profiles and battery estimates. */

@@ -2,6 +2,12 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 95
+
+- **Reações nos grupos fechados.** Reagir a uma mensagem de grupo fechado agora mostra a reação aos outros membros; antes ela ficava só no seu celular.
+  - A reação vai cifrada ao rádio do dono, como as mensagens do grupo, e o dono a repassa a cada membro. Trocar ou remover a reação segue o mesmo caminho.
+  - Todos os membros precisam da Build 95 ou mais nova para ver as reações dos outros.
+
 ## Build 94
 
 - **Apoie o Mesh Unity com Pix.** Em Ajustes → Aplicativo → Sobre, o cartão de apoio traz o QR Code Pix do projeto (toque para ampliar), **Copiar chave Pix** e **Pagar no app do meu banco**.

@@ -1767,7 +1767,8 @@ public final class MeshService extends Service implements RadioSession.Sink {
     /**
      * The own reaction: kept on this phone and sent to the conversation (see Reactions). Meshtastic: the native
      * reaction, which the official apps show, when the message has a known packet id; otherwise, on MeshCore and to
-     * take a reaction back, the one-line text of the Mesh Unity protocol. Returns why it was not sent, or null.
+     * take a reaction back, the one-line text of the Mesh Unity protocol. A closed group carries it encrypted
+     * through the owner's radio (ManagedGroups.react). Returns why it was not sent, or null.
      */
     String reactMessage(String id, String emoji) {
         Store.Chat chat = store.chat(id);
@@ -1776,9 +1777,16 @@ public final class MeshService extends Service implements RadioSession.Sink {
         update();
         if (chat == null || emoji.equals(before)) return null;
         boolean group = BROADCAST.equals(chat.peer);
-        if (group && chat.channel >= ManagedGroups.FIRST_CHANNEL) return "Reação salva só neste celular: grupos fechados ainda não recebem reações";
         RadioSession radio = sessions.get(chat.net);
         if (radio == null || !radio.ready) return "Reação salva neste celular · conecte o rádio " + chat.net.title + " para enviá-la";
+        if (group && chat.channel >= ManagedGroups.FIRST_CHANNEL) {
+            try {
+                managed.react(radio, managed.at(chat.net, chat.channel), chat, emoji);
+            } catch (IllegalArgumentException refused) {
+                return "Reação salva neste celular · " + refused.getMessage();
+            }
+            return null;
+        }
         RadioSession.Result ignore = (ok, token, delay) -> { };
         try {
             int packet = chat.net == Wire.Network.MESHTASTIC ? store.lastPacket(id) : 0;

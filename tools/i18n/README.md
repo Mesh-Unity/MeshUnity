@@ -25,3 +25,9 @@ A Action roda a cada push na `main` que muda o inglês, ou à mão em Actions �
 (o campo de idiomas aceita, por exemplo, `de,fr`; vazio traduz todos). Ela precisa do segredo `ANTHROPIC_API_KEY`
 e abre ou atualiza o pull request "Tradução automática", com um relatório dos textos que ficaram em inglês e dos
 botões que ficaram longos.
+
+Configuração no GitHub (uma vez):
+- segredo `ANTHROPIC_API_KEY` em Settings › Secrets and variables › Actions › Repository secrets;
+- "Allow GitHub Actions to create and approve pull requests" ligado primeiro na organização
+  (github.com/organizations/Mesh-Unity/settings/actions) e depois no repositório (Settings › Actions › General).
+  Enquanto a organização não permite, a opção do repositório fica cinza.

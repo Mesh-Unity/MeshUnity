@@ -12,7 +12,7 @@ trap 'rm -rf "$build_dir"' EXIT
 mkdir -p "$build_dir"/{generated,classes,dex,apk/lib} dist
 "$build_tools/aapt2" compile --dir app/src/main/res -o "$build_dir/resources.zip"
 "$build_tools/aapt2" link -I "$android_jar" --manifest app/src/main/AndroidManifest.xml \
-    --java "$build_dir/generated" --version-code 97 --version-name 'Build 97' \
+    --java "$build_dir/generated" --version-code 98 --version-name 'Build 98' \
     -o "$build_dir/resources.apk" "$build_dir/resources.zip"
 mapfile -t sources < <(find app/src/main/java "$build_dir/generated" -name '*.java' | sort)
 if [[ -n "${MESH_UNITY_ECJ_JAR:-}" ]]; then

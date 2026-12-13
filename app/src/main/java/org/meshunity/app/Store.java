@@ -91,6 +91,13 @@ final class Store extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE bridged (chat TEXT PRIMARY KEY, via TEXT NOT NULL, time INTEGER NOT NULL)");
     }
 
+    /** How many messages this phone sent that the mesh confirmed (✓✓): text, audio or image, both networks. */
+    int deliveredCount() {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT COUNT(*) FROM chat WHERE sent=1 AND delivery=2", null)) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        }
+    }
+
     void markBridged(String chatId, String via, long time) {
         getWritableDatabase().execSQL("INSERT OR REPLACE INTO bridged(chat, via, time) VALUES(?,?,?)", new Object[]{chatId, via, time});
     }

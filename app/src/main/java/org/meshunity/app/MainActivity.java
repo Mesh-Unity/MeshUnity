@@ -574,6 +574,8 @@ public final class MainActivity extends Activity {
         }
         int tabs = keyboardOpen ? View.GONE : View.VISIBLE;
         if (nav.getVisibility() != tabs) nav.setVisibility(tabs);
+        // The support strip belongs to the home screen only: leaving it, or typing, closes the strip.
+        if (supportStrip != null && (compact || page != 0 || threadOpen)) hideSupportStrip();
         if (keyboardOpen && page == 0 && threadOpen && chatScroll != null)
             chatScroll.post(() -> { if (chatScroll != null) chatScroll.fullScroll(View.FOCUS_DOWN); });
     }
@@ -591,6 +593,7 @@ public final class MainActivity extends Activity {
         reconnectPrompt();
         pinPrompt();
         setupPrompt();
+        supportPrompt();
         renderRadioActivity();
         if (page == 0) {
             if (listPaneWidth > 0) refreshThreads();
@@ -636,6 +639,80 @@ public final class MainActivity extends Activity {
                     .show();
             return;
         }
+    }
+
+    // ---- Support reminder: a thin one-line strip at the top of the home screen ----
+
+    private static final long SUPPORT_DAY = 24L * 60 * 60 * 1000;
+    private View supportStrip;
+    private boolean supportChecked;
+
+    /**
+     * Checked once each time the app opens, on the home screen: after 7 days of use and 10 messages delivered (✓✓),
+     * the strip shows at most twice, 60 days apart, and never again once "Apoie com Pix" was tapped. Nothing leaves the phone.
+     */
+    private void supportPrompt() {
+        if (supportChecked || mesh == null || !started || isFinishing()) return;
+        supportChecked = true;
+        if (!prefs.getBoolean("support-strip", true) || prefs.getBoolean("support-done", false)) return;
+        int shown = prefs.getInt("support-shown", 0);
+        long now = System.currentTimeMillis();
+        if (shown >= 2 || now < prefs.getLong("support-next", 0) || page != 0 || threadOpen || keyboardOpen) return;
+        long installed;
+        try { installed = getPackageManager().getPackageInfo(getPackageName(), 0).firstInstallTime; }
+        catch (PackageManager.NameNotFoundException unknown) { return; }
+        if (now - installed < 7 * SUPPORT_DAY || mesh.store.deliveredCount() < 10) return;
+        prefs.edit().putInt("support-shown", shown + 1).putLong("support-next", now + 60 * SUPPORT_DAY).apply();
+        showSupportStrip();
+    }
+
+    private void showSupportStrip() {
+        LinearLayout strip = row();
+        strip.setGravity(Gravity.CENTER_VERTICAL);
+        strip.setPadding(dp(12), 0, 0, 0);
+        GradientDrawable look = new GradientDrawable();
+        look.setColor(blend(PANEL, ACCENT, .12f));
+        look.setStroke(dp(1), (0x73 << 24) | (ACCENT & 0xffffff));
+        look.setCornerRadius(dp(17));
+        strip.setBackground(look);
+        android.text.SpannableStringBuilder words = new android.text.SpannableStringBuilder("♥  Gostando do Mesh Unity? ");
+        words.setSpan(new android.text.style.ForegroundColorSpan(0xffe5484d), 0, 1, 0);
+        int start = words.length();
+        words.append("Apoie com Pix");
+        words.setSpan(new android.text.style.ForegroundColorSpan(ACCENT), start, words.length(), 0);
+        words.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, words.length(), 0);
+        TextView text = label("", 13, TEXT, false);
+        text.setText(words);
+        text.setSingleLine(true);
+        text.setGravity(Gravity.CENTER_VERTICAL);
+        shrinkToFit(text, 9);
+        text.setContentDescription("Gostando do Mesh Unity? Apoie com Pix. Toque para ver o Pix do projeto");
+        text.setOnClickListener(v -> {
+            prefs.edit().putBoolean("support-done", true).apply();
+            hideSupportStrip();
+            aboutScreen(true);
+        });
+        strip.addView(text, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView close = label("✕", 13, DIM, false);
+        close.setGravity(Gravity.CENTER);
+        close.setContentDescription("Fechar o lembrete de apoio");
+        close.setOnClickListener(v -> hideSupportStrip());
+        strip.addView(close, new LinearLayout.LayoutParams(dp(40), -1));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(34));
+        size.setMargins(dp(12), dp(6), dp(12), 0);
+        strip.setAlpha(0f);
+        root.addView(strip, 0, size);
+        strip.animate().alpha(1f).setDuration(250).start();
+        supportStrip = strip;
+        // Leaves by itself after 15 seconds; that counts as "not now" (the next try is 60 days away).
+        strip.postDelayed(() -> { if (supportStrip == strip) hideSupportStrip(); }, 15000);
+    }
+
+    private void hideSupportStrip() {
+        View strip = supportStrip;
+        if (strip == null) return;
+        supportStrip = null;
+        strip.animate().alpha(0f).setDuration(200).withEndAction(() -> root.removeView(strip)).start();
     }
 
     private AlertDialog pinDialog;
@@ -14312,7 +14389,14 @@ public final class MainActivity extends Activity {
         }
 
         entries.header("Sobre");
-        entries.row(R.drawable.ic_info, TEXT, "Sobre o Mesh Unity", "Versão " + appVersion() + " · página do projeto e apoio", true, this::aboutScreen);
+        entries.row(R.drawable.ic_info, TEXT, "Sobre o Mesh Unity", "Versão " + appVersion() + " · página do projeto e apoio", true, () -> aboutScreen(false));
+        boolean reminder = prefs.getBoolean("support-strip", true);
+        entries.row(R.drawable.ic_bell, TEXT, "Lembrete de apoio", reminder ? "Ligado · faixa discreta no topo, no máximo 2 vezes"
+                : "Desligado", true, () -> {
+            prefs.edit().putBoolean("support-strip", !reminder).apply();
+            say(reminder ? "Lembrete de apoio desligado" : "Lembrete de apoio ligado");
+            drawPage();
+        });
         entries.row(R.drawable.ic_power, RECORDING, "Encerrar aplicativo", "Desliga os rádios e fecha o app até você abrir de novo", true, this::quitApp);
     }
 
@@ -14352,7 +14436,8 @@ public final class MainActivity extends Activity {
     private static final String PROJECT_URL = "https://github.com/Mesh-Unity/MeshUnity";
 
     /** Icon, name and version of the app, a link to the project page and a note asking for support. */
-    private void aboutScreen() {
+    /** {@code toSupport}: opened from the support strip, the page scrolls to the Pix card. */
+    private void aboutScreen(boolean toSupport) {
         Screen screen = screen("Sobre o Mesh Unity");
         LinearLayout body = screen.body;
         body.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -14409,6 +14494,9 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams supportSize = new LinearLayout.LayoutParams(-1, -2);
         supportSize.setMargins(dp(4), 0, dp(4), dp(18));
         body.addView(support, supportSize);
+        if (toSupport) support.post(() -> {
+            if (body.getParent() instanceof ScrollView) ((ScrollView) body.getParent()).smoothScrollTo(0, Math.max(0, support.getTop() - dp(12)));
+        });
 
         TextView license = label("Software livre · GPL-3.0-only", 12, DIM, false);
         license.setGravity(Gravity.CENTER);

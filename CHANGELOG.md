@@ -2,6 +2,13 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 98
+
+- **Lembrete de apoio discreto.** Depois de 7 dias de uso e 10 mensagens entregues (✓✓), uma faixa fina de uma linha aparece no topo da tela inicial: "♥ Gostando do Mesh Unity? Apoie com Pix".
+  - Tocar em **Apoie com Pix** abre Sobre o Mesh Unity já no cartão Pix. O ✕ fecha a faixa, e ela também some sozinha depois de 15 segundos.
+  - Ela só aparece ao abrir o app, na tela inicial, nunca dentro de uma conversa. Volta só depois de 60 dias, no máximo 2 vezes no total, e não volta mais depois de "Apoie com Pix".
+  - A contagem fica só no celular. Em Ajustes › Aplicativo › Sobre, **Lembrete de apoio** liga ou desliga a faixa.
+
 ## Build 97
 
 - **Rodapé das mensagens numa linha só.** O rodapé de uma mensagem enviada a um canal com ponte (hora, canal, "↪ MeshCore", "aguardando recibos", 👥 e ✓) não quebra mais em duas linhas em telas mais estreitas: a letra diminui um pouco até tudo caber, e o ✓ fica no lugar.

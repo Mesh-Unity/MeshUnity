@@ -143,6 +143,14 @@ final class HostSessionTest {
         mc.received(Wire.join(Wire.join(inbound, new byte[]{2, 0, 3, 0, 0, 0}), Wire.utf("oi")));
         check(mc.packetRssi == null && mc.packetRoute.isEmpty() && Float.valueOf(-8f).equals(mc.packetSnr),
                 "a raw packet with another hop count is not attributed to the message");
+        // ACK packet logged (0x88, flood, 1 relay) right before PUSH_CODE_SEND_CONFIRMED: the delivery keeps its signal and path.
+        mc.received(new byte[]{(byte) 0x88, 24, -80, 13, 1, (byte) 0xb7, 9, 8, 7, 6});
+        mc.received(new byte[]{(byte) 0x82, 1, 0, 0, 0, 0, 0, 0, 0});
+        check(mc.packetHops == 1 && Integer.valueOf(-80).equals(mc.packetRssi) && Float.valueOf(6f).equals(mc.packetSnr)
+                && "p:b7".equals(mc.packetRoute), "MeshCore delivery confirmation keeps the ACK's signal and relays");
+        mc.received(new byte[]{(byte) 0x82, 2, 0, 0, 0, 0, 0, 0, 0});
+        check(mc.packetHops == -1 && mc.packetRssi == null && mc.packetSnr == null,
+                "a confirmation without its ACK packet shows no stale signal");
 
         mc.send(RadioPackets.BROADCAST, 0, RadioPackets.VOICE, clip, false, (ok, ack, delay) -> check(ok, "MeshCore broadcast accepted"));
         byte[] broadcast = mcLink.take();

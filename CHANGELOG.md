@@ -2,6 +2,13 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 105
+
+- **Dados de envio nas mensagens privadas do MeshCore:** abaixo de cada mensagem privada confirmada aparecem os saltos, o sinal (dBm) e o SNR, como já acontecia no Meshtastic.
+  - Os números vêm do pacote de confirmação (ACK) que o rádio de destino mandou de volta. Quando ele passou por repetidores, a rota até o mapa também fica guardada.
+  - Quando a confirmação volta por um caminho já conhecido, que não informa os saltos, vale o número de saltos até o contato que o rádio guarda.
+  - Mensagens enviadas antes desta build continuam com "saltos —", porque esses dados não foram guardados na época.
+
 ## Build 104
 
 - **Gráficos de cada rádio na aba Conexões:** abaixo do indicador de bateria, cada rádio conectado mostra dois gráficos das últimas 24 horas.

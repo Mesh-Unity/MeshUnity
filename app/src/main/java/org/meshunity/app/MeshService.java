@@ -2806,16 +2806,19 @@ public final class MeshService extends Service implements RadioSession.Sink {
         NativeAck pending = nativeAcks.remove(key(radio.network, radio.self + ":" + token));
         if (pending == null) return;
         Store.Job job = pending.job;
+        int hops = radio.packetHops;
+        // MeshCore: an ACK sent back along a known path does not carry the hop count; the contact's path length does.
+        if (hops < 0 && radio.network == Wire.Network.MESHCORE && !BROADCAST.equals(job.peer)) hops = store.hops(radio.network, job.peer);
         if (ok) {
             // The destination radio decrypted a MeshCore direct message: it keeps this radio as a contact.
             if (radio.network == Wire.Network.MESHCORE && !BROADCAST.equals(job.peer) && job.port != OPEN) store.setMutual(radio.network, job.peer, true);
             if (job.mode == Store.NATIVE) {
                 store.success(job, "Confirmada pelo rádio de destino"); // chave interna
-                store.markDelivery(job.id, 2, radio.packetHops, radio.packetRssi, radio.packetSnr, radio.packetHops > 0 ? radio.packetRoute : "");
+                store.markDelivery(job.id, 2, hops, radio.packetRssi, radio.packetSnr, radio.packetHops > 0 ? radio.packetRoute : "");
             }
             else if (job.mode == Store.APPLICATION) {
                 // An app receipt may have already arrived; never regress that status.
-                store.markDelivery(job.id, 2, radio.packetHops, radio.packetRssi, radio.packetSnr, radio.packetHops > 0 ? radio.packetRoute : "");
+                store.markDelivery(job.id, 2, hops, radio.packetRssi, radio.packetSnr, radio.packetHops > 0 ? radio.packetRoute : "");
                 if (store.receipts(job.id, true).isEmpty()) store.status(job.id, "Confirmada pelo rádio • aguardando app"); // chave interna
             }
         } else if (job.mode == Store.NATIVE) store.status(job.id, "Sem ACK do rádio • nova tentativa programada"); // chave interna

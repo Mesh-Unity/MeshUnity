@@ -107,6 +107,12 @@ final class RadioSession implements RadioLink.Listener {
     private Integer mcRxRssi;
     private Float mcRxSnr;
     private String mcRxRoute = "";
+    /** Signal and path of the last ACK or PATH packet heard (MeshCore): the confirmation of a direct message. */
+    private long mcAckTime;
+    private Integer mcAckRssi;
+    private Float mcAckSnr;
+    private String mcAckRoute = "";
+    private int mcAckHops = -1;
     private int mcRxHops = -1;
     /** MeshCore: out_path of each contact (route from this radio to it), as path tokens. */
     final Map<String, String> mcPaths = new HashMap<>();
@@ -868,6 +874,18 @@ final class RadioSession implements RadioLink.Listener {
         if (bytes.length < 5) return;
         int header = Wire.u(bytes[3]);
         int routeType = header & 3, payloadType = header >> 2 & 15;
+        if (payloadType == 3 || payloadType == 8) {
+            // 3 = ACK, 8 = PATH (a flood message's reply carries the ACK): kept for PUSH_CODE_SEND_CONFIRMED.
+            int ackPathAt = 4 + (routeType == 0 || routeType == 3 ? 4 : 0);
+            if (ackPathAt >= bytes.length) return;
+            boolean ackFlood = routeType == 0 || routeType == 1;
+            mcAckTime = SystemClock.elapsedRealtime();
+            mcAckSnr = bytes[1] / 4f;
+            mcAckRssi = (int) bytes[2];
+            mcAckRoute = ackFlood ? mcPathTokens(bytes, ackPathAt) : "";
+            mcAckHops = ackFlood ? Wire.u(bytes[ackPathAt]) & 0x3f : -1;
+            return;
+        }
         // 2 = TXT_MSG, 5 = GRP_TXT, 6 = GRP_DATA, 15 = RAW_CUSTOM (voice datagrams)
         if (payloadType != 2 && payloadType != 5 && payloadType != 6 && payloadType != 15) return;
         int pathAt = 4 + (routeType == 0 || routeType == 3 ? 4 : 0);
@@ -1807,7 +1825,16 @@ final class RadioSession implements RadioLink.Listener {
                 }
                 return;
             case 0x82:
-                if (bytes.length >= 5) sink.ack(this, Wire.i32(bytes, 1), true);
+                if (bytes.length >= 5) {
+                    // The ACK packet logged just before: its signal and path describe the delivery (else unknown, never stale).
+                    boolean heard = SystemClock.elapsedRealtime() - mcAckTime <= 4000;
+                    packetHops = heard ? mcAckHops : -1;
+                    packetRssi = heard ? mcAckRssi : null;
+                    packetSnr = heard ? mcAckSnr : null;
+                    packetRoute = heard ? mcAckRoute : "";
+                    mcAckTime = 0;
+                    sink.ack(this, Wire.i32(bytes, 1), true);
+                }
                 return;
             case 0x83:
                 lastPoll = 0;

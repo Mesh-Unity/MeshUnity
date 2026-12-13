@@ -11632,8 +11632,8 @@ public final class MainActivity extends Activity {
         java.util.function.IntConsumer[] presetPicked = {position -> { }};
         onPick(regionPreset, () -> {
             int position = regionPreset.getSelectedItemPosition();
-            if (filling[0] || position == 0) return;
             presetPicked[0].accept(position);
+            if (filling[0] || position == 0) return;
             LoraPlans.McPreset plan = LoraPlans.MC_PRESETS[position - 1];
             filling[0] = true;
             frequency.setText(String.format(Locale.ROOT, "%.3f", plan.frequency));
@@ -11674,8 +11674,14 @@ public final class MainActivity extends Activity {
             }
             radio.addView(oneLine("\u26a0  " + getString(R.string.cfg_path_hash_old), warning()));
         } else radio.addView(label(getString(R.string.cfg_path_hash_unknown), 12, DIM, false));
-        // Picking Brazil also suggests its path hash of 2 bytes.
-        if (pathHash != null) presetPicked[0] = position -> { if (position - 1 == LoraPlans.MC_BRAZIL) pathHash.setSelection(LoraPlans.BR_PATH_HASH_MODE); };
+        // Switching to Brazil also suggests its path hash of 2 bytes. The spinner reports its first selection when the
+        // screen opens: that one is the radio's own preset, not a choice, and keeps the radio's hash.
+        int[] shownPreset = {regionPreset.getSelectedItemPosition()};
+        if (pathHash != null) presetPicked[0] = position -> {
+            boolean changed = position != shownPreset[0];
+            shownPreset[0] = position;
+            if (changed && !filling[0] && position - 1 == LoraPlans.MC_BRAZIL) pathHash.setSelection(LoraPlans.BR_PATH_HASH_MODE);
+        };
         Sync sync = new Sync(device)
                 .bind(() -> {
                     String text = frequency.getText().toString().trim().replace(',', '.');

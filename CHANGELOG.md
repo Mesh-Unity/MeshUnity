@@ -2,6 +2,10 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 108
+
+- **Correção do hash de caminho na tela de LoRa do MeshCore:** ao abrir a tela com o plano Brasil, o campo mostrava 2 bytes mesmo com o rádio em 1 byte, e o botão "Salvar e aplicar" ficava ativo sem mudança. Agora o campo mostra o valor do rádio, e só a troca de plano para Brasil sugere 2 bytes.
+
 ## Build 107
 
 - **Padrão Brasil no MeshCore:** a tela de LoRa do MeshCore ganhou, no topo, um cartão que compara o rádio com os valores de referência do meshcore.com.br (página de 10/08/2026) e aplica tudo com um toque.

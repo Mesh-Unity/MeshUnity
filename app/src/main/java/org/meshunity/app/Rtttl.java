@@ -10,9 +10,14 @@ import java.util.Locale;
  * total length (to turn "play N times" into the repeat time) and a square-wave preview for the phone.
  */
 final class Rtttl {
+    /** Names of the ready melodies below, in the screens' language; only the melody itself is saved and sent. */
+    static String[] presetNames() {
+        return new String[]{Text.get(R.string.codec_melody_default), Text.get(R.string.codec_melody_short_beep),
+                Text.get(R.string.codec_melody_double_beep), Text.get(R.string.codec_melody_alert),
+                Text.get(R.string.codec_melody_bell), Text.get(R.string.codec_melody_rise), Text.get(R.string.codec_melody_soft)};
+    }
+
     /** Ready melodies; the firmware keeps at most 230 characters. The first is the firmware's own default. */
-    static final String[] PRESET_NAMES = {"Padrão do Meshtastic", "Bipe curto", "Bipe duplo agudo", "Alerta", "Campainha",
-            "Subida", "Suave (notas graves)"};
     static final String[] PRESETS = {
             "24:d=32,o=5,b=565:f6,p,f6,4p,p,f6,p,f6,2p,p,b6,p,b6,p,b6,p,b6,p,b,p,b,p,b,p,b,p,b,p,b,p,b,p,b,1p.,2p.,p",
             "Bipe:d=16,o=7,b=140:c,8p",
@@ -38,18 +43,18 @@ final class Rtttl {
     /** Parses a melody; throws IllegalArgumentException with a readable reason. */
     static List<Note> parse(String text) {
         String[] parts = text.trim().split(":");
-        if (parts.length != 3) throw new IllegalArgumentException("Use o formato nome:d=4,o=5,b=120:notas");
+        if (parts.length != 3) throw new IllegalArgumentException(Text.get(R.string.codec_rtttl_format));
         int duration = 4, octave = 6, bpm = 63;
         for (String setting : parts[1].split(",")) {
             String[] kv = setting.trim().toLowerCase(Locale.ROOT).split("=");
             if (kv.length != 2) continue;
             int value;
-            try { value = Integer.parseInt(kv[1].trim()); } catch (NumberFormatException e) { throw new IllegalArgumentException("Valor inválido: " + setting); }
+            try { value = Integer.parseInt(kv[1].trim()); } catch (NumberFormatException e) { throw new IllegalArgumentException(Text.get(R.string.codec_rtttl_bad_value, setting)); }
             if (kv[0].trim().equals("d")) duration = value;
             else if (kv[0].trim().equals("o")) octave = value;
             else if (kv[0].trim().equals("b")) bpm = value;
         }
-        if (bpm <= 0 || duration <= 0) throw new IllegalArgumentException("Andamento (b) e duração (d) precisam ser maiores que zero");
+        if (bpm <= 0 || duration <= 0) throw new IllegalArgumentException(Text.get(R.string.codec_rtttl_tempo));
         double whole = 60_000.0 / bpm * 4;
         List<Note> notes = new ArrayList<>();
         for (String raw : parts[2].split(",")) {
@@ -58,7 +63,7 @@ final class Rtttl {
             int i = 0, length = 0;
             while (i < token.length() && Character.isDigit(token.charAt(i))) length = length * 10 + (token.charAt(i++) - '0');
             if (length == 0) length = duration;
-            if (i >= token.length()) throw new IllegalArgumentException("Nota sem nome: " + raw.trim());
+            if (i >= token.length()) throw new IllegalArgumentException(Text.get(R.string.codec_rtttl_unnamed_note, raw.trim()));
             String name = String.valueOf(token.charAt(i++));
             if (i < token.length() && token.charAt(i) == '#') name += token.charAt(i++);
             boolean dotted = false;
@@ -66,17 +71,17 @@ final class Rtttl {
             int noteOctave = octave;
             if (i < token.length() && Character.isDigit(token.charAt(i))) noteOctave = token.charAt(i++) - '0';
             if (i < token.length() && token.charAt(i) == '.') { dotted = true; i++; }
-            if (i != token.length()) throw new IllegalArgumentException("Nota inválida: " + raw.trim());
+            if (i != token.length()) throw new IllegalArgumentException(Text.get(R.string.codec_rtttl_bad_note, raw.trim()));
             double ms = whole / length * (dotted ? 1.5 : 1);
             if (name.equals("p")) { notes.add(new Note(0, (int) ms)); continue; }
             if (name.equals("h")) name = "b";
             int index = java.util.Arrays.asList(NAMES).indexOf(name);
-            if (index < 0) throw new IllegalArgumentException("Nota inválida: " + raw.trim());
+            if (index < 0) throw new IllegalArgumentException(Text.get(R.string.codec_rtttl_bad_note, raw.trim()));
             // A4 = 440 Hz is note 9 of octave 4.
             double hz = 440.0 * Math.pow(2, (noteOctave - 4) + (index - 9) / 12.0);
             notes.add(new Note(hz, (int) ms));
         }
-        if (notes.isEmpty()) throw new IllegalArgumentException("A melodia não tem notas");
+        if (notes.isEmpty()) throw new IllegalArgumentException(Text.get(R.string.codec_rtttl_no_notes));
         return notes;
     }
 

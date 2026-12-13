@@ -6,23 +6,27 @@ package org.meshunity.app;
  * received: Voicetastic plays as it is, AudioDec (removed in 0.4.0-etapa7.60) shows as an old format.
  */
 enum VoiceCodec {
-    CODEC2("Codec2", "1,3 kbps · sem modelo", 10, Codec2Clip.RATE, true),
-    CODEC2_700("Codec2 700", "0,7 kbps · sem modelo", 10, Codec2Clip.RATE, true),
-    LYRA("Lyra v2", "IA · 3,2 kbps · requer modelo", 10, LyraClip.RATE, true),
-    VOICETASTIC("Voicetastic", "AMR-NB · só recepção", 10, 8000, false),
-    AUDIODEC("AudioDec", "formato antigo · não suportado", 10, AudioDecClip.RATE, false);
+    CODEC2("Codec2", R.string.codec_detail_codec2, 10, Codec2Clip.RATE, true),
+    CODEC2_700("Codec2 700", R.string.codec_detail_codec2_700, 10, Codec2Clip.RATE, true),
+    LYRA("Lyra v2", R.string.codec_detail_lyra, 10, LyraClip.RATE, true),
+    VOICETASTIC("Voicetastic", R.string.codec_detail_voicetastic, 10, 8000, false),
+    AUDIODEC("AudioDec", R.string.codec_detail_audiodec, 10, AudioDecClip.RATE, false);
 
-    final String title, detail;
+    final String title;
+    /** Short description (rate, model), read in the screens' language by {@link #detail()}. */
+    private final int detailId;
     final int maxSeconds, rate;
     final boolean sendable;
 
-    VoiceCodec(String title, String detail, int maxSeconds, int rate, boolean sendable) {
+    VoiceCodec(String title, int detailId, int maxSeconds, int rate, boolean sendable) {
         this.title = title;
-        this.detail = detail;
+        this.detailId = detailId;
         this.maxSeconds = maxSeconds;
         this.rate = rate;
         this.sendable = sendable;
     }
+
+    String detail() { return Text.get(detailId); }
 
     static final VoiceCodec[] SENDABLE = {CODEC2, CODEC2_700, LYRA};
 

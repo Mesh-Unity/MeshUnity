@@ -14,6 +14,13 @@ try {
     $sources += Get-ChildItem (Join-Path $root 'tests\host') -Recurse -Filter *.java | ForEach-Object FullName
     $javac = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\javac.exe' } else { 'javac' }
     $java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' } else { 'java' }
+    # R and the Portuguese texts for tests\host\...\Text.java, from res\values-pt (see tests\gen\StringsGen.java).
+    $gen = Join-Path $work 'gen'
+    & $javac --release 11 -encoding UTF-8 -d $gen (Join-Path $root 'tests\gen\StringsGen.java')
+    if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar o gerador de textos' }
+    & $java -cp $gen StringsGen (Join-Path $root 'app\src\main\res\values-pt\strings.xml') (Join-Path $work 'src')
+    if ($LASTEXITCODE -ne 0) { throw 'Falha ao gerar os textos dos testes' }
+    $sources += Get-ChildItem (Join-Path $work 'src') -Recurse -Filter *.java | ForEach-Object FullName
     & $javac --release 11 -encoding UTF-8 -d $work @sources
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar os testes' }
     & $java -cp $work org.meshunity.app.ProtocolTest

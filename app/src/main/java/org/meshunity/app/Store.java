@@ -469,8 +469,8 @@ final class Store extends SQLiteOpenHelper {
     private void upgradeTo2(SQLiteDatabase db) {
         db.execSQL("ALTER TABLE chat ADD COLUMN hops INTEGER NOT NULL DEFAULT -1");
         db.execSQL("ALTER TABLE chat ADD COLUMN delivery INTEGER NOT NULL DEFAULT 0");
-        db.execSQL("UPDATE chat SET delivery=2 WHERE sent=1 AND state IN ('Confirmada pelo rádio de destino','Recebida pelo app')");
-        db.execSQL("UPDATE chat SET delivery=1 WHERE sent=1 AND delivery=0 AND (state LIKE 'Aceita pelo rádio%' OR state='Fragmentos aceitos pelo rádio' OR state LIKE 'Confirmada pelo rádio%')");
+        db.execSQL("UPDATE chat SET delivery=2 WHERE sent=1 AND state IN ('Confirmada pelo rádio de destino','Recebida pelo app')"); // chave interna
+        db.execSQL("UPDATE chat SET delivery=1 WHERE sent=1 AND delivery=0 AND (state LIKE 'Aceita pelo rádio%' OR state='Fragmentos aceitos pelo rádio' OR state LIKE 'Confirmada pelo rádio%')"); // chave interna
         db.execSQL("CREATE TABLE contact (net TEXT NOT NULL, id TEXT NOT NULL, own_name TEXT NOT NULL DEFAULT '', alias TEXT NOT NULL DEFAULT '', "
                 + "favorite INTEGER NOT NULL DEFAULT 0, pubkey TEXT DEFAULT '', model TEXT DEFAULT '', rssi INTEGER, snr REAL, "
                 + "battery INTEGER, voltage REAL, PRIMARY KEY(net,id))");
@@ -554,9 +554,9 @@ final class Store extends SQLiteOpenHelper {
         }
         db.execSQL("INSERT INTO managed_group(net,gid,ch,name,admin,owner,state) VALUES (?,?,"
                         + "(SELECT MAX(255,COALESCE(MAX(ch),0))+1 FROM managed_group WHERE net=?),?,'','',?)",
-                new Object[]{net.name(), key, net.name(), "Histórico · " + key.substring(0, 6), ManagedGroups.ARCHIVE});
+                new Object[]{net.name(), key, net.name(), Text.get(R.string.link_history_group, key.substring(0, 6)), ManagedGroups.ARCHIVE});
         try (Cursor row = db.rawQuery("SELECT ch FROM managed_group WHERE net=? AND gid=?", new String[]{net.name(), key})) {
-            if (!row.moveToFirst()) throw new IllegalStateException("Grupo não encontrado");
+            if (!row.moveToFirst()) throw new IllegalStateException(Text.get(R.string.link_group_not_found));
             return row.getInt(0);
         }
     }
@@ -636,7 +636,7 @@ final class Store extends SQLiteOpenHelper {
 
     void failure(Job job) {
         getWritableDatabase().execSQL("UPDATE job SET done=1 WHERE id=? AND peer=? AND done=0", new Object[]{job.id, job.peer});
-        status(job.id, job.mode == SEND_ONCE ? "Envio sem confirmação" : "Tentativas encerradas • sem confirmação");
+        status(job.id, job.mode == SEND_ONCE ? "Envio sem confirmação" : "Tentativas encerradas • sem confirmação"); // chave interna
     }
 
     void success(Job job, String state) {
@@ -664,7 +664,7 @@ final class Store extends SQLiteOpenHelper {
                         if (!job.moveToFirst() || job.getInt(0) != APPLICATION) return false;
                     }
                     db.execSQL("UPDATE job SET done=1 WHERE id=? AND peer=?", new Object[]{id, peer});
-                    status(id, "Recebida pelo app");
+                    status(id, "Recebida pelo app"); // chave interna
                     markDelivery(id, 2, -1);
                 } else {
                     try (Cursor member = db.rawQuery("SELECT 1 FROM receipt WHERE id=? AND peer=?", new String[]{id, peer})) {
@@ -675,7 +675,7 @@ final class Store extends SQLiteOpenHelper {
             db.execSQL("INSERT OR REPLACE INTO receipt (id,peer,time) VALUES (?,?,?)", new Object[]{id, peer, now});
             if (channel) {
                 int[] count = receiptCount(id);
-                status(id, "Recebida por " + count[0] + " de " + count[1]);
+                status(id, "Recebida por " + count[0] + " de " + count[1]); // chave interna
                 if (count[0] >= count[1]) markDelivery(id, 2, -1);
             } else if (allConfirmed(id)) {
                 db.execSQL("UPDATE job SET done=1 WHERE id=?", new Object[]{id});
@@ -761,7 +761,7 @@ final class Store extends SQLiteOpenHelper {
         try {
             Chat chat = chat(id);
             if (chat == null || !chat.outgoing || chat.audio == null || chat.net != net || !chat.author.equals(self)
-                    || chat.state.equals("Envio cancelado") || chat.state.equals("Substituída por nova tentativa")) return false;
+                    || chat.state.equals("Envio cancelado") || chat.state.equals("Substituída por nova tentativa")) return false; // chave interna
             boolean group = RadioPackets.BROADCAST.equals(chat.peer);
             if (group) {
                 try (Cursor c = db.rawQuery("SELECT 1 FROM receipt WHERE id=? AND peer=?", new String[]{id, peer})) {
@@ -771,8 +771,8 @@ final class Store extends SQLiteOpenHelper {
             db.execSQL("INSERT OR REPLACE INTO receipt VALUES (?,?,?)", new Object[]{id, peer, System.currentTimeMillis()});
             boolean all = allConfirmed(id);
             markDelivery(id, all ? 2 : 1, hops);
-            String what = "Imagem".equals(chat.body) ? "Imagem entregue" : "Áudio entregue";
-            if (all) status(id, what + (group ? " aos membros cadastrados" : " no destino"));
+            String what = "Imagem".equals(chat.body) ? "Imagem entregue" : "Áudio entregue"; // chave interna
+            if (all) status(id, what + (group ? " aos membros cadastrados" : " no destino")); // chave interna
             db.setTransactionSuccessful();
             return true;
         } finally { db.endTransaction(); }
@@ -780,7 +780,7 @@ final class Store extends SQLiteOpenHelper {
 
     void interruptVoices() {
         getWritableDatabase().execSQL("UPDATE chat SET state='Envio de voz interrompido' WHERE sent=1 AND audio IS NOT NULL "
-                + "AND delivery<2 AND (state LIKE 'Enviando voz%' OR state LIKE 'Voz na fila%' OR state LIKE '%aguardando confirmação do áudio%' OR state LIKE 'Enviando imagem%' OR state LIKE 'Imagem na fila%' OR state LIKE '%aguardando confirmação da imagem%')");
+                + "AND delivery<2 AND (state LIKE 'Enviando voz%' OR state LIKE 'Voz na fila%' OR state LIKE '%aguardando confirmação do áudio%' OR state LIKE 'Enviando imagem%' OR state LIKE 'Imagem na fila%' OR state LIKE '%aguardando confirmação da imagem%')"); // chave interna
         getWritableDatabase().execSQL("UPDATE chat SET state='Voz incompleta' WHERE sent=0 AND audio IS NULL AND state LIKE 'Recebendo voz%'");
     }
 
@@ -826,7 +826,7 @@ final class Store extends SQLiteOpenHelper {
         ContentValues pending = new ContentValues();
         pending.put("done", 0); pending.put("tries", 0); pending.put("due", System.currentTimeMillis());
         boolean queued = getWritableDatabase().update("job", pending, "id=? AND done=1", new String[]{id}) > 0;
-        if (queued) status(id, "Na fila • nova tentativa");
+        if (queued) status(id, "Na fila • nova tentativa"); // chave interna
         return queued;
     }
 

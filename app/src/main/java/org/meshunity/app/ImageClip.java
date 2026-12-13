@@ -66,7 +66,7 @@ final class ImageClip {
     static byte[] encode(int width, int height, int previewWidth, int previewHeight, byte[] preview, byte[] webp) throws IOException {
         if (width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE || previewWidth < 1 || previewHeight < 1
                 || previewWidth > 6 || previewHeight > 6 || preview.length != previewBytes(previewWidth, previewHeight)
-                || webp.length < 12 || webp.length > MAX_BYTES) throw new IOException("Imagem fora dos limites");
+                || webp.length < 12 || webp.length > MAX_BYTES) throw new IOException(Text.get(R.string.codec_image_out_of_bounds));
         ByteBuffer clip = ByteBuffer.allocate(FIXED + preview.length + webp.length);
         clip.putInt(MAGIC).putShort((short) width).putShort((short) height).putInt(0)
                 .put((byte) (previewWidth << 4 | previewHeight)).put(preview).put(webp);
@@ -78,14 +78,14 @@ final class ImageClip {
     static ImageClip decode(byte[] bytes) throws IOException {
         ImageClip clip = header(bytes);
         if (clip.webp.length < 12 || ByteBuffer.wrap(bytes, 8, 4).getInt() != checksum(bytes)) {
-            throw new IOException("Imagem incompleta ou corrompida");
+            throw new IOException(Text.get(R.string.codec_image_incomplete));
         }
         return clip;
     }
 
     /** Size and preview, from a whole clip or from one that only has its first fragment. */
     static ImageClip header(byte[] bytes) throws IOException {
-        if (!matches(bytes) || bytes.length < FIXED) throw new IOException("Imagem inválida");
+        if (!matches(bytes) || bytes.length < FIXED) throw new IOException(Text.get(R.string.codec_image_invalid));
         ByteBuffer clip = ByteBuffer.wrap(bytes);
         clip.getInt();
         int width = clip.getShort() & 0xffff, height = clip.getShort() & 0xffff;
@@ -94,7 +94,7 @@ final class ImageClip {
         int previewLength = previewBytes(pw, ph);
         if (width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE || pw < 1 || ph < 1 || pw > 6 || ph > 6
                 || bytes.length < FIXED + previewLength || bytes.length > FIXED + previewLength + MAX_BYTES) {
-            throw new IOException("Imagem inválida");
+            throw new IOException(Text.get(R.string.codec_image_invalid));
         }
         return new ImageClip(width, height, pw, ph, Arrays.copyOfRange(bytes, FIXED, FIXED + previewLength),
                 Arrays.copyOfRange(bytes, FIXED + previewLength, bytes.length));

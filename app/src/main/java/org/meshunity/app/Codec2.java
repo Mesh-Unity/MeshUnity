@@ -24,19 +24,19 @@ final class Codec2 {
 
     /** 8 kHz speech to a clip; the last partial frame is padded with silence. */
     static byte[] encodeClip(int mode, short[] pcm) throws IOException {
-        if (!available()) throw new IOException("Codec2 indisponível neste aparelho");
+        if (!available()) throw new IOException(Text.get(R.string.conv_codec2_unavailable));
         int frames = Math.max(1, (pcm.length + Codec2Clip.HOP - 1) / Codec2Clip.HOP);
         short[] padded = Arrays.copyOf(pcm, frames * Codec2Clip.HOP);
         byte[] bits = encode(mode, padded);
-        if (bits == null) throw new IOException("O Codec2 não codificou o áudio");
+        if (bits == null) throw new IOException(Text.get(R.string.codec_codec2_encode_failed));
         return Codec2Clip.encode(mode, padded.length, bits);
     }
 
     static short[] decodeClip(byte[] audio) throws IOException {
         Codec2Clip clip = Codec2Clip.decode(audio);
-        if (!available()) throw new IOException("Codec2 indisponível neste aparelho");
+        if (!available()) throw new IOException(Text.get(R.string.conv_codec2_unavailable));
         short[] pcm = decode(clip.mode, clip.bits);
-        if (pcm == null) throw new IOException("O Codec2 não decodificou o áudio");
+        if (pcm == null) throw new IOException(Text.get(R.string.codec_codec2_decode_failed));
         return Arrays.copyOf(pcm, clip.samples);
     }
 

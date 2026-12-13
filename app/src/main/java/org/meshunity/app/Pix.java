@@ -9,13 +9,13 @@ final class Pix {
 
     /** Bank apps the "pay in my bank" list offers when they are installed (package, name shown). */
     static final String[][] BANKS = {
-            {"com.nu.production", "Nubank"}, {"com.itau", "Itaú"}, {"br.com.bb.android", "Banco do Brasil"},
-            {"br.com.gabba.Caixa", "Caixa"}, {"br.gov.caixa.tem", "Caixa Tem"}, {"com.bradesco", "Bradesco"},
-            {"br.com.bradesco.next", "Next"}, {"com.santander.app", "Santander"}, {"br.com.intermedium", "Inter"},
-            {"com.c6bank.app", "C6 Bank"}, {"com.picpay", "PicPay"}, {"com.mercadopago.wallet", "Mercado Pago"},
-            {"br.com.uol.ps.myaccount", "PagBank"}, {"br.com.neon", "Neon"}, {"br.com.sicoobnet", "Sicoob"},
-            {"com.sicredi.app", "Sicredi"}, {"com.btg.pactual.digital", "BTG Pactual"}, {"br.com.original.bank", "Original"},
-            {"com.xp.carteira", "XP"}, {"br.com.banrisul", "Banrisul"}, {"com.will.bank", "Will Bank"},
+            {"com.nu.production", "Nubank"}, {"com.itau", "Itaú"}, {"br.com.bb.android", "Banco do Brasil"}, // chave interna
+            {"br.com.gabba.Caixa", "Caixa"}, {"br.gov.caixa.tem", "Caixa Tem"}, {"com.bradesco", "Bradesco"}, // chave interna
+            {"br.com.bradesco.next", "Next"}, {"com.santander.app", "Santander"}, {"br.com.intermedium", "Inter"}, // chave interna
+            {"com.c6bank.app", "C6 Bank"}, {"com.picpay", "PicPay"}, {"com.mercadopago.wallet", "Mercado Pago"}, // chave interna
+            {"br.com.uol.ps.myaccount", "PagBank"}, {"br.com.neon", "Neon"}, {"br.com.sicoobnet", "Sicoob"}, // chave interna
+            {"com.sicredi.app", "Sicredi"}, {"com.btg.pactual.digital", "BTG Pactual"}, {"br.com.original.bank", "Original"}, // chave interna
+            {"com.xp.carteira", "XP"}, {"br.com.banrisul", "Banrisul"}, {"com.will.bank", "Will Bank"}, // chave interna
     };
 
     private Pix() {}

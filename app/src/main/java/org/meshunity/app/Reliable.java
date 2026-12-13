@@ -33,16 +33,16 @@ final class Reliable {
 
     static Reliable text(String value) {
         byte[] bytes = Wire.utf(value);
-        if (bytes.length == 0 || bytes.length > DIRECT_MAX) throw new IllegalArgumentException("Texto privado com recibo: até " + DIRECT_MAX + " bytes UTF-8");
+        if (bytes.length == 0 || bytes.length > DIRECT_MAX) throw new IllegalArgumentException(Text.get(R.string.sess_private_receipt_limit, DIRECT_MAX));
         return new Reliable(DIRECT, id(), bytes);
     }
 
     static Reliable group(String code, String secret, String sender, String value) {
         byte[] bytes = Wire.utf(value);
         int max = secret.isEmpty() ? GROUP_MAX : CLOSED_GROUP_MAX;
-        if (bytes.length == 0 || bytes.length > max) throw new IllegalArgumentException("Texto de grupo com recibo: até " + max + " bytes UTF-8");
+        if (bytes.length == 0 || bytes.length > max) throw new IllegalArgumentException(Text.get(R.string.sess_group_receipt_limit, max));
         byte[] author = Wire.fromHex(sender);
-        if (author.length != 4 && author.length != 6) throw new IllegalArgumentException("Identidade de rádio inválida");
+        if (author.length != 4 && author.length != 6) throw new IllegalArgumentException(Text.get(R.string.sess_bad_radio_identity));
         byte[] padded = new byte[6];
         System.arraycopy(author, 0, padded, 0, author.length);
         byte[] header = Wire.join(groupCode(code), padded);
@@ -50,7 +50,7 @@ final class Reliable {
         byte[] content = Wire.join(header, bytes);
         if (!secret.isEmpty()) {
             try { return new Reliable(GROUP, id, Wire.join(header, seal(Cipher.ENCRYPT_MODE, secret, id, header, bytes))); }
-            catch (GeneralSecurityException e) { throw new IllegalStateException("Cifra de grupo indisponível", e); }
+            catch (GeneralSecurityException e) { throw new IllegalStateException(Text.get(R.string.sess_group_cipher_unavailable), e); }
         }
         return new Reliable(GROUP, id, Wire.join(content, groupChecksum(id, content)));
     }
@@ -78,14 +78,14 @@ final class Reliable {
     String key() { return Wire.hex(id, 0, id.length); }
 
     static Reliable parse(byte[] bytes) throws IOException {
-        if (bytes.length < 12 || bytes[0] != 'M' || bytes[1] != 'U' || bytes[2] != 1) throw new IOException("Mensagem Mesh Unity inválida");
+        if (bytes.length < 12 || bytes[0] != 'M' || bytes[1] != 'U' || bytes[2] != 1) throw new IOException("Mensagem Mesh Unity inválida"); // chave interna
         int type = Wire.u(bytes[3]), size = bytes.length - 12;
         if (GroupPacket.validSize(type, size) || Gateway.validSize(type, size) || (type == DIRECT && size >= 1 && size <= DIRECT_MAX) || (type == RECEIPT && size == 0)
                 || (type == GROUP_VOICE_FEEDBACK && size >= 19 && size <= 50)
                 || (type == GROUP && size >= 19 && size <= 18 + GROUP_MAX) || (type == HISTORY && size >= 4 && size <= 68 && (size - 4) % 8 == 0)) {
             return new Reliable(type, Arrays.copyOfRange(bytes, 4, 12), Arrays.copyOfRange(bytes, 12, bytes.length));
         }
-        throw new IOException("Tipo ou tamanho Mesh Unity inválido");
+        throw new IOException("Tipo ou tamanho Mesh Unity inválido"); // chave interna
     }
 
     static byte[] groupCode(String code) { return Arrays.copyOf(hash(Wire.utf(code.trim().toLowerCase(Locale.ROOT))), 4); }
@@ -101,14 +101,14 @@ final class Reliable {
         int size = content.length - 8;
         if (secret.isEmpty()) {
             if (!MessageDigest.isEqual(Arrays.copyOfRange(content, size, content.length),
-                    groupChecksum(id, Arrays.copyOf(content, size)))) throw new IOException("Grupo aberto inválido");
+                    groupChecksum(id, Arrays.copyOf(content, size)))) throw new IOException("Grupo aberto inválido"); // chave interna
             return Wire.str(Arrays.copyOfRange(content, 10, size));
         }
-        if (content.length < 27) throw new IOException("Grupo fechado inválido");
+        if (content.length < 27) throw new IOException("Grupo fechado inválido"); // chave interna
         try {
             return Wire.str(seal(Cipher.DECRYPT_MODE, secret, id, Arrays.copyOf(content, 10),
                     Arrays.copyOfRange(content, 10, content.length)));
-        } catch (GeneralSecurityException e) { throw new IOException("Autenticação de grupo falhou", e); }
+        } catch (GeneralSecurityException e) { throw new IOException("Autenticação de grupo falhou", e); } // chave interna
     }
 
     String displayText() { return Wire.str(content); }

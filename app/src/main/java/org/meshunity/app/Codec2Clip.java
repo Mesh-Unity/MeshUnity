@@ -45,7 +45,7 @@ final class Codec2Clip {
 
     static byte[] encode(int mode, int samples, byte[] bits) throws IOException {
         if (!known(mode) || samples < HOP || samples > RATE * MAX_SECONDS || samples % HOP != 0
-                || bits.length != frames(samples) * frameBytes(mode)) throw new IOException("Gravação Codec2 fora dos limites");
+                || bits.length != frames(samples) * frameBytes(mode)) throw new IOException(Text.get(R.string.codec_clip_out_of_bounds, "Codec2"));
         ByteBuffer clip = ByteBuffer.allocate(HEADER + bits.length);
         clip.putInt(MAGIC).putInt(samples).putInt(0).put((byte) mode).put(bits);
         clip.putInt(8, checksum(clip.array()));
@@ -53,13 +53,13 @@ final class Codec2Clip {
     }
 
     static Codec2Clip decode(byte[] bytes) throws IOException {
-        if (!matches(bytes) || bytes.length < HEADER) throw new IOException("Áudio Codec2 incompleto");
+        if (!matches(bytes) || bytes.length < HEADER) throw new IOException(Text.get(R.string.codec_clip_incomplete, "Codec2"));
         ByteBuffer clip = ByteBuffer.wrap(bytes);
         clip.getInt();
         int samples = clip.getInt(), crc = clip.getInt(), mode = clip.get() & 255;
         if (!known(mode) || samples < HOP || samples > RATE * MAX_SECONDS || samples % HOP != 0
                 || bytes.length != HEADER + frames(samples) * frameBytes(mode) || crc != checksum(bytes)) {
-            throw new IOException("Áudio Codec2 inválido ou incompleto");
+            throw new IOException(Text.get(R.string.codec_clip_invalid, "Codec2"));
         }
         return new Codec2Clip(mode, samples, Arrays.copyOfRange(bytes, HEADER, bytes.length));
     }

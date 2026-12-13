@@ -38,12 +38,12 @@ final class LyraClip {
 
     static byte[] encode(int samples, byte[][] frames) throws IOException {
         if (samples < HOP || samples > RATE * MAX_SECONDS || frames.length != frameCount(samples)) {
-            throw new IOException("Gravação Lyra fora dos limites");
+            throw new IOException(Text.get(R.string.codec_clip_out_of_bounds, "Lyra"));
         }
         ByteBuffer clip = ByteBuffer.allocate(HEADER + frames.length * FRAME_BYTES);
         clip.putInt(MAGIC).putInt(samples).putInt(0);
         for (byte[] frame : frames) {
-            if (frame.length != FRAME_BYTES) throw new IOException("Quadro Lyra inválido");
+            if (frame.length != FRAME_BYTES) throw new IOException(Text.get(R.string.codec_lyra_bad_frame));
             clip.put(frame);
         }
         clip.putInt(HEADER - Integer.BYTES, checksum(clip.array()));
@@ -51,12 +51,12 @@ final class LyraClip {
     }
 
     static LyraClip decode(byte[] bytes) throws IOException {
-        if (!matches(bytes) || bytes.length < HEADER) throw new IOException("Áudio Lyra incompleto");
+        if (!matches(bytes) || bytes.length < HEADER) throw new IOException(Text.get(R.string.codec_clip_incomplete, "Lyra"));
         ByteBuffer clip = ByteBuffer.wrap(bytes);
         clip.getInt();
         int samples = clip.getInt();
         if (samples < HOP || samples > RATE * MAX_SECONDS || bytes.length != HEADER + frameCount(samples) * FRAME_BYTES
-                || clip.getInt() != checksum(bytes)) throw new IOException("Áudio Lyra inválido ou incompleto");
+                || clip.getInt() != checksum(bytes)) throw new IOException(Text.get(R.string.codec_clip_invalid, "Lyra"));
         byte[][] frames = new byte[frameCount(samples)][FRAME_BYTES];
         for (byte[] frame : frames) clip.get(frame);
         return new LyraClip(samples, frames);

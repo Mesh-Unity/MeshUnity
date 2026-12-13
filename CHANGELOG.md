@@ -2,6 +2,13 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 102
+
+- **Tradução, etapa 1d (fim da etapa 1):** o app inteiro tem inglês e espanhol. Entraram os textos que faltavam: estado da conexão com o rádio e PIN, regiões e presets LoRa, perfis de energia e tipos de bateria, tempo de ar, grupos fechados, melodias do buzzer, codecs de voz, modelos de IA, backup, mapa on-line e QR codes.
+  - **Automático** agora segue o idioma do celular: português, inglês ou espanhol; um celular em outro idioma vê o app em inglês. English e Español não estão mais marcados como "(parcial)".
+  - Os testes de protocolo continuam rodando sem Android: uma classe `Text` lê os textos do app, e nos testes devolve o português de `values-pt`.
+  - Estados de mensagem antigos guardados no celular (voz e imagem entregues, voz incompleta, importada do histórico) também aparecem traduzidos.
+
 ## Build 101
 
 - **Tradução, etapa 1c:** Ajustes (aba Aplicativo, ajustes de cada rádio, LoRa, canais, segurança, avisos no dispositivo, administração, posição e GPS, energia, bateria, tempo de ar, sons, entrega, voz, ponte e gateway), a aba Conexões, o assistente inicial, o PIN, as notificações e as mensagens do serviço de rádio já têm inglês e espanhol.

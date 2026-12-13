@@ -367,7 +367,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         Long last = autoRepaired.get(network);
         if (last != null && now - last < 3 * 60_000L) return false;
         autoRepaired.put(network, now);
-        android.util.Log.i("MeshUnity", "Pareamento de " + network + " recusado (" + detail + "): refazendo com o PIN guardado");
+        android.util.Log.i("MeshUnity", "Pareamento de " + network + " recusado (" + detail + "): refazendo com o PIN guardado"); // chave interna
         handshakeLosses.remove(network);
         RadioSession session = sessions.get(network);
         if (session != null) session.status = getString(R.string.svc_repairing_saved_pin);
@@ -2525,16 +2525,16 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (radio.stopped && sessions.get(radio.network) == radio) {
             cancelVoice(radio.network);
             String why = radio.status == null ? "" : radio.status;
-            if (why.startsWith(RadioLink.PAIRING_REFUSED)) pinFailed(radio.network, why, false);
-            else if (why.startsWith(RadioLink.PAIRING_STALE)) pinFailed(radio.network, why, true);
+            if (why.startsWith(RadioLink.pairingRefused())) pinFailed(radio.network, why, false);
+            else if (why.startsWith(RadioLink.pairingStale())) pinFailed(radio.network, why, true);
             else {
                 // Three links in a row lost while encrypting or setting up, with a saved pairing: likely a stale bond.
-                if (why.startsWith(RadioLink.HANDSHAKE_LOST) && bonded(radio.network)) {
+                if (why.startsWith(RadioLink.handshakeLost()) && bonded(radio.network)) {
                     String address = bleAddress(radio.network);
                     int limit = address != null && prefs.getBoolean(forgetsKey(address), false) ? 1 : 3;
                     if (handshakeLosses.merge(radio.network, 1, Integer::sum) >= limit) pinFailed(radio.network, why, true);
                 } else handshakeLosses.remove(radio.network);
-                if (why.startsWith(RadioLink.NOT_REACHED)) checkPresence(radio);
+                if (why.startsWith(RadioLink.notReached())) checkPresence(radio);
                 if (!pinFailures.containsKey(radio.network)) scheduleReconnect(radio.network, -1);
             }
         }
@@ -3409,7 +3409,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
                 sendGateway(via, back[1], deliver, null, true);
             }
         } catch (RuntimeException invalid) {
-            android.util.Log.w("MeshUnity", "Gateway: resposta não repassada: " + invalid.getMessage());
+            android.util.Log.w("MeshUnity", "Gateway: resposta não repassada: " + invalid.getMessage()); // chave interna
         }
     }
 
@@ -3775,7 +3775,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     private void startJob(RadioSession radio, Store.Job job, long now, long elapsed) {
         // Policy: a message for a network leaves only through that network's radio. Never cross here.
         if (radio.network != job.net) {
-            android.util.Log.e("MeshUnity", "Envio recusado: job " + job.net + " no rádio " + radio.network);
+            android.util.Log.e("MeshUnity", "Envio recusado: job " + job.net + " no rádio " + radio.network); // chave interna
             store.failure(job);
             update();
             return;

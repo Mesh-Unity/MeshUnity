@@ -109,7 +109,7 @@ abstract class RadioLink implements Closeable {
                     byte[] buffer = new byte[1024];
                     int n;
                     while (!closed && (n = connection.getInputStream().read(buffer)) >= 0) read(buffer, n);
-                    failed("Conexão TCP encerrada");
+                    failed(Text.get(R.string.link_tcp_closed));
                 } catch (IOException e) {
                     failed("TCP: " + e.getMessage());
                 }
@@ -169,14 +169,14 @@ abstract class RadioLink implements Closeable {
                     }
                     connection = manager.openDevice(device);
                     if (closed) { if (connection != null) connection.close(); return; }
-                    if (data == null || connection == null || !connection.claimInterface(data, true)) throw new IOException("USB serial indisponível");
+                    if (data == null || connection == null || !connection.claimInterface(data, true)) throw new IOException(Text.get(R.string.link_usb_serial_unavailable));
                     for (int i = 0; i < data.getEndpointCount(); i++) {
                         UsbEndpoint ep = data.getEndpoint(i);
                         if (ep.getType() != UsbConstants.USB_ENDPOINT_XFER_BULK) continue;
                         if (ep.getDirection() == UsbConstants.USB_DIR_IN) input = ep;
                         else output = ep;
                     }
-                    if (input == null || output == null) throw new IOException("USB sem endpoints seriais");
+                    if (input == null || output == null) throw new IOException(Text.get(R.string.link_usb_no_endpoints));
                     if (cp210x) {
                         control(0x41, 0, 1, data.getId(), null);
                         control(0x41, 0x1e, 0, data.getId(), Wire.le(baud));
@@ -193,7 +193,7 @@ abstract class RadioLink implements Closeable {
                     while (!closed) {
                         int count = connection.bulkTransfer(input, buffer, buffer.length, 300);
                         if (count > 0) read(buffer, count);
-                        else if (!manager.getDeviceList().containsKey(device.getDeviceName())) throw new IOException("Rádio USB removido");
+                        else if (!manager.getDeviceList().containsKey(device.getDeviceName())) throw new IOException(Text.get(R.string.link_usb_removed));
                     }
                 } catch (IOException | RuntimeException e) {
                     failed("USB: " + e.getMessage());
@@ -203,7 +203,7 @@ abstract class RadioLink implements Closeable {
 
         private void control(int type, int request, int value, int index, byte[] data) throws IOException {
             int length = data == null ? 0 : data.length;
-            if (connection.controlTransfer(type, request, value, index, data, length, 700) != length) throw new IOException("Falha na configuração serial");
+            if (connection.controlTransfer(type, request, value, index, data, length, 700) != length) throw new IOException(Text.get(R.string.link_serial_setup_failed));
         }
 
         @Override void write(byte[] frame, Written callback) {
@@ -229,48 +229,45 @@ abstract class RadioLink implements Closeable {
     }
 
     /** Reason of a link closed because the radio refused the pairing (wrong or changed PIN). */
-    static final String PAIRING_REFUSED = "Pareamento Bluetooth recusado";
+    static String pairingRefused() { return Text.get(R.string.link_pairing_refused); }
     /** The link encryption failed with the keys of the saved pairing (MIC failure): the bond no longer matches the radio. */
-    static final String PAIRING_STALE = "Pareamento salvo não confere";
+    static String pairingStale() { return Text.get(R.string.link_pairing_stale); }
     /** Lost after the link came up but before the radio answered (encryption or GATT setup): range, or a stale bond. */
-    static final String HANDSHAKE_LOST = "A conexão caiu antes de concluir";
+    static String handshakeLost() { return Text.get(R.string.link_handshake_lost); }
     /** The radio never answered the connection request: off, out of range or busy with another phone. */
-    static final String NOT_REACHED = "O rádio não respondeu";
+    static String notReached() { return Text.get(R.string.link_not_reached); }
 
     /**
      * Readable cause of a Bluetooth link lost with this status (GATT or HCI code; Android gives only the number). The
      * code stays in parentheses for diagnosis. {@code linked}: the link came up; {@code ready}: the radio answered.
      */
     static String bleCause(int status, boolean linked, boolean ready) {
-        if (authFailure(status)) return PAIRING_REFUSED + " (" + status + "): PIN incorreto ou trocado no rádio";
+        if (authFailure(status)) return Text.get(R.string.link_cause_pin, pairingRefused(), status);
         switch (status) {
             case 61:
-                return PAIRING_STALE + " (61): a criptografia falhou com a chave guardada no celular. O rádio pode ter "
-                        + "sido restaurado, trocado de PIN ou apagado os pareamentos";
+                return Text.get(R.string.link_cause_stale, pairingStale());
             case 8:
-                if (ready) return "O rádio parou de responder (8): ficou fora de alcance, desligou ou reiniciou";
-                if (linked) return HANDSHAKE_LOST + " (8): o rádio parou de responder durante a criptografia ou a sincronização. "
-                        + "Pode ser sinal fraco ou um pareamento salvo que não vale mais";
-                return NOT_REACHED + " (8): desligado ou fora de alcance";
+                if (ready) return Text.get(R.string.link_cause_stopped);
+                if (linked) return Text.get(R.string.link_cause_handshake, handshakeLost());
+                return Text.get(R.string.link_cause_off, notReached());
             case 19:
-                return "O rádio encerrou a conexão (19): ele reiniciou ou outro celular conectou nele";
+                return Text.get(R.string.link_cause_radio_closed);
             case 22:
-                return "O Android encerrou a conexão (22): o app tenta de novo";
+                return Text.get(R.string.link_cause_android_closed);
             case 34:
-                return "O rádio deixou de responder ao controle da conexão (34): sinal fraco ou rádio travado";
+                return Text.get(R.string.link_cause_supervision);
             case 62:
             case 147:
-                return NOT_REACHED + " (" + status + "): não foi possível abrir a conexão. Rádio desligado ou fora de alcance";
+                return Text.get(R.string.link_cause_cannot_open, notReached(), status);
             case 133:
-                return (linked ? HANDSHAKE_LOST : NOT_REACHED) + " (133): falha genérica do Bluetooth do Android. Rádio fora de "
-                        + "alcance, ocupado com outro celular, ou Bluetooth do celular instável";
+                return Text.get(R.string.link_cause_generic, linked ? handshakeLost() : notReached());
             case 257:
-                return "O Bluetooth do celular falhou (257): desligue e ligue o Bluetooth";
+                return Text.get(R.string.link_cause_phone_bluetooth);
             case 0:
-                return ready ? "O rádio desconectou (0)" : linked ? HANDSHAKE_LOST + " (0): o rádio desconectou durante a sincronização"
-                        : NOT_REACHED + " (0): a conexão foi recusada";
+                return ready ? Text.get(R.string.link_cause_disconnected) : linked ? Text.get(R.string.link_cause_sync_lost, handshakeLost())
+                        : Text.get(R.string.link_cause_refused, notReached());
             default:
-                return (ready ? "Conexão Bluetooth perdida" : linked ? HANDSHAKE_LOST : NOT_REACHED) + " (" + status + ")";
+                return (ready ? Text.get(R.string.link_bluetooth_lost) : linked ? handshakeLost() : notReached()) + " (" + status + ")";
         }
     }
 
@@ -294,9 +291,9 @@ abstract class RadioLink implements Closeable {
         private boolean initialized, reading, shouldRead, ready, discovering;
         private Pending writing;
         private boolean linked;
-        private final Runnable timeout = () -> failed(ready ? "O rádio parou de responder: a última troca de dados ficou sem resposta"
-                : linked ? HANDSHAKE_LOST + ": o rádio conectou mas não concluiu a sincronização Bluetooth em 18 s"
-                : NOT_REACHED + " em 18 s: desligado, fora de alcance ou conectado a outro celular");
+        private final Runnable timeout = () -> failed(ready ? Text.get(R.string.link_timeout_ready)
+                : linked ? Text.get(R.string.link_timeout_linked, handshakeLost())
+                : Text.get(R.string.link_timeout_not_reached, notReached()));
         private final Runnable retryRead = this::readAvailable;
 
         Ble(Handler handler, Listener listener, Wire.Network network, Context context, BluetoothDevice device) {
@@ -309,9 +306,9 @@ abstract class RadioLink implements Closeable {
         @Override void start() {
             try {
                 gatt = device.connectGatt(context, false, callbacks, BluetoothDevice.TRANSPORT_LE);
-                if (gatt == null) failed("Bluetooth indisponível");
+                if (gatt == null) failed(Text.get(R.string.conn_bt_unavailable));
                 else handler.postDelayed(timeout, 18000);
-            } catch (SecurityException e) { failed("Permissão Bluetooth necessária"); }
+            } catch (SecurityException e) { failed(Text.get(R.string.link_bt_permission)); }
         }
 
         @Override void write(byte[] frame, Written callback) {
@@ -343,7 +340,7 @@ abstract class RadioLink implements Closeable {
         private void discover() {
             if (closed || discovering) return;
             discovering = true;
-            if (!gatt.discoverServices()) failed("Falha ao descobrir serviços BLE");
+            if (!gatt.discoverServices()) failed(Text.get(R.string.link_ble_discovery_failed));
         }
 
         private void pump() {
@@ -353,7 +350,7 @@ abstract class RadioLink implements Closeable {
                 // The Bluetooth stack went away (Bluetooth turned off): Android throws DeadSystemException or
                 // DeadObjectException wrapped in a RuntimeException. The link is lost, not the app.
                 reading = false;
-                failed("Bluetooth desligado ou indisponível"); // close() fails the pending writes
+                failed(Text.get(R.string.link_bt_off)); // close() fails the pending writes
             }
         }
 
@@ -363,7 +360,7 @@ abstract class RadioLink implements Closeable {
                 shouldRead = false;
                 reading = gatt.readCharacteristic(rx);
                 if (reading) { handler.postDelayed(timeout, 7000); return; }
-                retryRead("Android recusou a leitura BLE");
+                retryRead(Text.get(R.string.link_android_read_refused));
                 if (closed) return;
             }
             writing = writes.poll();
@@ -415,7 +412,7 @@ abstract class RadioLink implements Closeable {
                     return;
                 } else {
                     shouldRead = false;
-                    retryRead("Rádio recusou a leitura BLE (" + status + ")");
+                    retryRead(Text.get(R.string.link_radio_read_refused, status));
                 }
                 pump();
             });
@@ -456,36 +453,36 @@ abstract class RadioLink implements Closeable {
                 handler.post(() -> {
                     if (closed) return;
                     if (status != BluetoothGatt.GATT_SUCCESS) {
-                        failed("Falha ao descobrir serviços BLE (" + status + ")");
+                        failed(Text.get(R.string.link_ble_discovery_failed_code, status));
                         return;
                     }
                     BluetoothGattService service = connection.getService(profile.service);
                     if (service == null) {
-                        failed("Serviço " + network.title + " ausente no rádio");
+                        failed(Text.get(R.string.link_service_missing, network.title));
                         return;
                     }
                     int writeProperties = BluetoothGattCharacteristic.PROPERTY_WRITE;
                     if (profile.read == null) writeProperties |= BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE;
                     tx = service.getCharacteristic(profile.write);
                     if (tx == null || (tx.getProperties() & writeProperties) == 0) {
-                        failed("Canal de escrita BLE indisponível");
+                        failed(Text.get(R.string.link_write_channel_missing));
                         return;
                     }
                     if (profile.read != null) {
                         rx = service.getCharacteristic(profile.read);
                         if (rx == null || (rx.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) == 0) {
-                            failed("Canal de leitura BLE indisponível");
+                            failed(Text.get(R.string.link_read_channel_missing));
                             return;
                         }
                     }
                     BluetoothGattCharacteristic notify = service.getCharacteristic(profile.notification);
                     BluetoothGattDescriptor descriptor = notify == null ? null : notify.getDescriptor(CCC);
                     if (descriptor == null) {
-                        failed("Canal de notificações BLE indisponível");
+                        failed(Text.get(R.string.link_notify_channel_missing));
                         return;
                     }
                     if (!connection.setCharacteristicNotification(notify, true)) {
-                        failed("Falha ao registrar notificações BLE no Android");
+                        failed(Text.get(R.string.link_notify_register_failed));
                         return;
                     }
                     boolean accepted;
@@ -495,7 +492,7 @@ abstract class RadioLink implements Closeable {
                         descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
                         accepted = connection.writeDescriptor(descriptor);
                     }
-                    if (!accepted) failed("Falha ao habilitar notificações BLE");
+                    if (!accepted) failed(Text.get(R.string.link_notify_enable_failed));
                 });
             }
 
@@ -503,7 +500,7 @@ abstract class RadioLink implements Closeable {
                 handler.post(() -> {
                     if (closed || initialized) return;
                     if (status != BluetoothGatt.GATT_SUCCESS) {
-                        failed(authFailure(status) ? bleCause(status, true, false) : "O rádio recusou as notificações Bluetooth (" + status + ")");
+                        failed(authFailure(status) ? bleCause(status, true, false) : Text.get(R.string.link_notify_refused, status));
                         return;
                     }
                     initialized = true;

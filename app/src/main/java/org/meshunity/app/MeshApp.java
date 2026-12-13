@@ -9,6 +9,7 @@ public final class MeshApp extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
+        Text.init(this);
         Mirror.applyStaged(this);
     }
 }

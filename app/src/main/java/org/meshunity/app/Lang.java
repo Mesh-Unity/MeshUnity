@@ -22,10 +22,11 @@ final class Lang {
     static final String[] CODES = {"", "pt", "en", "es"};
 
     /**
-     * While the texts are still being moved out of the code (stage 1 of the plan), "automatic" stays on Portuguese, so
-     * nobody gets a screen half in English. Set to true once every screen reads its texts from the resources.
+     * Every screen reads its texts from the resources (stage 1 of docs/plano-traducao.md is done), so "automatic"
+     * follows the phone's language; a language without a translation shows English. Kept as a switch for a future
+     * language that is still being moved.
      */
-    static final boolean READY = false;
+    static final boolean READY = true;
 
     private static final String PREF = "language";
 
@@ -60,6 +61,7 @@ final class Lang {
 
     /** Applies a new choice; the screen is drawn again in it. */
     static void pick(Activity activity, String code) {
+        Text.reset();
         if (Build.VERSION.SDK_INT >= 33) {
             LocaleManager manager = activity.getSystemService(LocaleManager.class);
             if (manager != null) {

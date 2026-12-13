@@ -39,7 +39,7 @@ final class LyraModel {
                 byte[] buffer = new byte[32 * 1024];
                 long limit = 3 * MAX_GRAPH + 65536;
                 for (int count; (count = source.read(buffer)) != -1;) {
-                    if ((limit -= count) < 0) throw new IOException("Pacote Lyra excede o limite de tamanho");
+                    if ((limit -= count) < 0) throw new IOException(Text.get(R.string.codec_lyra_too_big));
                     out.write(buffer, 0, count);
                 }
             }
@@ -54,7 +54,7 @@ final class LyraModel {
     /** Encodes 16 kHz PCM. A partial last frame is dropped. */
     byte[] encode(short[] pcm) throws IOException {
         int frames = LyraClip.frameCount(pcm.length);
-        if (frames < 1) throw new IOException("Gravação Lyra curta demais");
+        if (frames < 1) throw new IOException(Text.get(R.string.codec_lyra_too_short));
         ensureInstalled();
         try (ZipFile zip = new ZipFile(file);
              Interpreter encoder = interpreter(zip, ENCODER);
@@ -82,7 +82,7 @@ final class LyraModel {
             }
             return LyraClip.encode(frames * LyraClip.HOP, packed);
         } catch (RuntimeException | LinkageError error) {
-            throw new IOException("Falha ao executar o encoder Lyra", error);
+            throw new IOException(Text.get(R.string.codec_lyra_encoder_failed), error);
         }
     }
 
@@ -111,13 +111,13 @@ final class LyraModel {
                 decoder.runSignature(in, out, "serving_default");
                 for (int i = 0; i < LyraClip.HOP; i++) {
                     float sample = audio[0][i];
-                    if (!Float.isFinite(sample)) throw new IOException("Pacote de modelo Lyra incompatível");
+                    if (!Float.isFinite(sample)) throw new IOException(Text.get(R.string.codec_lyra_incompatible));
                     pcm[f * LyraClip.HOP + i] = Pcm.clip(sample * 32767.0);
                 }
             }
             return pcm;
         } catch (RuntimeException | LinkageError error) {
-            throw new IOException("Falha ao executar o decoder Lyra", error);
+            throw new IOException(Text.get(R.string.codec_lyra_decoder_failed), error);
         }
     }
 
@@ -130,23 +130,23 @@ final class LyraModel {
     private static Interpreter interpreter(ZipFile zip, String name) throws IOException {
         ZipEntry entry = zip.getEntry(name);
         if (entry == null || entry.getSize() <= 0 || entry.getSize() > MAX_GRAPH) {
-            throw new IOException("Pacote de modelo Lyra incompatível");
+            throw new IOException(Text.get(R.string.codec_lyra_incompatible));
         }
         ByteBuffer graph = ByteBuffer.allocateDirect((int) entry.getSize()).order(ByteOrder.nativeOrder());
         try (InputStream in = zip.getInputStream(entry)) {
             byte[] buffer = new byte[32 * 1024];
             for (int count; (count = in.read(buffer)) != -1;) {
-                if (count > graph.remaining()) throw new IOException("Pacote de modelo Lyra incompatível");
+                if (count > graph.remaining()) throw new IOException(Text.get(R.string.codec_lyra_incompatible));
                 graph.put(buffer, 0, count);
             }
         }
-        if (graph.hasRemaining()) throw new IOException("Pacote de modelo Lyra incompleto");
+        if (graph.hasRemaining()) throw new IOException(Text.get(R.string.codec_lyra_incomplete));
         graph.rewind();
         Interpreter.Options options = new Interpreter.Options().setNumThreads(2);
         return new Interpreter(graph, options);
     }
 
     private void ensureInstalled() throws IOException {
-        if (!installed()) throw new IOException("Importe o modelo Lyra em Ajustes");
+        if (!installed()) throw new IOException(Text.get(R.string.codec_lyra_import));
     }
 }

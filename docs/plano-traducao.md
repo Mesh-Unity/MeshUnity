@@ -36,7 +36,7 @@ Conversas (lista, conversa, rodapés, menus, reações, seleção), Contatos e M
 ### 1c · Ajustes, Conexões, avisos e notificações (Build 101, feita)
 Todas as páginas de Ajustes, Conexões e pareamento, Sobre e apoio (faixa e cartão Pix), diálogos, avisos (`say`), notificações (`MeshService`, `MessageNotifier`) e mensagens de erro.
 
-### 1d · Restante (1 build)
+### 1d · Restante (Build 102, feita)
 Classe `Text` para os arquivos que também rodam nos testes sem Android (`tools/test-protocol.ps1`): no app ela lê `R.string`; nos testes, devolve o texto em português, e os 16 conjuntos de testes continuam passando. Depois, `RadioSession`, `RadioLink`, `LoraPlans` (nomes das regiões e predefinições), `ManagedGroups`, `PowerPolicy` e os demais. No fim, `check-strings` deve dar zero e `Lang.READY` passa a verdadeiro.
 
 ### Regras da separação

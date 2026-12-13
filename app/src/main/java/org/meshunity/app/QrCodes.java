@@ -35,18 +35,18 @@ final class QrCodes {
             Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
             bitmap.setPixels(pixels, 0, size, 0, 0, size, size);
             return bitmap;
-        } catch (WriterException e) { throw new IOException("Falha ao gerar o QR code", e); }
+        } catch (WriterException e) { throw new IOException(Text.get(R.string.link_qr_render_failed), e); }
     }
 
     static String read(Bitmap bitmap) throws IOException {
-        if (bitmap == null) throw new IOException("Imagem indisponível");
+        if (bitmap == null) throw new IOException(Text.get(R.string.media_image_unavailable));
         int w = bitmap.getWidth(), h = bitmap.getHeight();
-        if (w <= 0 || h <= 0 || (long) w * h > 5_000_000) throw new IOException("Imagem de QR code muito grande");
+        if (w <= 0 || h <= 0 || (long) w * h > 5_000_000) throw new IOException(Text.get(R.string.link_qr_too_big));
         int[] pixels = new int[w * h];
         bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
         BinaryBitmap input = new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(w, h, pixels)));
         try {
             return new QRCodeReader().decode(input, Collections.singletonMap(DecodeHintType.TRY_HARDER, Boolean.TRUE)).getText();
-        } catch (ReaderException e) { throw new IOException("QR code de contato não encontrado", e); }
+        } catch (ReaderException e) { throw new IOException(Text.get(R.string.link_qr_not_found), e); }
     }
 }

@@ -94,9 +94,9 @@ final class BackupJson {
                 json.skipValue();
             }
             json.endObject();
-            if (format != 1 && format != 2) throw new IOException("Backup Mesh Unity incompatível");
+            if (format != 1 && format != 2) throw new IOException(Text.get(R.string.link_backup_incompatible));
         } catch (IllegalArgumentException | IllegalStateException invalid) {
-            throw new IOException("Arquivo não é um backup Mesh Unity", invalid);
+            throw new IOException(Text.get(R.string.link_backup_not_backup), invalid);
         }
         return found;
     }
@@ -140,11 +140,11 @@ final class BackupJson {
                 bounded.nextRecord();
             }
             json.endObject();
-            if ((format != 1 && format != 2) || json.peek() != JsonToken.END_DOCUMENT) throw new IOException("Backup Mesh Unity incompatível");
-            if (counts.isEmpty()) throw new IOException("O backup não tem as categorias escolhidas");
+            if ((format != 1 && format != 2) || json.peek() != JsonToken.END_DOCUMENT) throw new IOException(Text.get(R.string.link_backup_incompatible));
+            if (counts.isEmpty()) throw new IOException(Text.get(R.string.link_backup_no_categories));
             database.setTransactionSuccessful();
         } catch (IllegalArgumentException | IllegalStateException | ClassCastException invalid) {
-            throw new IOException("Dados inválidos no backup Mesh Unity", invalid);
+            throw new IOException(Text.get(R.string.link_backup_invalid_data), invalid);
         } finally {
             database.endTransaction();
         }
@@ -246,7 +246,7 @@ final class BackupJson {
                 bounded.nextRecord();
                 String net = values.getAsString("net"), gid = values.getAsString("gid");
                 if (net == null || gid == null || !(net.equals("MESHTASTIC") || net.equals("MESHCORE")) || !gid.matches("[0-9a-f]{8,16}")) {
-                    throw new IOException("Grupo inválido no backup");
+                    throw new IOException(Text.get(R.string.link_backup_invalid_group));
                 }
                 if (table[0].equals("managed_group")) {
                     groups++;
@@ -272,7 +272,7 @@ final class BackupJson {
         void nextRecord() { remaining = limit; }
         @Override public int read(byte[] bytes, int start, int size) throws IOException {
             int count = in.read(bytes, start, Math.min(size, remaining + 1));
-            if (count > 0 && (remaining -= count) < 0) throw new IOException("Registro JSON excede o limite");
+            if (count > 0 && (remaining -= count) < 0) throw new IOException(Text.get(R.string.link_backup_record_too_big));
             return count;
         }
     }
@@ -306,7 +306,7 @@ final class BackupJson {
         if (!validNode(network, id) || !key.isEmpty() && (!key.matches("[0-9a-fA-F]{64}")
                 || network == Wire.Network.MESHCORE && !key.regionMatches(true, 0, id, 0, id.length()))
                 || heard < 0 || !Double.isNaN(latitude) && Math.abs(latitude) > 90
-                || !Double.isNaN(longitude) && Math.abs(longitude) > 180) throw new IOException("Contato inválido no backup");
+                || !Double.isNaN(longitude) && Math.abs(longitude) > 180) throw new IOException(Text.get(R.string.link_backup_invalid_contact));
         ContentValues values = new ContentValues();
         if (!name.isEmpty()) values.put("own_name", name);
         if (!alias.isEmpty()) values.put("alias", alias);
@@ -344,7 +344,7 @@ final class BackupJson {
                 case "amrBase64":
                     audio = audio(audio, json);
                     Voice.split(audio, Voice.MT_FRAME, 0, 0, false);
-                    if (AudioDecClip.matches(audio) || LyraClip.matches(audio) || Codec2Clip.matches(audio) || ImageClip.matches(audio)) throw new IOException("Formato AMR inválido");
+                    if (AudioDecClip.matches(audio) || LyraClip.matches(audio) || Codec2Clip.matches(audio) || ImageClip.matches(audio)) throw new IOException(Text.get(R.string.link_backup_invalid_amr));
                     break;
                 case "audioDecBase64":
                     audio = audio(audio, json);
@@ -370,15 +370,15 @@ final class BackupJson {
                 || (!RadioPackets.BROADCAST.equals(peer) && !validNode(network, peer)) || delivery < 0 || delivery > 2
                 || hops < -1 || hops > 64 || !group.matches("(?:[0-9a-f]{8}|[0-9a-f]{16})?")
                 || (channel > 255 && (!RadioPackets.BROADCAST.equals(peer) || group.length() != 16))) {
-            throw new IOException("Conversa inválida no backup");
+            throw new IOException(Text.get(R.string.link_backup_invalid_chat));
         }
         if (channel > 255) channel = store.restoredGroupChannel(network, group);
         return store.put(new Store.Chat(id, network, peer, channel, author, text, audio, outgoing, time,
-                "Importada do histórico", group, null, hops, delivery)) ? 1 : 0;
+                "Importada do histórico", group, null, hops, delivery)) ? 1 : 0; // chave interna
     }
 
     private static byte[] audio(byte[] previous, JsonReader json) throws IOException {
-        if (previous != null) throw new IOException("Mensagem com dois áudios");
+        if (previous != null) throw new IOException(Text.get(R.string.link_backup_two_audios));
         return Base64.getDecoder().decode(string(json, 80000));
     }
 
@@ -388,7 +388,7 @@ final class BackupJson {
 
     private static String string(JsonReader json, int max) throws IOException {
         String value = json.nextString();
-        if (value.length() > max) throw new IOException("Campo do backup excede o limite");
+        if (value.length() > max) throw new IOException(Text.get(R.string.link_backup_field_too_long));
         return value;
     }
 }

@@ -52,18 +52,18 @@ final class AudioDecClip {
         int stages = codes.length == 0 ? 0 : codes[0].length;
         if (model.length != MODEL_ID || samples < HOP || samples > RATE * MAX_SECONDS || codes.length != frames(samples)
                 || (stages != 4 && stages != 8)) {
-            throw new IOException("Gravação AudioDec fora dos limites");
+            throw new IOException(Text.get(R.string.codec_clip_out_of_bounds, "AudioDec"));
         }
         int frameBytes = frameBytes(stages);
         ByteBuffer clip = ByteBuffer.allocate(HEADER + codes.length * frameBytes);
         clip.putInt(stages == 8 ? MAGIC_8 : MAGIC_4).put(model).putInt(samples).putInt(0);
         byte[] packed = new byte[frameBytes];
         for (long[] frame : codes) {
-            if (frame.length != stages) throw new IOException("Perfil AudioDec incompatível");
+            if (frame.length != stages) throw new IOException(Text.get(R.string.codec_audiodec_bad_profile));
             Arrays.fill(packed, (byte) 0);
             for (int stage = 0; stage < stages; stage++) {
                 long code = frame[stage];
-                if (code < 0 || code >= 1024) throw new IOException("Índice AudioDec inválido");
+                if (code < 0 || code >= 1024) throw new IOException(Text.get(R.string.codec_audiodec_bad_index));
                 for (int bit = 0; bit < 10; bit++) {
                     if ((code & (512 >> bit)) != 0) {
                         int at = stage * 10 + bit;
@@ -78,7 +78,7 @@ final class AudioDecClip {
     }
 
     static AudioDecClip decode(byte[] bytes) throws IOException {
-        if (!matches(bytes) || bytes.length < HEADER) throw new IOException("Áudio AudioDec incompleto");
+        if (!matches(bytes) || bytes.length < HEADER) throw new IOException(Text.get(R.string.codec_clip_incomplete, "AudioDec"));
         ByteBuffer clip = ByteBuffer.wrap(bytes);
         int stages = clip.getInt() == MAGIC_8 ? 8 : 4;
         int frameBytes = frameBytes(stages);
@@ -86,7 +86,7 @@ final class AudioDecClip {
         clip.get(model);
         int samples = clip.getInt();
         if (samples < HOP || samples > RATE * MAX_SECONDS || bytes.length != HEADER + frames(samples) * frameBytes
-                || clip.getInt() != checksum(bytes)) throw new IOException("Áudio AudioDec inválido ou incompleto");
+                || clip.getInt() != checksum(bytes)) throw new IOException(Text.get(R.string.codec_clip_invalid, "AudioDec"));
         long[][] codes = new long[frames(samples)][stages];
         byte[] packed = new byte[frameBytes];
         for (long[] frame : codes) {

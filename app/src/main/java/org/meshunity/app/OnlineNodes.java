@@ -77,13 +77,13 @@ final class OnlineNodes {
         connection.setRequestProperty("Accept", "application/json");
         List<MeshMap.Remote> list;
         try {
-            if (connection.getResponseCode() != 200) throw new IOException("Mapa on-line respondeu " + connection.getResponseCode());
+            if (connection.getResponseCode() != 200) throw new IOException(Text.get(R.string.link_online_http, connection.getResponseCode()));
             try (InputStream in = new BufferedInputStream(connection.getInputStream());
                  JsonReader json = new JsonReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
                 list = net == Wire.Network.MESHTASTIC ? meshtastic(json) : meshCore(json);
             }
         } catch (IllegalStateException | NumberFormatException invalid) {
-            throw new IOException("Resposta inesperada do mapa on-line", invalid);
+            throw new IOException(Text.get(R.string.link_online_unexpected), invalid);
         } finally {
             connection.disconnect();
         }
@@ -182,7 +182,7 @@ final class OnlineNodes {
             json.endObject();
             if (key.length() < 12 || lat == 0 && lon == 0 || Math.abs(lat) > 90 || Math.abs(lon) > 180 || seen < oldest) continue;
             int kind = type == 2 || type == 3 ? Store.KIND_ROUTER : type == 4 ? Store.KIND_TRACKER : Store.KIND_CLIENT;
-            String role = type == 2 ? "Repetidor" : type == 3 ? "Sala (room server)" : type == 4 ? "Sensor" : "Companheiro";
+            String role = Text.get(type == 2 ? R.string.msg_type_repeater : type == 3 ? R.string.link_role_room : type == 4 ? R.string.msg_type_sensor : R.string.link_role_companion);
             String id = key.substring(0, 12).toLowerCase(Locale.ROOT);
             list.add(new MeshMap.Remote(Wire.Network.MESHCORE, id, name.isEmpty() ? id : name,
                     role + (radio.isEmpty() ? "" : " · " + radio), lat, lon, seen, kind));

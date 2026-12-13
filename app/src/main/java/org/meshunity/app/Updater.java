@@ -34,7 +34,7 @@ import javax.net.ssl.HttpsURLConnection;
  * Android's own installer, which asks the person to confirm and refuses a file signed with another key.
  */
 final class Updater {
-    static final String LATEST_URL = "https://api.github.com/repos/Mesh-Unity/MeshUnity/releases/latest";
+    static final String LATEST_URL = "https://api.github.com/repos/Mesh-Unity/MeshUnity/releases/latest"; // chave interna
 
     /** A published release that carries an APK. */
     static final class Release {
@@ -89,7 +89,7 @@ final class Updater {
                 JSONObject asset = assets.getJSONObject(i);
                 String name = asset.optString("name", "");
                 String url = asset.optString("browser_download_url", "");
-                if (name.endsWith(".apk") && url.startsWith("https://github.com/Mesh-Unity/MeshUnity/releases/download/"))
+                if (name.endsWith(".apk") && url.startsWith("https://github.com/Mesh-Unity/MeshUnity/releases/download/")) // chave interna
                     return new Release(build, json.optString("body", ""), url, asset.optLong("size", -1), json.optString("html_url", ""));
             }
             return null;
@@ -106,8 +106,8 @@ final class Updater {
         if (body == null) return "";
         String text = body.replace("\r\n", "\n");
         int english = text.indexOf("### English");
-        int portuguese = text.indexOf("### Português");
-        if ("pt".equals(language) && portuguese >= 0) text = text.substring(portuguese + "### Português".length());
+        int portuguese = text.indexOf("### Português"); // chave interna
+        if ("pt".equals(language) && portuguese >= 0) text = text.substring(portuguese + "### Português".length()); // chave interna
         else if (english >= 0) text = text.substring(english + "### English".length(), portuguese > english ? portuguese : text.length());
         StringBuilder out = new StringBuilder();
         for (String line : text.split("\n")) {
@@ -134,7 +134,7 @@ final class Updater {
         File dir = new File(context.getCacheDir(), "updates");
         File[] old = dir.listFiles();
         if (old != null) for (File file : old) file.delete();
-        if (!dir.exists() && !dir.mkdirs()) throw new IOException("No cache folder");
+        if (!dir.exists() && !dir.mkdirs()) throw new IOException("No cache folder"); // chave interna
         File target = apkFile(context, release.build);
         File part = new File(dir, target.getName() + ".part");
         HttpsURLConnection connection = (HttpsURLConnection) new URL(release.apkUrl).openConnection();

@@ -108,9 +108,9 @@ final class Mirror {
      * main file and its write-ahead log are consistent with each other. Each file goes to a temporary name first.
      */
     static synchronized void save(Context context, Store store, SharedPreferences prefs) throws IOException {
-        if (!canAccess(context)) throw new IOException("Sem acesso ao armazenamento");
+        if (!canAccess(context)) throw new IOException(Text.get(R.string.link_mirror_no_access));
         File folder = data();
-        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Não foi possível criar " + folder);
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException(Text.get(R.string.link_mirror_create_failed, folder));
         File source = context.getDatabasePath(DATABASE);
         File wal = new File(source.getPath() + "-wal");
         SQLiteDatabase db = store.getWritableDatabase();
@@ -153,7 +153,7 @@ final class Mirror {
             File installed = new File(context.getFilesDir(), name), copy = new File(folder, name);
             if (!installed.isFile()) continue;
             if (copy.isFile() && copy.length() == installed.length() && copy.lastModified() >= installed.lastModified()) continue;
-            if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Não foi possível criar " + folder);
+            if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException(Text.get(R.string.link_mirror_create_failed, folder));
             File temp = new File(folder, name + ".tmp");
             Files.copy(installed.toPath(), temp.toPath(), StandardCopyOption.REPLACE_EXISTING);
             move(temp, copy);
@@ -183,13 +183,13 @@ final class Mirror {
     static void stage(Context context) throws IOException {
         File from = data(), to = staging(context);
         deleteTree(to);
-        if (!to.mkdirs()) throw new IOException("Não foi possível preparar a restauração");
+        if (!to.mkdirs()) throw new IOException(Text.get(R.string.link_mirror_restore_failed));
         Files.copy(new File(from, DATABASE).toPath(), new File(to, DATABASE).toPath());
         File wal = new File(from, DATABASE + "-wal");
         if (wal.isFile()) Files.copy(wal.toPath(), new File(to, DATABASE + "-wal").toPath());
         File prefs = new File(from, "preferencias.json");
         if (prefs.isFile()) Files.copy(prefs.toPath(), new File(to, "preferencias.json").toPath());
-        if (!new File(to, "ready").createNewFile()) throw new IOException("Não foi possível preparar a restauração");
+        if (!new File(to, "ready").createNewFile()) throw new IOException(Text.get(R.string.link_mirror_restore_failed));
     }
 
     /**

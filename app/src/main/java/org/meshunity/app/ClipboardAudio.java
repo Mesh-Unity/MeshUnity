@@ -19,7 +19,7 @@ import java.util.UUID;
 public final class ClipboardAudio extends ContentProvider {
     static Uri save(Context context, byte[] audio, boolean wav) throws IOException {
         File dir = new File(context.getCacheDir(), "shared-clips");
-        if (!dir.exists() && !dir.mkdirs()) throw new IOException("Armazenamento temporário indisponível");
+        if (!dir.exists() && !dir.mkdirs()) throw new IOException(Text.get(R.string.misc_temp_storage_unavailable));
         File[] old = dir.listFiles();
         if (old != null) for (File file : old) if (file.lastModified() + 86_400_000L < System.currentTimeMillis()) file.delete();
         String name = UUID.randomUUID() + (wav ? ".wav" : ".amr");

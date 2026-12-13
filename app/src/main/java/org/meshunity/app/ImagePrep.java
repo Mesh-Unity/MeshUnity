@@ -24,10 +24,10 @@ final class ImagePrep {
         BitmapFactory.Options size = new BitmapFactory.Options();
         size.inJustDecodeBounds = true;
         try (InputStream in = context.getContentResolver().openInputStream(uri)) {
-            if (in == null) throw new IOException("Imagem indisponível");
+            if (in == null) throw new IOException(Text.get(R.string.media_image_unavailable));
             BitmapFactory.decodeStream(in, null, size);
         }
-        if (size.outWidth <= 0 || size.outHeight <= 0) throw new IOException("Arquivo de imagem não reconhecido");
+        if (size.outWidth <= 0 || size.outHeight <= 0) throw new IOException(Text.get(R.string.misc_image_unrecognized));
         size.inJustDecodeBounds = false;
         size.inSampleSize = 1;
         while (Math.max(size.outWidth, size.outHeight) / size.inSampleSize > 1600) size.inSampleSize *= 2;
@@ -35,7 +35,7 @@ final class ImagePrep {
         try (InputStream in = context.getContentResolver().openInputStream(uri)) {
             bitmap = BitmapFactory.decodeStream(in, null, size);
         }
-        if (bitmap == null) throw new IOException("Arquivo de imagem não reconhecido");
+        if (bitmap == null) throw new IOException(Text.get(R.string.misc_image_unrecognized));
         int degrees = 0;
         try (InputStream in = context.getContentResolver().openInputStream(uri)) {
             if (in != null) {
@@ -100,7 +100,7 @@ final class ImagePrep {
             double score = psnr(reference, luma(Bitmap.createScaledBitmap(back, refW, refH, true)));
             if (score > bestScore) { bestScore = score; best = found; bestSmall = small; }
         }
-        if (best == null) throw new IOException("Não foi possível reduzir a imagem ao tamanho escolhido");
+        if (best == null) throw new IOException(Text.get(R.string.misc_image_cannot_shrink));
         return clip(bestSmall, best);
     }
 

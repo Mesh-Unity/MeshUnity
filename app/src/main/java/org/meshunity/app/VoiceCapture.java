@@ -26,14 +26,14 @@ final class VoiceCapture {
             buffer = AudioRecord.getMinBufferSize(candidate, channels, encoding);
             if (buffer > 0) { chosen = candidate; break; }
         }
-        if (chosen == 0) throw new IOException("O microfone não oferece áudio PCM");
+        if (chosen == 0) throw new IOException(Text.get(R.string.codec_mic_no_pcm));
         rate = chosen;
         samples = new short[(int) ((long) rate * Math.max(1, maxMillis) / 1000)];
         recorder = new AudioRecord(source, rate, channels, encoding, Math.max(buffer * 2, 8192));
         try {
-            if (recorder.getState() != AudioRecord.STATE_INITIALIZED) throw new IOException("Microfone indisponível");
+            if (recorder.getState() != AudioRecord.STATE_INITIALIZED) throw new IOException(Text.get(R.string.conv_mic_unavailable));
             recorder.startRecording();
-            if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IOException("Microfone indisponível");
+            if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IOException(Text.get(R.string.conv_mic_unavailable));
         } catch (RuntimeException | IOException error) {
             recorder.release();
             throw error;
@@ -78,11 +78,11 @@ final class VoiceCapture {
         stop();
         try {
             reader.join();
-            if (failed) throw new IOException("Falha ao ler o microfone");
+            if (failed) throw new IOException(Text.get(R.string.codec_mic_read_failed));
             return Arrays.copyOf(samples, count);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("Gravação interrompida", e);
+            throw new IOException(Text.get(R.string.codec_recording_interrupted), e);
         }
     }
 }

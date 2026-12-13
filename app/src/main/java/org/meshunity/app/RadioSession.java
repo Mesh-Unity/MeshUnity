@@ -74,7 +74,7 @@ final class RadioSession implements RadioLink.Listener {
     private final Map<Integer, Runnable> mtTimeouts = new HashMap<>();
     private Command pending;
     RadioLink link;
-    String status = "Conectando";
+    String status = Text.get(R.string.sess_connecting);
     String self = "";
     String deviceName = "";
     String firmware = "";
@@ -192,7 +192,7 @@ final class RadioSession implements RadioLink.Listener {
     private final Runnable commandTimeout = () -> {
         if (pending != null) {
             complete(false, 0, 0);
-            if (link != null) link.failed("O firmware MeshCore não respondeu");
+            if (link != null) link.failed(Text.get(R.string.sess_mc_no_answer));
         }
     };
 
@@ -205,7 +205,7 @@ final class RadioSession implements RadioLink.Listener {
     private void checkHandshake() {
         if (ready || stopped) return;
         if (network == Wire.Network.MESHTASTIC && configAttempts < 2) {
-            status = "Tentando sincronizar novamente";
+            status = Text.get(R.string.sess_sync_retry);
             sink.changed(this);
             requestMeshtasticConfig();
         } else {
@@ -217,9 +217,9 @@ final class RadioSession implements RadioLink.Listener {
         if (ready || stopped) return;
         String reason;
         if (network == Wire.Network.MESHTASTIC) {
-            reason = configReceived ? "Sincronização Meshtastic incompleta" : "Rádio não enviou a configuração Meshtastic";
+            reason = configReceived ? Text.get(R.string.sess_mt_sync_incomplete) : Text.get(R.string.sess_mt_no_config);
         } else {
-            reason = "O rádio não concluiu a negociação";
+            reason = Text.get(R.string.sess_handshake_unfinished);
         }
         closed(reason);
     }
@@ -290,7 +290,7 @@ final class RadioSession implements RadioLink.Listener {
 
     @Override public void ready() {
         if (stopped) return;
-        status = "Sincronizando rádio";
+        status = Text.get(R.string.sess_syncing);
         if (network == Wire.Network.MESHTASTIC) {
             handler.postDelayed(configDeadline, MT_CONFIG_LIMIT_MS);
             requestMeshtasticConfig();
@@ -324,7 +324,7 @@ final class RadioSession implements RadioLink.Listener {
                 handler.removeCallbacks(handshakeTimeout);
                 handler.postDelayed(handshakeTimeout, 250L);
             } else {
-                closed("Falha ao solicitar a configuração Meshtastic");
+                closed(Text.get(R.string.sess_mt_config_request_failed));
             }
         });
     }
@@ -348,7 +348,7 @@ final class RadioSession implements RadioLink.Listener {
     @Override public void closed(String reason) {
         if (stopped) return;
         close();
-        status = reason == null ? "Conexão encerrada" : reason;
+        status = reason == null ? Text.get(R.string.sess_connection_closed) : reason;
         sink.changed(this);
     }
 
@@ -412,7 +412,7 @@ final class RadioSession implements RadioLink.Listener {
         if (port == TEXT || port == VOICE || port == UNITY || port == TEXT_RECEIPT || port == WAYPOINT || port == REACTION) lastActivity = System.currentTimeMillis();
         try {
             if (network == Wire.Network.MESHTASTIC) {
-                if (data.length == 0 || data.length > 231) throw new IOException("Payload inválido");
+                if (data.length == 0 || data.length > 231) throw new IOException("Payload inválido"); // chave interna
                 int id = RANDOM.nextInt() | 1;
                 lastPacketId = id;
                 byte[] packet = mtPacket(peer, channel, port == UNITY ? VOICE : port, data, id, ack && !group,
@@ -431,11 +431,11 @@ final class RadioSession implements RadioLink.Listener {
             boolean confirmedDirect = !group;
             if (port == OPEN) {
                 Integer slot = openChannel();
-                if (slot == null || !meshCoreGroupVoice()) throw new IOException("Canal " + OpenDirect.CHANNEL + " ausente");
+                if (slot == null || !meshCoreGroupVoice()) throw new IOException("Canal " + OpenDirect.CHANNEL + " ausente"); // chave interna
                 command = mcOpen(self, slot, data);
                 confirmedDirect = false;
             } else if (port == VOICE) {
-                if (group && !meshCoreGroupVoice()) throw new IOException("Firmware MeshCore sem datagramas de canal");
+                if (group && !meshCoreGroupVoice()) throw new IOException("Firmware MeshCore sem datagramas de canal"); // chave interna
                 command = group ? mcVoice(self, channel, data) : mcTextVoice(peer, data, nextMeshCoreTime());
             } else if (port == UNITY) {
                 byte[] encoded = Wire.join(Wire.utf(MC_CONTROL_PREFIX),
@@ -472,7 +472,7 @@ final class RadioSession implements RadioLink.Listener {
                 || msg.has(13) || msg.has(15) || msg.has(17) || msg.has(19))) {
             if (!configReceived) {
                 configReceived = true;
-                status = "Recebendo configuração Meshtastic";
+                status = Text.get(R.string.sess_mt_receiving_config);
                 sink.changed(this);
             }
             handler.removeCallbacks(handshakeTimeout);
@@ -1034,48 +1034,48 @@ final class RadioSession implements RadioLink.Listener {
     static String fieldTitle(boolean module, int section, int field) {
         String key = (module ? "m" : "c") + section + ":" + field;
         switch (key) {
-            case "c1:1": return "Função do nó";
-            case "c1:6": return "Retransmissão";
-            case "c1:7": return "Intervalo de anúncio do nó";
-            case "c1:12": return "LED de pulsação";
-            case "c1:13": return "Sons do buzzer";
-            case "m3:1": return "Notificação externa";
-            case "m3:2": return "Duração do aviso";
-            case "m3:5": return "LED ao receber mensagem";
-            case "m3:6": return "LED ao receber alerta";
-            case "m3:7": return "Buzzer por PWM";
-            case "m3:10": return "Vibrar ao receber mensagem";
-            case "m3:11": return "Buzzer ao receber mensagem";
-            case "m3:12": return "Vibrar ao receber alerta";
-            case "m3:13": return "Buzzer ao receber alerta";
-            case "m3:14": return "Repetição do aviso";
-            case "c2:1": return "Envio da posição";
-            case "c2:2": return "Posição inteligente";
-            case "c2:5": return "Atualização do GPS";
-            case "c2:13": return "Modo do GPS";
-            case "c3:1": return "Modo de economia do rádio";
-            case "c3:2": return "Desligar na bateria após";
-            case "c3:4": return "Bluetooth acordado sem conexão";
-            case "c3:7": return "Sono leve";
-            case "c3:8": return "Tempo mínimo acordado";
+            case "c1:1": return Text.get(R.string.cfg_node_role);
+            case "c1:6": return Text.get(R.string.cfg_rebroadcast);
+            case "c1:7": return Text.get(R.string.sess_field_node_interval);
+            case "c1:12": return Text.get(R.string.alert_heartbeat_led);
+            case "c1:13": return Text.get(R.string.alert_buzzer_sounds);
+            case "m3:1": return Text.get(R.string.sess_field_ext_notification);
+            case "m3:2": return Text.get(R.string.sess_field_alert_duration);
+            case "m3:5": return Text.get(R.string.sess_field_led_message);
+            case "m3:6": return Text.get(R.string.sess_field_led_alert);
+            case "m3:7": return Text.get(R.string.sess_field_pwm_buzzer);
+            case "m3:10": return Text.get(R.string.alert_vibe_message);
+            case "m3:11": return Text.get(R.string.sess_field_buzzer_message);
+            case "m3:12": return Text.get(R.string.sess_field_vibrate_alert);
+            case "m3:13": return Text.get(R.string.sess_field_buzzer_alert);
+            case "m3:14": return Text.get(R.string.sess_field_alert_repeat);
+            case "c2:1": return Text.get(R.string.energy_n_position);
+            case "c2:2": return Text.get(R.string.sess_field_smart_position);
+            case "c2:5": return Text.get(R.string.energy_gps_update);
+            case "c2:13": return Text.get(R.string.sess_field_gps_mode);
+            case "c3:1": return Text.get(R.string.energy_radio_saving);
+            case "c3:2": return Text.get(R.string.sess_field_battery_shutdown);
+            case "c3:4": return Text.get(R.string.energy_bt_awake);
+            case "c3:7": return Text.get(R.string.energy_light_sleep);
+            case "c3:8": return Text.get(R.string.energy_min_wake);
             case "c4:1": return "Wi-Fi";
-            case "c5:1": return "Tela ligada por";
-            case "c6:1": return "Usar preset";
-            case "c6:2": return "Preset LoRa";
-            case "c6:7": return "Região";
-            case "c6:8": return "Limite de saltos";
-            case "c6:9": return "Transmissão ligada";
-            case "c6:10": return "Potência de transmissão";
-            case "c6:12": return "Ignorar ciclo de trabalho";
-            case "c8:5": return "Console serial";
-            case "c8:8": return "Administração legada";
+            case "c5:1": return Text.get(R.string.energy_screen_on_for);
+            case "c6:1": return Text.get(R.string.sess_field_use_preset);
+            case "c6:2": return Text.get(R.string.sess_field_lora_preset);
+            case "c6:7": return Text.get(R.string.cfg_region);
+            case "c6:8": return Text.get(R.string.cfg_hop_limit);
+            case "c6:9": return Text.get(R.string.sess_field_tx_enabled);
+            case "c6:10": return Text.get(R.string.energy_tx_power);
+            case "c6:12": return Text.get(R.string.sess_field_ignore_duty);
+            case "c8:5": return Text.get(R.string.sess_field_serial_console);
+            case "c8:8": return Text.get(R.string.sess_field_legacy_admin);
             case "m4:1": return "Store & Forward";
-            case "m6:1": return "Telemetria do dispositivo";
-            case "m6:2": return "Telemetria de ambiente";
-            case "m6:3": return "Sensores de ambiente";
-            case "m10:1": return "Informação de vizinhos";
-            case "m10:2": return "Intervalo dos vizinhos";
-            default: return (module ? "Módulo " : "Seção ") + section + " · campo " + field;
+            case "m6:1": return Text.get(R.string.energy_device_telemetry);
+            case "m6:2": return Text.get(R.string.sess_field_env_telemetry);
+            case "m6:3": return Text.get(R.string.alert_env_sensors);
+            case "m10:1": return Text.get(R.string.alert_neighbor_info);
+            case "m10:2": return Text.get(R.string.sess_field_neighbor_interval);
+            default: return module ? Text.get(R.string.sess_field_module, section, field) : Text.get(R.string.sess_field_section, section, field);
         }
     }
 
@@ -1526,7 +1526,7 @@ final class RadioSession implements RadioLink.Listener {
         cliReply = null;
         enqueue(Wire.join(new byte[]{66}, Wire.utf(command)), 29, (ok, token, delay) -> {
             String text = ok ? (cliReply == null ? "" : cliReply) : null;
-            lastCli = command + " → " + (text == null ? "sem resposta (erro " + lastError + ")" : "\"" + text + "\"");
+            lastCli = command + " → " + (text == null ? "sem resposta (erro " + lastError + ")" : "\"" + text + "\""); // chave interna
             reply.accept(text);
         });
     }
@@ -1602,7 +1602,7 @@ final class RadioSession implements RadioLink.Listener {
             // coding_rate can only raise the preset's rate.
             info.coding = config.number(5) > modem.cr && config.number(5) <= 8 ? config.number(5) : modem.cr;
         } else {
-            info.preset = "Personalizado";
+            info.preset = Text.get(R.string.sess_preset_custom);
             int bw = config.number(3);
             if (bw > 0) info.bandwidth = LoraPlans.manualBandwidth(bw);
             if (config.number(4) > 0) info.spreading = config.number(4);
@@ -1883,7 +1883,7 @@ final class RadioSession implements RadioLink.Listener {
         if (dataOffset >= bytes.length) return;
         String text = Wire.stringAt(bytes, dataOffset, bytes.length);
         int channel = group ? Wire.u(bytes[start]) : 0;
-        String sender = group ? "Canal " + channel : Wire.hex(bytes, start, 6);
+        String sender = group ? "Canal " + channel : Wire.hex(bytes, start, 6); // chave interna
         if (group) {
             int separator = text.indexOf(": ");
             if (separator > 0) {
@@ -1923,7 +1923,7 @@ final class RadioSession implements RadioLink.Listener {
         handler.removeCallbacks(configRead);
         ready = true;
         if (network == Wire.Network.MESHTASTIC) lastBatteryPoll = SystemClock.elapsedRealtime() - 55_000;
-        status = "Conectado";
+        status = Text.get(R.string.sess_connected);
         sink.changed(this);
         handler.post(clock);
     }

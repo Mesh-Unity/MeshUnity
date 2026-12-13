@@ -20,7 +20,7 @@ final class VoiceAudio {
             case LYRA: return lyra.encode(speech);
             case CODEC2: return Codec2.encodeClip(Codec2Clip.MODE_1300, speech);
             case CODEC2_700: return Codec2.encodeClip(Codec2Clip.MODE_700C, speech);
-            default: throw new IOException(codec.title + " não é mais usado para enviar");
+            default: throw new IOException(Text.get(R.string.codec_no_longer_sends, codec.title));
         }
     }
 

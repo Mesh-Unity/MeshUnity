@@ -9,18 +9,21 @@ package org.meshunity.app;
 final class AirtimeBudget {
     /** What a transmission is, for the limit and for the breakdown shown in Ajustes. */
     enum Kind {
-        USER("mensagens suas"),
-        RECEIPT("recibos de entrega"),
-        PRESENCE("sondas de presença"),
-        RESEND("reenvios automáticos"),
-        POSITION("posição automática"),
-        ADVERT("anúncios automáticos"),
-        GATEWAY("repasse do gateway"),
-        GROUP("controle de grupos fechados");
+        USER(R.string.plan_airtime_user),
+        RECEIPT(R.string.plan_airtime_receipt),
+        PRESENCE(R.string.plan_airtime_presence),
+        RESEND(R.string.plan_airtime_resend),
+        POSITION(R.string.plan_airtime_position),
+        ADVERT(R.string.plan_airtime_advert),
+        GATEWAY(R.string.plan_airtime_gateway),
+        GROUP(R.string.plan_airtime_group);
 
-        final String title;
+        private final int titleId;
 
-        Kind(String title) { this.title = title; }
+        Kind(int titleId) { this.titleId = titleId; }
+
+        /** Name shown in Ajustes, in the screens' language. */
+        String title() { return Text.get(titleId); }
 
         boolean automatic() { return this != USER; }
     }

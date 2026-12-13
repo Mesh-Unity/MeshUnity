@@ -57,7 +57,7 @@ final class Voice {
     }
 
     static Frame parse(byte[] bytes) throws IOException {
-        if (bytes.length <= HEADER || bytes.length > MT_FRAME || bytes[0] != 3) throw new IOException("Quadro de voz inválido");
+        if (bytes.length <= HEADER || bytes.length > MT_FRAME || bytes[0] != 3) throw new IOException(Text.get(R.string.codec_voice_bad_frame));
         int flags = Wire.u(bytes[1]);
         int type = flags >>> 6;
         int codec = Wire.u(bytes[6]);
@@ -68,11 +68,11 @@ final class Voice {
         if ((flags & 0x2f) != 0 || type > NACK || codec > ImageClip.CODEC || total == 0 || parity > 128
                 || (type == DATA && index >= total) || (type == PARITY && index >= parity)
                 || (type == NACK && index != 0) || !MessageDigest.isEqual(tag(bytes), Arrays.copyOfRange(bytes, 12, 16))) {
-            throw new IOException("Cabeçalho de voz inválido");
+            throw new IOException(Text.get(R.string.codec_voice_bad_header));
         }
         byte[] body = Arrays.copyOfRange(bytes, HEADER, bytes.length);
         if (type == NACK && (body.length != 2 + (total + 7) / 8 || body[0] != 1 || (body[1] & 254) != 0)) {
-            throw new IOException("Bitmap de voz inválido");
+            throw new IOException(Text.get(R.string.codec_voice_bad_bitmap));
         }
         int id = Integer.reverseBytes(Wire.i32(bytes, 2));
         return new Frame(type, id, codec, bitrate, Wire.u(bytes[8]), index, total, parity, (flags & 16) != 0, body);
@@ -128,13 +128,13 @@ final class Voice {
             return splitBody(LyraClip.toWire(file), frameLimit, id, sequence, group, LyraClip.CODEC, LyraClip.PROFILE);
         }
         if (file.length <= AMR.length || !Arrays.equals(Arrays.copyOf(file, AMR.length), AMR)) {
-            throw new IOException("Gravação AMR-NB vazia ou inválida");
+            throw new IOException(Text.get(R.string.codec_amr_empty));
         }
         int firstMode = -1;
         for (int at = AMR.length; at < file.length;) {
             int mode = (file[at] >>> 3) & 15;
             int length = AMR_BYTES[mode];
-            if (length == 0 || at + length > file.length) throw new IOException("Áudio AMR-NB truncado");
+            if (length == 0 || at + length > file.length) throw new IOException(Text.get(R.string.codec_amr_truncated));
             if (firstMode == -1 && mode < 8) firstMode = mode;
             at += length;
         }
@@ -145,9 +145,9 @@ final class Voice {
     private static List<Frame> splitBody(byte[] body, int frameLimit, int id, int sequence, boolean group,
                                          int codec, int mode) throws IOException {
         int budget = frameLimit - HEADER;
-        if (budget < 16 || frameLimit > MT_FRAME) throw new IOException("Limite de fragmento inválido");
+        if (budget < 16 || frameLimit > MT_FRAME) throw new IOException(Text.get(R.string.codec_bad_fragment_limit));
         int count = (body.length + budget - 1) / budget;
-        if (count > 255) throw new IOException("Gravação longa demais para este enlace");
+        if (count > 255) throw new IOException(Text.get(R.string.codec_too_long_for_link));
         int parity = group && count > 1 ? Math.min(256 - count, count >= 10 ? 2 : 1) : 0;
         List<Frame> frames = new ArrayList<>(count + parity);
         byte[][] shards = new byte[count][];

@@ -207,7 +207,7 @@ public final class MainActivity extends Activity {
     private byte[] pendingPrivateKey;
 
     /** Screens in the language picked in Ajustes › Aplicativo (or the phone's), see {@link Lang}. */
-    @Override protected void attachBaseContext(Context base) { super.attachBaseContext(Lang.wrap(base)); }
+    @Override protected void attachBaseContext(Context base) { Text.reset(); super.attachBaseContext(Lang.wrap(base)); }
 
     @Override public void onCreate(Bundle state) {
         prefs = getSharedPreferences("mesh-unity", MODE_PRIVATE);
@@ -1005,7 +1005,7 @@ public final class MainActivity extends Activity {
                     for (int value : LoraPlans.regionOrder()) {
                         if (value == 0 || !LoraPlans.hasBand(value) || !allRegions[0] && value != 26 && value != 6) continue;
                         LoraPlans.Region r = LoraPlans.region(value);
-                        setupChoice(list, r.title, r.band(), region[0] == value, () -> {
+                        setupChoice(list, r.title(), r.band(), region[0] == value, () -> {
                             region[0] = value;
                             preset[0] = r.defaultPreset;
                             draw[0].run();
@@ -1061,7 +1061,7 @@ public final class MainActivity extends Activity {
                             LoraPlans.McPreset plan = LoraPlans.MC_PRESETS[i];
                             int index = i;
                             if (!allPlans[0] && i != 0 && i != mcChoice[0]) continue;
-                            setupChoice(list, plan.title, LoraPlans.mhz(plan.frequency) + " MHz · SF" + plan.sf + " · BW "
+                            setupChoice(list, plan.title(), LoraPlans.mhz(plan.frequency) + " MHz · SF" + plan.sf + " · BW "
                                     + LoraPlans.mhz(plan.bandwidth) + " · CR " + plan.cr, mcChoice[0] == i, () -> { mcChoice[0] = index; draw[0].run(); });
                         }
                     } else {
@@ -2033,7 +2033,7 @@ public final class MainActivity extends Activity {
     private void modelOptions(VoiceCodec codec) {
         if (codec == VoiceCodec.LYRA) lyraOptions();
         else if (codec.sendable) say(getString(R.string.conv_codec2_unavailable));
-        else say(codec.title + ": " + codec.detail);
+        else say(codec.title + ": " + codec.detail());
     }
 
     /** Longest clip, in seconds, the codec can send in one Voicetastic transfer on the conversation's link. */
@@ -2198,7 +2198,7 @@ public final class MainActivity extends Activity {
         int selected = 0;
         for (int i = 0; i < codecs.length; i++) {
             VoiceCodec codec = codecs[i];
-            names[i] = codec.title + " · " + codec.detail + (modelReady(codec) ? "" : " (" + getString(R.string.conv_not_installed) + ")");
+            names[i] = codec.title + " · " + codec.detail() + (modelReady(codec) ? "" : " (" + getString(R.string.conv_not_installed) + ")");
             if (codec == draftCodec) selected = i;
         }
         new FitDialog(this).setTitle(getString(R.string.conv_draft_codec_title)).setSingleChoiceItems(names, selected, (dialog, which) -> {
@@ -3788,7 +3788,7 @@ public final class MainActivity extends Activity {
                 all.append('[').append(DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(chat.time))).append("] ")
                         .append(chat.outgoing ? getString(R.string.chat_you) : nodeName(chat.net, chat.author)).append(": ").append(chat.body);
             }
-            copy("Mensagens", all.toString());
+            copy(getString(R.string.app_messages), all.toString());
             setSelecting(false);
         }), new LinearLayout.LayoutParams(dp(44), dp(44)));
         bar.addView(iconAction(R.drawable.ic_forward, getString(R.string.chat_forward_selected), TEXT, PANEL, () -> {
@@ -4085,7 +4085,7 @@ public final class MainActivity extends Activity {
     }
 
     private void copyMessage(Store.Chat chat) {
-        if (chat.audio == null) { copy("Mensagem", chat.body); return; }
+        if (chat.audio == null) { copy(getString(R.string.group_message), chat.body); return; }
         if (isImage(chat)) { say(getString(R.string.chat_use_download_image)); return; }
         Store.Chat original = audioMessage(chat);
         if (original == null) return;
@@ -4103,7 +4103,7 @@ public final class MainActivity extends Activity {
         if (isDestroyed()) return;
         try {
             Uri uri = ClipboardAudio.save(this, bytes, wav);
-            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newUri(getContentResolver(), "Mensagem de voz", uri));
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newUri(getContentResolver(), getString(R.string.misc_clip_voice_message), uri));
             say(getString(R.string.chat_audio_copied));
         } catch (IOException e) { say(e.getMessage()); }
     }
@@ -4757,9 +4757,9 @@ public final class MainActivity extends Activity {
     }
 
     private String lastSignal(Store.Node node) {
-        if (node != null && node.rssi != null && node.rssi < 0) return "Último sinal · RSSI " + node.rssi + " dBm";
-        if (node != null && node.snr != null) return String.format(Locale.getDefault(), "Último sinal · SNR %.1f dB", node.snr);
-        return "Sinal ainda sem medição";
+        if (node != null && node.rssi != null && node.rssi < 0) return "Último sinal · RSSI " + node.rssi + " dBm"; // chave interna
+        if (node != null && node.snr != null) return String.format(Locale.getDefault(), "Último sinal · SNR %.1f dB", node.snr); // chave interna
+        return "Sinal ainda sem medição"; // chave interna
     }
 
     private void renderContactStatus(TextView status, TextView signal, Store.Node node) {
@@ -4815,7 +4815,7 @@ public final class MainActivity extends Activity {
 
     private String channelName(Wire.Network net, int ch) {
         ManagedGroups.Group group = managedGroup(net, ch);
-        if (group != null) return group.name;
+        if (group != null) return group.title();
         RadioSession session = radio(net);
         String name = session == null ? "" : session.channels.getOrDefault(ch, "");
         if (!name.isEmpty()) return name;
@@ -6599,7 +6599,7 @@ public final class MainActivity extends Activity {
         tasks.execute(() -> {
             boolean saved = false;
             try (OutputStream out = getContentResolver().openOutputStream(destination, "wt")) {
-                if (out == null) throw new IOException("Arquivo indisponível");
+                if (out == null) throw new IOException("Arquivo indisponível"); // chave interna
                 out.write(key);
                 out.flush();
                 saved = true;
@@ -7694,7 +7694,7 @@ public final class MainActivity extends Activity {
         if (group.state == ManagedGroups.REVOKED || group.state == ManagedGroups.ARCHIVE) {
             fields.addView(label(getString(R.string.group_no_longer_receives), 14, DIM, false));
         }
-        new FitDialog(this).setTitle(group.name).setView(scroll(fields)).setNegativeButton(getString(R.string.action_close), null).show();
+        new FitDialog(this).setTitle(group.title()).setView(scroll(fields)).setNegativeButton(getString(R.string.action_close), null).show();
     }
 
     /** New single-use invite: created on the owner's radio, or registered there by an admin's request. */
@@ -10085,7 +10085,7 @@ public final class MainActivity extends Activity {
      * messenger turns into a tappable link; geo: links are not linked by most of them).
      */
     private static String mapsLink(double latitude, double longitude) {
-        return String.format(Locale.ROOT, "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f", latitude, longitude);
+        return String.format(Locale.ROOT, "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f", latitude, longitude); // chave interna
     }
 
     /** Opens the point in a maps app the user picks (or the default one). */
@@ -10603,7 +10603,7 @@ public final class MainActivity extends Activity {
         entries.header(getString(R.string.radio_header_energy));
         PowerPolicy.Plan plan = mesh != null ? mesh.plan(net) : PowerPolicy.Plan.load(MeshService.settings(prefs), p, false);
         entries.row(R.drawable.ic_battery, TEXT, getString(R.string.radio_row_energy_profile), getString(plan.forced
-                ? R.string.radio_row_energy_profile_detail_forced : R.string.radio_row_energy_profile_detail, plan.profile.title), true, () -> energyScreen(net));
+                ? R.string.radio_row_energy_profile_detail_forced : R.string.radio_row_energy_profile_detail, plan.profile.title()), true, () -> energyScreen(net));
         if (meshtastic) entries.row(R.drawable.ic_power, TEXT, getString(R.string.radio_row_saving), connected
                 ? getString(hw.known && !hw.esp32 && !hw.forced ? R.string.radio_row_saving_detail_no_sleep : R.string.radio_row_saving_detail,
                 getString(device.mtSection(3).number(1) != 0 ? R.string.radio_saving_mode_on : R.string.radio_saving_mode_off))
@@ -10881,7 +10881,7 @@ public final class MainActivity extends Activity {
         if (net == Wire.Network.MESHTASTIC) {
             Wire.Proto lora = device.mtSection(6), config = device.mtSection(1);
             int region = lora.number(7), preset = lora.number(2);
-            lines.add(getString(R.string.radio_cfg_region, LoraPlans.region(region).title, LoraPlans.region(region).band()));
+            lines.add(getString(R.string.radio_cfg_region, LoraPlans.region(region).title(), LoraPlans.region(region).band()));
             lines.add("Preset · " + (lora.has(1) && lora.number(1) == 0 ? "manual" : LoraPlans.preset(preset).title));
             lines.add(getString(R.string.radio_cfg_power_hops, lora.number(10) <= 0 ? getString(R.string.radio_cfg_region_max) : lora.number(10) + " dBm",
                     lora.number(8) > 0 ? lora.number(8) : 3));
@@ -11506,7 +11506,7 @@ public final class MainActivity extends Activity {
         String[] regionNames = new String[regionValues.size()];
         for (int i = 0; i < regionNames.length; i++) {
             LoraPlans.Region r = LoraPlans.region(regionValues.get(i));
-            regionNames[i] = r.value == 0 ? getString(R.string.cfg_region_no_tx, r.title) : r.title + " · " + r.band();
+            regionNames[i] = r.value == 0 ? getString(R.string.cfg_region_no_tx, r.title()) : r.title() + " · " + r.band();
         }
         android.widget.Spinner region = spinner(getString(R.string.cfg_region), regionNames, Math.max(0, regionValues.indexOf(storedRegion)), true);
         where.addView(region);
@@ -12097,7 +12097,7 @@ public final class MainActivity extends Activity {
 
     private static boolean varOn(String value) {
         String v = value.trim().toLowerCase(Locale.ROOT);
-        return !(v.isEmpty() || v.equals("0") || v.equals("off") || v.equals("false") || v.equals("no"));
+        return !(v.isEmpty() || v.equals("0") || v.equals("off") || v.equals("false") || v.equals("no")); // chave interna
     }
 
     private String alertsSummary(Wire.Network net, RadioSession device, Hardware hw) {
@@ -12165,7 +12165,7 @@ public final class MainActivity extends Activity {
         ring.setTypeface(android.graphics.Typeface.MONOSPACE);
         ring.setTextSize(13);
         ring.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-        String[] melodyNames = java.util.Arrays.copyOf(Rtttl.PRESET_NAMES, Rtttl.PRESET_NAMES.length + 1);
+        String[] melodyNames = java.util.Arrays.copyOf(Rtttl.presetNames(), Rtttl.PRESETS.length + 1);
         melodyNames[melodyNames.length - 1] = getString(R.string.alert_melody_custom);
         android.widget.Spinner melody = spinner(getString(R.string.alert_melody), melodyNames, melodyNames.length - 1);
         // First choice: the app's default, a brief alert of MeshService.ALERT_SECONDS; then "play N times".
@@ -13143,7 +13143,7 @@ public final class MainActivity extends Activity {
         for (PowerPolicy.Profile profile : PowerPolicy.Profile.values()) {
             android.widget.RadioButton option = new android.widget.RadioButton(this);
             option.setId(View.generateViewId());
-            option.setText(profile.title + "\n" + profile.detail);
+            option.setText(profile.title() + "\n" + profile.detail());
             option.setTextColor(TEXT);
             option.setTag(profile.name());
             option.setPadding(dp(6), dp(8), 0, dp(8));
@@ -13197,7 +13197,7 @@ public final class MainActivity extends Activity {
             if (!savePlan(net, selected[0], form[0])) return;
             RadioSession live = radio(net);
             if (live == null || !live.ready) {
-                say(getString(R.string.energy_saved_connect, net.title, selected[0].title));
+                say(getString(R.string.energy_saved_connect, net.title, selected[0].title()));
                 apply.saved();
                 return;
             }
@@ -13410,7 +13410,7 @@ public final class MainActivity extends Activity {
                 : getString(R.string.energy_battery_this_radio, (device.deviceName == null || device.deviceName.isEmpty() ? radioId : device.deviceName)), 12, DIM, false));
         PowerPolicy.Battery[] types = PowerPolicy.Battery.values();
         String[] names = new String[types.length];
-        for (int i = 0; i < types.length; i++) names[i] = types[i].title;
+        for (int i = 0; i < types.length; i++) names[i] = types[i].title();
         caption(battery, getString(R.string.energy_battery_type_caption));
         android.widget.Spinner type = spinner(getString(R.string.energy_battery_type), names, saved.type.ordinal());
         battery.addView(type);
@@ -13617,7 +13617,7 @@ public final class MainActivity extends Activity {
                         airSeconds(auto), airPercent(auto)), 14, TEXT, true));
                 for (AirtimeBudget.Kind kind : AirtimeBudget.Kind.values()) {
                     long used = radio.airtime.used(now, kind, false);
-                    if (used > 0) box.addView(label("• " + kind.title + ": " + airSeconds(used), 13, DIM, false));
+                    if (used > 0) box.addView(label("• " + kind.title() + ": " + airSeconds(used), 13, DIM, false));
                 }
                 int held = radio.airtime.held(now);
                 if (held > 0) box.addView(label(getResources().getQuantityString(R.plurals.energy_held, held, held), 13, ACCENT, false));
@@ -14181,7 +14181,7 @@ public final class MainActivity extends Activity {
         VoiceCodec[] codecs = VoiceCodec.SENDABLE;
         String[] codecNames = new String[codecs.length];
         for (int i = 0; i < codecs.length; i++) {
-            codecNames[i] = codecs[i].title + " · " + codecs[i].detail + (modelReady(codecs[i]) ? "" : " " + getString(R.string.pref_not_installed));
+            codecNames[i] = codecs[i].title + " · " + codecs[i].detail() + (modelReady(codecs[i]) ? "" : " " + getString(R.string.pref_not_installed));
         }
         caption(voice, getString(R.string.pref_default_codec));
         android.widget.Spinner codecChoice = spinner(getString(R.string.pref_default_codec), codecNames, java.util.Arrays.asList(codecs).indexOf(preferredCodec()));
@@ -14500,7 +14500,7 @@ public final class MainActivity extends Activity {
         for (Wire.Network net : Wire.Network.values()) {
             PowerPolicy.Plan plan = mesh != null ? mesh.plan(net) : PowerPolicy.Plan.load(MeshService.settings(prefs), net.name() + ":", false);
             entries.row(R.drawable.ic_battery, TEXT, getString(R.string.app_energy_profile_of, net.title), plan.forced
-                    ? getString(R.string.app_profile_forced, plan.profile.title) : plan.profile.title, true, () -> energyScreen(net));
+                    ? getString(R.string.app_profile_forced, plan.profile.title()) : plan.profile.title(), true, () -> energyScreen(net));
         }
         entries.row(R.drawable.ic_battery, TEXT, getString(R.string.app_phone_battery), phoneSaverSummary(), true, this::phoneSaverScreen);
 
@@ -14583,7 +14583,7 @@ public final class MainActivity extends Activity {
         catch (PackageManager.NameNotFoundException unknown) { return ""; }
     }
 
-    private static final String PROJECT_URL = "https://github.com/Mesh-Unity/MeshUnity";
+    private static final String PROJECT_URL = "https://github.com/Mesh-Unity/MeshUnity"; // chave interna
 
     /** Icon, name and version of the app, a link to the project page and a note asking for support. */
     /** {@code toSupport}: opened from the support strip, the page scrolls to the Pix card. */

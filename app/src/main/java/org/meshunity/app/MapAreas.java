@@ -47,7 +47,7 @@ final class MapAreas {
 
         Area(OfflineRegion region) {
             this.region = region;
-            String n = "Área " + region.getId(), s = "";
+            String n = Text.get(R.string.map_area_default_name, region.getId()), s = "";
             long c = 0;
             int lo = 0, hi = 0;
             try (JsonReader json = new JsonReader(new InputStreamReader(new ByteArrayInputStream(region.getMetadata()), StandardCharsets.UTF_8))) {
@@ -152,7 +152,7 @@ final class MapAreas {
             }
             @Override public void mapboxTileCountLimitExceeded(long limit) {
                 region.setDownloadState(OfflineRegion.STATE_INACTIVE);
-                progress.failed("Área grande demais: limite de " + limit + " blocos");
+                progress.failed(Text.get(R.string.link_area_limit, limit));
             }
         });
     }
@@ -167,10 +167,10 @@ final class MapAreas {
      */
     static void export(Context context, long regionId, File target) throws IOException {
         File source = database(context);
-        if (!source.isFile()) throw new IOException("Nenhuma área salva");
+        if (!source.isFile()) throw new IOException(Text.get(R.string.link_area_none_saved));
         File work = new File(context.getCacheDir(), "area-export");
         deleteTree(work);
-        if (!work.mkdirs()) throw new IOException("Não foi possível preparar a exportação");
+        if (!work.mkdirs()) throw new IOException(Text.get(R.string.link_area_export_failed));
         File copy = new File(work, "area.db");
         Files.copy(source.toPath(), copy.toPath(), StandardCopyOption.REPLACE_EXISTING);
         for (String suffix : new String[]{"-wal", "-journal"}) {
@@ -192,7 +192,7 @@ final class MapAreas {
             }
             db.execSQL("VACUUM");
         } catch (RuntimeException schema) {
-            throw new IOException("Formato do banco de mapas não reconhecido", schema);
+            throw new IOException(Text.get(R.string.link_area_db_unknown), schema);
         }
         Files.copy(copy.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
         deleteTree(work);

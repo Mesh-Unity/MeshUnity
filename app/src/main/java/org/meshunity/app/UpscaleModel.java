@@ -49,14 +49,14 @@ final class UpscaleModel {
                 ZipInputStream entries = new ZipInputStream(in);
                 ZipEntry entry;
                 while ((entry = entries.getNextEntry()) != null && !entry.getName().endsWith(".tflite")) { }
-                if (entry == null) throw new IOException("O .zip não tem um modelo .tflite");
+                if (entry == null) throw new IOException(Text.get(R.string.codec_upscale_no_tflite));
                 copy(entries, candidate);
             } else copy(in, candidate);
             UpscaleModel pending = new UpscaleModel(candidate);
             Bitmap test = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888);
             test.eraseColor(0xff3366cc);
             Bitmap result = pending.upscale(test);
-            if (result.getWidth() != 160 || result.getHeight() != 120) throw new IOException("Modelo de ampliação incompatível");
+            if (result.getWidth() != 160 || result.getHeight() != 120) throw new IOException(Text.get(R.string.codec_upscale_incompatible));
             Files.move(candidate.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             candidate.delete();
@@ -68,7 +68,7 @@ final class UpscaleModel {
             byte[] buffer = new byte[32 * 1024];
             long limit = MAX_GRAPH;
             for (int count; (count = in.read(buffer)) != -1;) {
-                if ((limit -= count) < 0) throw new IOException("Modelo de ampliação excede o limite de tamanho");
+                if ((limit -= count) < 0) throw new IOException(Text.get(R.string.codec_upscale_too_big));
                 out.write(buffer, 0, count);
             }
         }
@@ -76,7 +76,7 @@ final class UpscaleModel {
 
     /** The picture at 4x its size. */
     Bitmap upscale(Bitmap source) throws IOException {
-        if (!installed()) throw new IOException("Importe o modelo de ampliação em Ajustes");
+        if (!installed()) throw new IOException(Text.get(R.string.codec_upscale_import));
         int width = source.getWidth(), height = source.getHeight();
         int[] pixels = new int[width * height];
         source.getPixels(pixels, 0, width, 0, 0, width, height);
@@ -93,7 +93,7 @@ final class UpscaleModel {
             int[] inShape = input.shape(), outShape = output.shape();
             if (inShape.length != 4 || inShape[1] != TILE || inShape[2] != TILE || inShape[3] != 3
                     || outShape.length != 4 || outShape[1] != OUT || outShape[2] != OUT || outShape[3] != 3) {
-                throw new IOException("Modelo de ampliação incompatível");
+                throw new IOException(Text.get(R.string.codec_upscale_incompatible));
             }
             boolean bytesIn = input.dataType() == DataType.UINT8, bytesOut = output.dataType() == DataType.UINT8;
             float outScale = bytesOut ? output.quantizationParams().getScale() : 1f;
@@ -141,7 +141,7 @@ final class UpscaleModel {
                 }
             }
         } catch (RuntimeException | LinkageError error) {
-            throw new IOException("Falha ao executar o modelo de ampliação", error);
+            throw new IOException(Text.get(R.string.codec_upscale_failed), error);
         }
         return Bitmap.createBitmap(result, width * SCALE, height * SCALE, Bitmap.Config.ARGB_8888);
     }

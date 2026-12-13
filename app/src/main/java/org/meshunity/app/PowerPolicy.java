@@ -12,14 +12,18 @@ package org.meshunity.app;
  */
 final class PowerPolicy {
     enum Profile {
-        SAVER("Economia", "Desconecta quando a malha fica quieta e volta periodicamente; rádio em modo econômico, tela e GPS espaçados."),
-        BALANCED("Equilibrado", "Conexão contínua, reconexão progressiva até 1 minuto e rádio com os valores usuais."),
-        PERFORMANCE("Desempenho", "Conexão contínua de alta prioridade, reconexão rápida e potência máxima permitida."),
-        CUSTOM("Personalizado", "Você define cada comportamento do app e do rádio.");
+        SAVER(R.string.plan_profile_saver, R.string.plan_profile_saver_detail),
+        BALANCED(R.string.plan_profile_balanced, R.string.plan_profile_balanced_detail),
+        PERFORMANCE(R.string.plan_profile_performance, R.string.plan_profile_performance_detail),
+        CUSTOM(R.string.plan_profile_custom, R.string.plan_profile_custom_detail);
 
-        final String title, detail;
+        private final int titleId, detailId;
 
-        Profile(String title, String detail) { this.title = title; this.detail = detail; }
+        Profile(int titleId, int detailId) { this.titleId = titleId; this.detailId = detailId; }
+
+        /** Name and description shown in the app, in the screens' language. */
+        String title() { return Text.get(titleId); }
+        String detail() { return Text.get(detailId); }
 
         static Profile of(String name) {
             for (Profile profile : values()) if (profile.name().equals(name)) return profile;
@@ -28,22 +32,25 @@ final class PowerPolicy {
     }
 
     enum Battery {
-        LI_ION("Li-ion cilíndrica (18650/21700, 3,7 V)", new double[]{3.00, 3.30, 3.40, 3.50, 3.60, 3.70, 3.80, 3.90, 4.00, 4.10, 4.20},
+        LI_ION(R.string.plan_battery_li_ion, new double[]{3.00, 3.30, 3.40, 3.50, 3.60, 3.70, 3.80, 3.90, 4.00, 4.10, 4.20},
                 new int[]{0, 2, 5, 10, 20, 35, 50, 65, 80, 90, 100}),
-        LIPO("LiPo (polímero, 1 célula, 3,7 V)", new double[]{3.00, 3.45, 3.68, 3.74, 3.77, 3.79, 3.82, 3.87, 3.92, 3.98, 4.06, 4.20},
+        LIPO(R.string.plan_battery_lipo, new double[]{3.00, 3.45, 3.68, 3.74, 3.77, 3.79, 3.82, 3.87, 3.92, 3.98, 4.06, 4.20},
                 new int[]{0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100}),
-        LIFEPO4("LiFePO4 (1 célula, 3,2 V)", new double[]{2.50, 3.00, 3.20, 3.27, 3.30, 3.33, 3.40, 3.65},
+        LIFEPO4(R.string.plan_battery_lifepo4, new double[]{2.50, 3.00, 3.20, 3.27, 3.30, 3.33, 3.40, 3.65},
                 new int[]{0, 5, 15, 30, 50, 70, 90, 100}),
-        NIMH_3("NiMH (3 células, 3,6 V)", new double[]{3.00, 3.30, 3.60, 3.75, 3.90, 4.20},
+        NIMH_3(R.string.plan_battery_nimh_3, new double[]{3.00, 3.30, 3.60, 3.75, 3.90, 4.20},
                 new int[]{0, 10, 25, 50, 80, 100}),
-        LEAD_12("Chumbo-ácido (12 V)", new double[]{11.50, 11.80, 12.00, 12.20, 12.40, 12.50, 12.70},
+        LEAD_12(R.string.plan_battery_lead_12, new double[]{11.50, 11.80, 12.00, 12.20, 12.40, 12.50, 12.70},
                 new int[]{0, 10, 25, 50, 75, 90, 100});
 
-        final String title;
+        private final int titleId;
         private final double[] volts;
         private final int[] percent;
 
-        Battery(String title, double[] volts, int[] percent) { this.title = title; this.volts = volts; this.percent = percent; }
+        Battery(int titleId, double[] volts, int[] percent) { this.titleId = titleId; this.volts = volts; this.percent = percent; }
+
+        /** Name shown in the app, in the screens' language; the part before " (" is the short name. */
+        String title() { return Text.get(titleId); }
 
         static Battery of(String name) {
             for (Battery battery : values()) if (battery.name().equals(name)) return battery;
@@ -158,9 +165,9 @@ final class PowerPolicy {
         String problem() {
             double empty = emptyMv / 1000d, full = fullMv / 1000d;
             if (empty < type.lowest() || full > type.highest())
-                return String.format(java.util.Locale.getDefault(), "Use valores entre %.2f V e %.2f V para %s.",
+                return Text.get(R.string.plan_battery_range,
                         type.lowest(), type.highest(), shortName(type));
-            if (full - empty < 0.3 - 1e-9) return "A tensão de 100 % precisa ficar pelo menos 0,3 V acima da de 0 %.";
+            if (full - empty < 0.3 - 1e-9) return Text.get(R.string.plan_battery_gap, 100, 0);
             return null;
         }
 
@@ -202,17 +209,18 @@ final class PowerPolicy {
         String mismatch(double measured, double highest) {
             double now = corrected(measured), top = corrected(Math.max(measured, highest));
             if (top > type.full() + 0.15)
-                return String.format(java.util.Locale.getDefault(), "O rádio já informou %.2f V, acima do máximo de %s (%.2f V): confira a tecnologia da bateria.",
+                return Text.get(R.string.plan_battery_over,
                         top, shortName(type), type.full());
             if (now < type.empty() - 0.15)
-                return String.format(java.util.Locale.getDefault(), "%.2f V está abaixo do vazio de %s (%.2f V): confira a tecnologia da bateria ou a correção da leitura.",
+                return Text.get(R.string.plan_battery_under,
                         now, shortName(type), type.empty());
             return null;
         }
 
         static String shortName(Battery type) {
-            int cut = type.title.indexOf(" (");
-            return cut > 0 ? type.title.substring(0, cut) : type.title;
+            String title = type.title();
+            int cut = title.indexOf(" (");
+            return cut > 0 ? title.substring(0, cut) : title;
         }
     }
 

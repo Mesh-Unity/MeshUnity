@@ -24,6 +24,8 @@ final class ManagedGroups {
     static final int MEMBER = 0, ADMIN = 1, OWNER = 2;
     static final int ACT_REMOVE = 1, ACT_INVITE = 2, ACT_LEAVE = 3, ACT_ROSTER = 4;
     private static final int MAX_MEMBERS = 12;
+    /** Names stored for a group while its invite waits or after it is refused; {@link Group#title} shows them translated. */
+    private static final String INVITE_PENDING = "Convite pendente", INVITE_REFUSED = "Convite recusado"; // chave interna
     private final java.util.Map<String, byte[][]> rosterPages = new java.util.HashMap<>();
     private final java.util.Map<String, Integer> rosterVersions = new java.util.HashMap<>();
     private final Store store;
@@ -47,6 +49,13 @@ final class ManagedGroups {
         }
 
         boolean administrator() { return state == ACTIVE && owner.equals(admin); }
+
+        /** The name to show: the placeholder names of a pending or refused invite are stored in Portuguese. */
+        String title() {
+            if (state == PENDING && INVITE_PENDING.equals(name)) return Text.get(R.string.misc_group_invite_pending);
+            if (state == ARCHIVE && INVITE_REFUSED.equals(name)) return Text.get(R.string.misc_group_invite_refused);
+            return name;
+        }
     }
 
     private static final String SELECT = "SELECT gid,ch,name,admin,owner,state,secret,request FROM managed_group WHERE net=?";
@@ -72,7 +81,7 @@ final class ManagedGroups {
 
     Group create(RadioSession radio, String name) {
         name = name.trim();
-        if (name.isEmpty() || Wire.utf(name).length > NAME_LIMIT) throw new IllegalArgumentException("Use um nome de até 40 bytes UTF-8");
+        if (name.isEmpty() || Wire.utf(name).length > NAME_LIMIT) throw new IllegalArgumentException(Text.get(R.string.misc_group_name_limit));
         byte[] id = Reliable.id();
         return saveGroup(radio, Wire.hex(id, 0, id.length), name, radio.self, ACTIVE, null, null);
     }
@@ -86,9 +95,9 @@ final class ManagedGroups {
 
     GroupInvite invite(RadioSession radio, Group requested, String target) {
         Group group = requireAdmin(radio, requested);
-        if (target != null && !revoked(group, target)) throw new IllegalArgumentException("Escolha um membro revogado");
+        if (target != null && !revoked(group, target)) throw new IllegalArgumentException(Text.get(R.string.misc_group_pick_revoked));
         long now = System.currentTimeMillis();
-        if (radio.publicKey.length != 32) throw new IllegalArgumentException("A chave pública do administrador ainda não está disponível");
+        if (radio.publicKey.length != 32) throw new IllegalArgumentException(Text.get(R.string.misc_group_admin_key_missing));
         byte[] token = GroupInvite.newSecret();
         db().execSQL("DELETE FROM managed_invite WHERE net=? AND gid=? AND expires<?",
                 new Object[]{group.net.name(), group.id, now});
@@ -98,11 +107,11 @@ final class ManagedGroups {
     }
 
     Group join(RadioSession radio, GroupInvite invite) {
-        if (radio.network != invite.network || radio.self.equals(invite.admin)) throw new IllegalArgumentException("Convite para outro rádio");
+        if (radio.network != invite.network || radio.self.equals(invite.admin)) throw new IllegalArgumentException(Text.get(R.string.misc_group_invite_other_radio));
         Group existing = byId(radio.network, invite.group);
         if (existing != null && existing.state != ARCHIVE) {
             if (!existing.owner.equals(radio.self) || !existing.admin.equals(invite.admin)) {
-                throw new IllegalArgumentException("Este grupo está vinculado a outro rádio");
+                throw new IllegalArgumentException(Text.get(R.string.misc_group_linked_other_radio));
             }
             if (existing.state == ACTIVE) return existing;
         }
@@ -110,7 +119,7 @@ final class ManagedGroups {
         SQLiteDatabase db = db();
         db.beginTransaction();
         try {
-            Group group = saveGroup(radio, invite.group, "Convite pendente", invite.admin, PENDING, invite.token, packet.key());
+            Group group = saveGroup(radio, invite.group, INVITE_PENDING, invite.admin, PENDING, invite.token, packet.key());
             if (existing != null && existing.request != null) stopJob(joinKey(group), invite.admin);
             queue(radio, group, group.admin, joinKey(group), packet, Store.MANAGED_CONFIRM);
             db.setTransactionSuccessful();
@@ -129,7 +138,7 @@ final class ManagedGroups {
     void retryAdmission(RadioSession radio, Group requested) {
         Group group = byId(radio.network, requested.id);
         if (group == null || !radio.self.equals(group.owner) || !admissionExpired(group)
-                || !store.retryChat(joinKey(group))) throw new IllegalArgumentException("A solicitação já está na fila ou foi encerrada");
+                || !store.retryChat(joinKey(group))) throw new IllegalArgumentException(Text.get(R.string.misc_group_request_closed));
     }
 
     List<String> members(Group group, boolean includeRevoked) {
@@ -147,8 +156,8 @@ final class ManagedGroups {
      */
     void revoke(RadioSession radio, Group requested, String member) {
         Group group = byId(radio.network, requested.id);
-        if (group == null || group.state != ACTIVE || !radio.self.equals(group.owner)) throw new IllegalArgumentException("Grupo indisponível neste rádio");
-        if (!canRemove(group, radio.self, member)) throw new IllegalArgumentException("Seu papel no grupo não permite remover este membro");
+        if (group == null || group.state != ACTIVE || !radio.self.equals(group.owner)) throw new IllegalArgumentException(Text.get(R.string.misc_group_unavailable));
+        if (!canRemove(group, radio.self, member)) throw new IllegalArgumentException(Text.get(R.string.misc_group_cannot_remove));
         if (!group.administrator()) {
             request(radio, group, ACT_REMOVE, GroupPacket.author(member));
             return;
@@ -158,7 +167,7 @@ final class ManagedGroups {
 
     private void removeMember(RadioSession radio, Group group, String member) {
         byte[] credential = memberSecret(group, member, false);
-        if (credential == null) throw new IllegalArgumentException("Membro sem acesso ativo");
+        if (credential == null) throw new IllegalArgumentException(Text.get(R.string.misc_group_member_inactive));
         SQLiteDatabase db = db();
         db.beginTransaction();
         try {
@@ -228,7 +237,7 @@ final class ManagedGroups {
     /** Only the owner promotes or demotes; the change reaches every member with the new roster. */
     void setRole(RadioSession radio, Group requested, String member, int role) {
         Group group = requireAdmin(radio, requested);
-        if (role != MEMBER && role != ADMIN || memberSecret(group, member, false) == null) throw new IllegalArgumentException("Membro sem acesso ativo");
+        if (role != MEMBER && role != ADMIN || memberSecret(group, member, false) == null) throw new IllegalArgumentException(Text.get(R.string.misc_group_member_inactive));
         db().execSQL("UPDATE managed_member SET role=? WHERE net=? AND gid=? AND peer=?",
                 new Object[]{role, group.net.name(), group.id, member});
         sendRosterToAll(radio, group);
@@ -244,8 +253,8 @@ final class ManagedGroups {
     /** Invite created by an admin: the token is registered on the owner's radio, which admits the newcomer. */
     GroupInvite adminInvite(RadioSession radio, Group requested, byte[] ownerKey) {
         Group group = byId(radio.network, requested.id);
-        if (group == null || group.state != ACTIVE || role(group, radio.self) != ADMIN) throw new IllegalArgumentException("Apenas o dono e os administradores convidam");
-        if (ownerKey == null || ownerKey.length != 32) throw new IllegalArgumentException("A chave pública do dono do grupo ainda não está disponível");
+        if (group == null || group.state != ACTIVE || role(group, radio.self) != ADMIN) throw new IllegalArgumentException(Text.get(R.string.misc_group_only_admins_invite));
+        if (ownerKey == null || ownerKey.length != 32) throw new IllegalArgumentException(Text.get(R.string.misc_group_owner_key_missing));
         byte[] token = GroupInvite.newSecret();
         request(radio, group, ACT_INVITE, token);
         return new GroupInvite(group.net, group.id, group.admin, token, ownerKey);
@@ -254,8 +263,8 @@ final class ManagedGroups {
     /** Leaves the group; the owner's radio is told so it stops delivering and updates the roster. */
     void leave(RadioSession radio, Group requested) {
         Group group = byId(radio.network, requested.id);
-        if (group == null || !radio.self.equals(group.owner)) throw new IllegalArgumentException("Grupo indisponível neste rádio");
-        if (group.administrator()) throw new IllegalArgumentException("O dono não pode sair do grupo que criou");
+        if (group == null || !radio.self.equals(group.owner)) throw new IllegalArgumentException(Text.get(R.string.misc_group_unavailable));
+        if (group.administrator()) throw new IllegalArgumentException(Text.get(R.string.misc_group_owner_cannot_leave));
         SQLiteDatabase db = db();
         db.beginTransaction();
         try {
@@ -374,16 +383,16 @@ final class ManagedGroups {
 
     void send(RadioSession radio, Group group, String message) {
         if (group == null || group.state != ACTIVE || !group.owner.equals(radio.self)) {
-            throw new IllegalArgumentException("Este rádio ainda não tem acesso ao grupo");
+            throw new IllegalArgumentException(Text.get(R.string.misc_group_no_access));
         }
         byte[] text = Wire.utf(message);
-        if (text.length == 0 || text.length > TEXT_LIMIT) throw new IllegalArgumentException("Texto do grupo fechado: até 52 bytes UTF-8");
+        if (text.length == 0 || text.length > TEXT_LIMIT) throw new IllegalArgumentException(Text.get(R.string.misc_group_text_limit));
         byte[] id = Reliable.id();
         if (group.administrator()) publish(radio, group, radio.self, id, text);
         else {
             Reliable packet = signed(SUBMIT, id, group.id, text, group.secret);
             String chatId = chatKey(group, id);
-            Store.Chat chat = chat(radio, group, chatId, radio.self, text, "Na fila • aguardando administrador");
+            Store.Chat chat = chat(radio, group, chatId, radio.self, text, "Na fila • aguardando administrador"); // chave interna
             store.queue(chat, java.util.Collections.singletonList(job(radio, group, group.admin, chatId, packet, Store.MANAGED_CONFIRM)));
         }
     }
@@ -486,7 +495,7 @@ final class ManagedGroups {
             try {
                 if (packet.type == GRANT) saveGroup(radio, group.id, Wire.str(Arrays.copyOfRange(data, 16, data.length)),
                         group.admin, ACTIVE, Arrays.copyOf(data, 16), null);
-                else saveGroup(radio, group.id, "Convite recusado", group.admin, ARCHIVE, null, null);
+                else saveGroup(radio, group.id, INVITE_REFUSED, group.admin, ARCHIVE, null, null);
                 stopJob(joinKey(group), group.admin);
                 db.setTransactionSuccessful();
             } finally { db.endTransaction(); }
@@ -498,7 +507,7 @@ final class ManagedGroups {
             String author = author(group.net, data);
             String id = chatKey(group, packet.id);
             if (author.equals(radio.self) || store.isHidden(id)) return;
-            store.putIncoming(chat(radio, group, id, author, Arrays.copyOfRange(data, 6, data.length), "Recebida no grupo fechado"));
+            store.putIncoming(chat(radio, group, id, author, Arrays.copyOfRange(data, 6, data.length), "Recebida no grupo fechado")); // chave interna
             control(radio, group, group.admin, signed(ACK, packet.id, group.id, new byte[0], group.secret));
         } else if (packet.type == ROSTER) {
             receiveRoster(group, body(packet, group.secret));
@@ -515,7 +524,7 @@ final class ManagedGroups {
             Store.Chat chat = store.chat(id);
             if (chat != null && chat.outgoing && radio.self.equals(chat.author)) {
                 stopJob(id, group.admin);
-                store.status(id, "Entregue aos membros cadastrados");
+                store.status(id, "Entregue aos membros cadastrados"); // chave interna
                 store.markDelivery(id, 2, radio.packetHops, radio.packetRssi, radio.packetSnr, radio.packetHops > 0 ? radio.packetRoute : "");
             }
         } else if (packet.type == REVOKE) {
@@ -541,14 +550,14 @@ final class ManagedGroups {
             recipients.remove(author);
             for (java.util.Iterator<String> it = recipients.iterator(); it.hasNext(); ) if (keyChanged(group, it.next())) it.remove();
             boolean outgoing = radio.self.equals(author);
-            if (!store.putIncoming(chat(radio, group, chatId, author, text, outgoing ? "Na fila" : "Recebida pelo administrador"))) return;
+            if (!store.putIncoming(chat(radio, group, chatId, author, text, outgoing ? "Na fila" : "Recebida pelo administrador"))) return; // chave interna
             for (String recipient : recipients) {
                 byte[] secret = memberSecret(group, recipient, false);
                 queue(radio, group, recipient, chatId, signed(POST, id, group.id, payload, secret), Store.MANAGED_CONFIRM);
                 store.expect(chatId, recipient);
             }
             if (recipients.isEmpty()) {
-                if (outgoing) store.status(chatId, "Salva no histórico · grupo sem outros membros");
+                if (outgoing) store.status(chatId, "Salva no histórico · grupo sem outros membros"); // chave interna
                 else acknowledgeOrigin(radio, group, chatId, author, id);
             }
             db.setTransactionSuccessful();
@@ -577,7 +586,7 @@ final class ManagedGroups {
 
     private void acknowledgeOrigin(RadioSession radio, Group group, String id, String author, byte[] packetId) {
         store.markDelivery(id, 2, radio.packetHops, radio.packetRssi, radio.packetSnr, radio.packetHops > 0 ? radio.packetRoute : "");
-        store.status(id, "Entregue aos membros cadastrados");
+        store.status(id, "Entregue aos membros cadastrados"); // chave interna
         byte[] key = memberSecret(group, author, false);
         if (key != null) control(radio, group, author, signed(ACK, packetId, group.id, new byte[0], key));
     }
@@ -642,22 +651,22 @@ final class ManagedGroups {
 
     void setTag(RadioSession radio, Group requested, String member, String tag) {
         Group group = activeHere(radio, requested);
-        if (!canEditMeta(group, radio.self)) throw new IllegalArgumentException("Apenas o dono e os administradores definem etiquetas");
+        if (!canEditMeta(group, radio.self)) throw new IllegalArgumentException(Text.get(R.string.misc_group_only_admins_tag));
         submitMeta(radio, group, GroupPacket.metaTag(group.net, member, tag));
     }
 
     void pin(RadioSession radio, Group requested, Store.Chat chat, boolean on) {
         Group group = activeHere(radio, requested);
-        if (!canEditMeta(group, radio.self)) throw new IllegalArgumentException("Apenas o dono e os administradores fixam mensagens");
+        if (!canEditMeta(group, radio.self)) throw new IllegalArgumentException(Text.get(R.string.misc_group_only_admins_pin));
         byte[] id = messageId(group, chat.id);
-        if (id == null) throw new IllegalArgumentException("Esta mensagem não pertence ao grupo");
+        if (id == null) throw new IllegalArgumentException(Text.get(R.string.misc_group_message_not_in_group));
         submitMeta(radio, group, on ? GroupPacket.metaPin(group.net, id, chat.author, RadioPackets.readable(chat.body))
                 : GroupPacket.metaUnpin(id));
     }
 
     private Group activeHere(RadioSession radio, Group requested) {
         Group group = byId(radio.network, requested.id);
-        if (group == null || group.state != ACTIVE || !radio.self.equals(group.owner)) throw new IllegalArgumentException("Grupo indisponível neste rádio");
+        if (group == null || group.state != ACTIVE || !radio.self.equals(group.owner)) throw new IllegalArgumentException(Text.get(R.string.misc_group_unavailable));
         return group;
     }
 
@@ -737,10 +746,10 @@ final class ManagedGroups {
      * radio, which confirms it and passes it on to the other members; the owner sends it to every member.
      */
     void react(RadioSession radio, Group requested, Store.Chat chat, String emoji) {
-        if (requested == null) throw new IllegalArgumentException("Grupo indisponível neste rádio");
+        if (requested == null) throw new IllegalArgumentException(Text.get(R.string.misc_group_unavailable));
         Group group = activeHere(radio, requested);
         byte[] message = messageId(group, chat.id);
-        if (message == null) throw new IllegalArgumentException("Esta mensagem não pertence ao grupo");
+        if (message == null) throw new IllegalArgumentException(Text.get(R.string.misc_group_message_not_in_group));
         byte[] body = GroupPacket.reaction(group.net, message, radio.self, emoji);
         if (group.administrator()) {
             forwardReaction(radio, group, radio.self, body);
@@ -769,7 +778,7 @@ final class ManagedGroups {
     private Group requireAdmin(RadioSession radio, Group requested) {
         Group group = byId(radio.network, requested.id);
         if (group == null || !group.administrator() || !radio.self.equals(group.owner)) {
-            throw new IllegalArgumentException("Use o rádio do administrador");
+            throw new IllegalArgumentException(Text.get(R.string.misc_group_use_admin_radio));
         }
         return group;
     }

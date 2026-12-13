@@ -14346,13 +14346,13 @@ public final class MainActivity extends Activity {
         support.setPadding(dp(18), dp(16), dp(18), dp(18));
         support.setBackground(shape(PANEL, ACCENT, 14));
         if (glow) neonGlow(support, dp(8));
-        support.addView(label("Apoie Nosso Desenvolvimento", 18, ACCENT, true));
-        TextView text = label("Seja parte do nosso crescimento! Sua contribuição nos ajuda a manter o desenvolvimento ativo, adicionar novos "
-                + "recursos e melhorar a experiência de todos os usuários. Considere fazer uma doação ou apoiar nossos esforços. "
-                + "Obrigado pelo seu suporte!", 14, TEXT, false);
-        text.setPadding(0, dp(10), 0, 0);
+        support.addView(label("Apoie o Mesh Unity", 18, ACCENT, true));
+        TextView text = label("O Mesh Unity é gratuito, livre e sem anúncios. As doações pagam rádios para teste, antenas e horas "
+                + "de desenvolvimento.", 14, TEXT, false);
+        text.setPadding(0, dp(8), 0, 0);
         text.setLineSpacing(dp(2), 1f);
         support.addView(text);
+        supportPix(support);
         LinearLayout.LayoutParams supportSize = new LinearLayout.LayoutParams(-1, -2);
         supportSize.setMargins(dp(4), 0, dp(4), dp(18));
         body.addView(support, supportSize);
@@ -14360,6 +14360,92 @@ public final class MainActivity extends Activity {
         TextView license = label("Software livre · GPL-3.0-only", 12, DIM, false);
         license.setGravity(Gravity.CENTER);
         body.addView(license, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** Pix block of the support card: QR code, copy key, "pay in my bank" link and the key in full. */
+    private void supportPix(LinearLayout card) {
+        String code = Pix.copyAndPaste();
+        LinearLayout box = new LinearLayout(this);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(10), dp(10), dp(10), dp(10));
+        box.setBackground(shape(lightTheme ? RAISED : withAlpha(ACCENT, .07f), 0x00000000, 12));
+        ImageView qr = new ImageView(this);
+        try { qr.setImageBitmap(QrCodes.render(code, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.Q)); }
+        catch (IOException e) { qr.setVisibility(View.GONE); }
+        qr.setBackgroundColor(0xffffffff);
+        qr.setPadding(dp(4), dp(4), dp(4), dp(4));
+        qr.setContentDescription("QR Code Pix do Mesh Unity. Toque para ampliar");
+        qr.setOnClickListener(v -> pixQrFull(code));
+        box.addView(qr, new LinearLayout.LayoutParams(dp(112), dp(112)));
+        LinearLayout side = column();
+        side.setPadding(dp(12), 0, 0, 0);
+        side.addView(label("Pix", 16, TEXT, true));
+        TextView free = label("Qualquer valor, sem taxa", 12, DIM, false);
+        free.setSingleLine(true);
+        side.addView(free);
+        side.addView(action("Copiar chave Pix", true, () -> {
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Chave Pix", Pix.KEY));
+            say("Chave Pix copiada");
+        }), new LinearLayout.LayoutParams(-1, -2));
+        box.addView(side, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams boxSize = new LinearLayout.LayoutParams(-1, -2);
+        boxSize.setMargins(0, dp(12), 0, 0);
+        card.addView(box, boxSize);
+
+        TextView bank = label("Pagar no app do meu banco ›", 14, ACCENT, true);
+        bank.setGravity(Gravity.CENTER);
+        bank.setPadding(0, dp(12), 0, dp(8));
+        bank.setFocusable(true);
+        bank.setBackground(ripple(shape(0x00000000, 0x00000000, 8)));
+        bank.setOnClickListener(v -> pixBankChooser(code));
+        card.addView(bank, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView key = label("Chave aleatória · " + Pix.KEY, 11, DIM, false);
+        key.setGravity(Gravity.CENTER);
+        key.setSingleLine(true);
+        key.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        key.setTextIsSelectable(true);
+        card.addView(key, new LinearLayout.LayoutParams(-1, -2));
+        TextView fine = label("Cole no app do seu banco, na área Pix, e escolha o valor. Confira o nome do recebedor antes de "
+                + "confirmar. Nenhuma função do app fica bloqueada.", 11, DIM, false);
+        fine.setPadding(0, dp(8), 0, 0);
+        card.addView(fine);
+    }
+
+    /** Copies the Pix copy-and-paste code and asks which installed bank app to open. */
+    private void pixBankChooser(String code) {
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Pix copia e cola", code));
+        PackageManager pm = getPackageManager();
+        java.util.List<String[]> found = new java.util.ArrayList<>();
+        for (String[] bank : Pix.BANKS) if (pm.getLaunchIntentForPackage(bank[0]) != null) found.add(bank);
+        String[] names = new String[found.size() + 1];
+        for (int i = 0; i < found.size(); i++) names[i] = found.get(i)[1];
+        names[found.size()] = "Outro app (compartilhar código)";
+        new FitDialog(this).setTitle("Pagar com qual banco?")
+                .setItems(names, (d, which) -> {
+                    if (which == found.size()) { share("Pix copia e cola · Mesh Unity", code); return; }
+                    Intent open = pm.getLaunchIntentForPackage(found.get(which)[0]);
+                    if (open == null) { say("App do banco indisponível"); return; }
+                    startActivity(open);
+                    Toast.makeText(this, "Código Pix copiado. Abra a área Pix e cole o código", Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton("Cancelar", null).show();
+        say(found.isEmpty() ? "Código Pix copiado. Nenhum banco conhecido instalado" : "Código Pix copiado");
+    }
+
+    /** The Pix QR code in a large dialog, for someone else to scan with their bank app. */
+    private void pixQrFull(String code) {
+        try {
+            ImageView image = new ImageView(this);
+            image.setImageBitmap(QrCodes.render(code, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.Q));
+            image.setBackgroundColor(0xffffffff);
+            image.setAdjustViewBounds(true);
+            image.setContentDescription("QR Code Pix do Mesh Unity");
+            LinearLayout fields = column();
+            fields.setPadding(dp(16), dp(8), dp(16), dp(8));
+            fields.addView(image, new LinearLayout.LayoutParams(-1, -2));
+            new FitDialog(this).setTitle("Pix · Mesh Unity").setView(fields).setNegativeButton("Fechar", null).show();
+        } catch (IOException e) { say(e.getMessage()); }
     }
 
     /** The accent-coloured shadow that gives buttons and cards the neon look (Android 9+). */

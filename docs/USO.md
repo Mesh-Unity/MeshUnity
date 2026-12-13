@@ -325,7 +325,7 @@ Só o que muda o funcionamento do app no celular e os ajustes globais:
 - **Dados:**
   - Dados no celular, Fazer backup e Restaurar backup;
   - Limpar nós de cada rede, só no celular: o rádio não é alterado.
-- **Sobre:** **Sobre o Mesh Unity** abre o ícone, o nome e a versão do app, o botão **Página do Projeto** (github.com/Mesh-Unity/MeshUnity) e um convite para apoiar o desenvolvimento.
+- **Sobre:** **Sobre o Mesh Unity** abre o ícone, o nome e a versão do app, o botão **Página do Projeto** (github.com/Mesh-Unity/MeshUnity) e o cartão **Apoie o Mesh Unity**, com o Pix do projeto: o QR Code (toque para ampliar e mostrar a outra pessoa), **Copiar chave Pix** e **Pagar no app do meu banco**. Este último copia o código Pix copia e cola e mostra os bancos instalados no celular; escolha um, abra a área Pix, cole o código e escolha o valor. **Outro app** compartilha o código. Nenhuma função do app depende de doação.
 
 **Troca automática pela bateria do celular:** abaixo do limite e fora do carregador, os dois rádios usam o perfil Economia no lado do app. Cada um volta ao seu perfil ao carregar ou 10 pontos acima do limite.
 

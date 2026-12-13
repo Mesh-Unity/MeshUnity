@@ -2,6 +2,12 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 94
+
+- **Apoie o Mesh Unity com Pix.** Em Ajustes → Aplicativo → Sobre, o cartão de apoio traz o QR Code Pix do projeto (toque para ampliar), **Copiar chave Pix** e **Pagar no app do meu banco**.
+  - **Pagar no app do meu banco** copia o código Pix copia e cola e pergunta qual banco abrir, entre os instalados no celular. No banco, cole o código na área Pix e escolha o valor.
+  - **Outro app** compartilha o código. Nenhuma função do app fica bloqueada.
+
 ## Build 93
 
 - **Novo endereço do projeto.** O botão **Página do Projeto**, em Ajustes → Aplicativo → Sobre, abre github.com/Mesh-Unity/MeshUnity.

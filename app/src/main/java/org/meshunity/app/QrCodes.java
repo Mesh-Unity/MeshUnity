@@ -19,9 +19,14 @@ import java.io.IOException;
 import java.util.Collections;
 
 final class QrCodes {
-    static Bitmap render(String value) throws IOException {
+    static Bitmap render(String value) throws IOException { return render(value, null); }
+
+    /** The QR code of {@code value}; {@code level} null keeps ZXing's default error correction. */
+    static Bitmap render(String value, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel level) throws IOException {
         try {
-            BitMatrix bits = new QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 600, 600);
+            java.util.Map<com.google.zxing.EncodeHintType, Object> hints = new java.util.HashMap<>();
+            if (level != null) hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION, level);
+            BitMatrix bits = new QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 600, 600, hints);
             int size = bits.getWidth();
             int[] pixels = new int[size * size];
             for (int y = 0; y < size; y++) {

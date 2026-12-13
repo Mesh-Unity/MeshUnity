@@ -42,6 +42,7 @@ The two networks do not talk to each other, and each one has its own app. Mesh U
 | **Contacts** | Nodes heard on the mesh show up on their own. Add people by public key, link or QR code, keep favourites, see estimated presence and last signal. |
 | **Settings per radio** | One tab per radio and one for the app: LoRa, power profiles, radio and phone battery, LED/buzzer alerts, security, detected hardware. One search finds any option in all tabs. |
 | **Connect your way** | Each radio by Bluetooth (BLE), USB (OTG) or Wi-Fi/TCP, independently. |
+| **Support by Pix** | Settings → About shows the project's Pix QR code, copies the key and opens the bank app you choose. |
 | **More** | ATAK (CoT XML and UDP multicast), backup and restore, light and dark themes, notifications per radio. |
 
 ### Screenshots
@@ -121,6 +122,7 @@ As duas redes não se falam, e cada uma tem o seu próprio aplicativo. O Mesh Un
 | **Contatos** | Os nós ouvidos na malha aparecem sozinhos. Adicione alguém por chave pública, link ou QR code, guarde favoritos e veja a presença estimada e o último sinal. |
 | **Ajustes por rádio** | Uma aba para cada rádio e uma para o app: LoRa, perfis de energia, bateria do rádio e do celular, avisos por LED e buzzer, segurança, hardware detectado. Uma busca encontra qualquer opção nas três abas. |
 | **Conexão do seu jeito** | Cada rádio por Bluetooth (BLE), USB (OTG) ou Wi-Fi/TCP, de forma independente. |
+| **Apoio por Pix** | Em Ajustes → Sobre, o QR Code Pix do projeto, a chave para copiar e a abertura do app do banco que você escolher. |
 | **E mais** | ATAK (XML CoT e multicast UDP), backup e restauração, temas claro e escuro, notificações por rádio. |
 
 ### Telas
@@ -180,6 +182,8 @@ O Mesh Unity é experimental e está em desenvolvimento ativo, testado com rádi
 ```
 00020126580014br.gov.bcb.pix01361e12f9e1-2c4e-4159-be29-d1bbf3fe61665204000053039865802BR5910MESH UNITY6006BRASIL62070503***63046173
 ```
+
+**In the app (Build 94 or newer):** Settings → App → About → **Support Mesh Unity** shows the same QR code, a **Copy Pix key** button and **Pay in my bank app**, which copies the Pix code and opens the bank you pick among those installed. / **No app (Build 94 ou mais nova):** Ajustes → Aplicativo → Sobre → **Apoie o Mesh Unity** mostra o mesmo QR Code, o botão **Copiar chave Pix** e **Pagar no app do meu banco**, que copia o código Pix e abre o banco que você escolher entre os instalados.
 
 You choose the amount in your bank app. Before confirming, check the recipient's name shown by your bank. / Você escolhe o valor no app do banco. Antes de confirmar, confira o nome do recebedor que o banco mostra.
 

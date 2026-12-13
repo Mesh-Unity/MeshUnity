@@ -80,7 +80,7 @@ The APK is signed with this certificate (SHA-256), the same on every build: `ED:
 - **Android 8.0 or newer** (API 26). The map and local history work without a radio.
 - **Radios:** a Meshtastic radio and/or a MeshCore radio with **Companion** firmware, with LoRa settings that match your local network. Voice in MeshCore channels needs Companion protocol 14+.
 - **Permissions:** Bluetooth, microphone (voice), location (your position and, on old Android, BLE scanning), notifications.
-- **Optional models**, imported in Settings: Lyra v2 (voice at 3.2 kbps) and Real-ESRGAN General x4v3 (AI picture enlargement). See the [usage guide](docs/USO.md) (Portuguese).
+- **Optional models**, imported in Settings: Lyra v2 (voice at 3.2 kbps) and Real-ESRGAN General x4v3 (AI picture enlargement). Both files come attached to every [release](https://github.com/Mesh-Unity/MeshUnity/releases/latest), next to the APK, with a `LEIA-ME.txt` on how to install them. See also the [usage guide](docs/USO.md) (Portuguese).
 
 ### Build from source
 
@@ -149,7 +149,7 @@ O APK é assinado com este certificado (SHA-256), o mesmo em todas as builds: `E
 - **Android 8.0 ou superior** (API 26). O mapa e o histórico local funcionam sem rádio.
 - **Rádios:** um rádio Meshtastic e/ou um rádio MeshCore com firmware **Companion**, com a configuração LoRa da sua rede. Voz em canal MeshCore exige Companion protocolo 14+.
 - **Permissões:** Bluetooth, microfone (voz), localização (sua posição e, em Androids antigos, a busca BLE) e notificações.
-- **Modelos opcionais**, importados em Ajustes: Lyra v2 (voz a 3,2 kbps) e Real-ESRGAN General x4v3 (ampliação de imagens por IA). Veja o [guia de uso](docs/USO.md).
+- **Modelos opcionais**, importados em Ajustes: Lyra v2 (voz a 3,2 kbps) e Real-ESRGAN General x4v3 (ampliação de imagens por IA). Os dois arquivos vêm anexados a todo [release](https://github.com/Mesh-Unity/MeshUnity/releases/latest), junto do APK, com um `LEIA-ME.txt` explicando a instalação. Veja também o [guia de uso](docs/USO.md).
 
 ### Compilar
 

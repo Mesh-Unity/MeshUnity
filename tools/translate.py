@@ -138,7 +138,11 @@ def write_resources(path, lang, entries):
 # ---------------------------------------------------------------- translators
 
 class Problem(Exception):
-    pass
+    """A batch that could not be translated. fatal: no other request can work either (no credit, bad key)."""
+
+    def __init__(self, text, fatal=False):
+        super().__init__(text)
+        self.fatal = fatal
 
 
 def fake_translate(lang, items, config):
@@ -218,7 +222,9 @@ def claude_translate(lang, items, config, glossary, effort):
             messages=[{"role": "user", "content": user}],
         )
     except anthropic.APIStatusError as error:
-        raise Problem(f"API {error.status_code}: {error.message}")
+        message = re.sub(r"\s*\(request_id:.*", "", str(error.message))
+        fatal = error.status_code in (401, 403, 404) or "credit balance" in message
+        raise Problem(f"API {error.status_code}: {message}", fatal)
     except anthropic.APIConnectionError:
         raise Problem("sem conexão com a API")
     if response.stop_reason == "max_tokens":
@@ -289,6 +295,7 @@ def main(args):
     report = []
     changed_any = False
     broken = []  # languages where nothing could be translated
+    stop = []  # a fatal API error: every later request is skipped
     actions = os.environ.get("GITHUB_ACTIONS") == "true"
 
     for lang in config["auto"]:
@@ -331,9 +338,13 @@ def main(args):
             continue
 
         failed, long = [], []
+        if stop:
+            print(f"{lang}: não traduzido, {stop[0]}")
         batches = [pending[i:i + BATCH] for i in range(0, len(pending), BATCH)]
 
         def run(batch):
+            if stop:
+                return batch, None, stop[0]
             if mode == "fake":
                 return batch, fake_translate(lang, batch, config), None
             try:
@@ -345,6 +356,8 @@ def main(args):
                     merged = dict(a[1] or {})
                     merged.update(b[1] or {})
                     return batch, merged, a[2] or b[2]
+                if problem.fatal:
+                    stop.append(str(problem))
                 return batch, None, str(problem)
 
         translated = {}
@@ -375,14 +388,18 @@ def main(args):
         report.append(f"### {config['names'][lang]} ({lang})")
         report.append(f"- {len(translated)} textos traduzidos, {len(removed)} removidos, "
                       f"{len(english) - len(ordered)} ainda em inglês.")
+        by_problem = {}
         for key, problem in failed:
-            report.append(f"- ⚠️ `{key}` não traduzido: {problem}")
+            by_problem.setdefault(problem, []).append(key)
+        for problem, keys in by_problem.items():
+            shown = ", ".join(f"`{key}`" for key in keys[:10]) + (" ..." if len(keys) > 10 else "")
+            report.append(f"- ⚠️ {len(keys)} não traduzidos ({problem}): {shown}")
         for key, source, value in long:
             report.append(f"- 📏 `{key}` ficou longo para um botão: \"{source}\" → \"{value}\"")
         print(f"{lang}: {len(translated)} traduzidos, {len(failed)} com problema, {len(long)} longos")
         if actions:
             # Annotations show on the run page (and in the API) without opening the log.
-            for problem in sorted({problem for _, problem in failed})[:5]:
+            for problem in sorted(by_problem)[:5]:
                 print(f"::warning title=Tradução {lang}::{problem}".replace("\n", " "))
         if pending and not translated:
             broken.append(lang)

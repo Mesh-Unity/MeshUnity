@@ -2,6 +2,14 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 103
+
+- **Bateria na aba Conexões:** cada rádio conectado mostra a carga ao lado do nome, no lugar do botão "Mostrar no topo" / "No topo". O botão saiu porque, com dois rádios conectados, o topo da tela já mostra os dois.
+  - O indicador traz um ícone de pilha preenchido até a carga, a porcentagem e a tensão. A cor segue a carga: verde com 50% ou mais, amarelo de 20 a 49% e vermelho abaixo de 20%.
+  - Com o rádio na tomada, o ícone ganha um raio e o texto diz "Na tomada", em azul.
+  - No MeshCore a porcentagem continua com "≈", porque é estimada pela tensão.
+  - O indicador só mostra a carga e não responde ao toque; a tela se atualiza sozinha quando a carga muda.
+
 ## Build 102
 
 - **Tradução, etapa 1d (fim da etapa 1):** o app inteiro tem inglês e espanhol. Entraram os textos que faltavam: estado da conexão com o rádio e PIN, regiões e presets LoRa, perfis de energia e tipos de bateria, tempo de ar, grupos fechados, melodias do buzzer, codecs de voz, modelos de IA, backup, mapa on-line e QR codes.

@@ -258,12 +258,6 @@ public final class MainActivity extends Activity {
         heading.addView(subtitle);
         radioTelemetry = label("", 11, DIM, false);
         heading.addView(radioTelemetry);
-        radioTelemetry.setOnClickListener(v -> {
-            for (Wire.Network net : Wire.Network.values()) {
-                RadioSession other = radio(net);
-                if (other != null && other.ready && !radioTelemetry.getText().toString().startsWith(net.title)) { showInHeader(net); break; }
-            }
-        });
         radioActivity = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         radioActivity.setProgressTintList(ColorStateList.valueOf(ACCENT));
         radioActivity.setMax(100);
@@ -4532,21 +4526,6 @@ public final class MainActivity extends Activity {
 
     private boolean activityShown;
 
-    /** The radio whose battery and activity the header shows (Conexões › "Mostrar no topo"), or null for automatic. */
-    private Wire.Network headerRadio() {
-        String saved = prefs.getString("header-radio", "");
-        for (Wire.Network net : Wire.Network.values()) if (net.name().equals(saved)) return net;
-        return null;
-    }
-
-    private void showInHeader(Wire.Network net) {
-        prefs.edit().putString("header-radio", net.name()).apply();
-        activityShown = false;
-        renderRadioActivity();
-        lastDevices = "";
-        devices();
-    }
-
     /** Charge of a radio: the reported percent, or one estimated from the voltage (marked "≈"). */
     private String radioCharge(RadioSession radio) {
         if (radio.externalPower) return getString(R.string.chat_plugged_in);
@@ -4556,11 +4535,83 @@ public final class MainActivity extends Activity {
         return estimate < 0 ? "—%" : "≈" + estimate + "%";
     }
 
-    /** The connected radio the header shows: the one picked in Conexões, else the open network's, else any. */
+    /** Charge 0-100 of a radio (reported, else estimated from the voltage), or -1 when unknown. */
+    private int chargeLevel(RadioSession radio) {
+        boolean appCalc = mesh != null && mesh.batteryProfile(radio.network).appCalc;
+        if (!appCalc && radio.battery != null && radio.battery >= 0 && radio.battery <= 100) return radio.battery;
+        return mesh == null ? -1 : mesh.batteryPercent(radio.network);
+    }
+
+    /** Read-only battery reading of a connected radio for its card in Conexões, coloured by charge; blue with a bolt when plugged in. */
+    private TextView batteryChip(RadioSession radio) {
+        boolean light = android.graphics.Color.red(BG) > 0x80;
+        int level = chargeLevel(radio);
+        int color = radio.externalPower ? BLUE : level < 0 ? DIM
+                : level >= 50 ? (light ? 0xff1f9a52 : 0xff67ea94) : level >= 20 ? (light ? 0xffb26a00 : 0xfffbc94a) : (light ? 0xffc62f45 : 0xffff8a8f);
+        String charge = radioCharge(radio);
+        String voltage = radio.voltage == null ? "— V" : String.format(Locale.getDefault(), "%.2f V", radio.voltage);
+        android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(charge);
+        text.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, charge.length(), 0);
+        text.append(" · ").append(voltage);
+        text.setSpan(new android.text.style.ForegroundColorSpan(DIM), charge.length(), text.length(), 0);
+        TextView chip = label(text, 12, color, false);
+        chip.setSingleLine(true);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(dp(9), dp(4), dp(10), dp(5));
+        chip.setBackground(shape(withAlpha(color, .14f), withAlpha(color, .14f), 14));
+        BatteryIcon icon = new BatteryIcon(color, radio.externalPower ? -1 : level, dp(1));
+        icon.setBounds(0, 0, dp(22), dp(12));
+        chip.setCompoundDrawables(icon, null, null, null);
+        chip.setCompoundDrawablePadding(dp(6));
+        chip.setContentDescription(getString(R.string.chat_card_battery_desc, radio.network.title, charge, voltage));
+        return chip;
+    }
+
+    /** Battery outline filled to the charge; a bolt instead of the fill when plugged in (level -1). */
+    private static final class BatteryIcon extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final int color, level;
+        private final float stroke;
+
+        BatteryIcon(int color, int level, float stroke) { this.color = color; this.level = level; this.stroke = stroke * 1.4f; }
+
+        @Override public void draw(android.graphics.Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float w = b.width(), h = b.height(), nub = w * .1f, r = h * .22f;
+            android.graphics.RectF body = new android.graphics.RectF(b.left + stroke / 2, b.top + stroke / 2, b.left + w - nub - stroke / 2, b.bottom - stroke / 2);
+            paint.setColor(color);
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(stroke);
+            canvas.drawRoundRect(body, r, r, paint);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            canvas.drawRoundRect(new android.graphics.RectF(body.right + stroke / 2, b.top + h * .3f, b.right, b.bottom - h * .3f), r / 2, r / 2, paint);
+            if (level < 0) {
+                android.graphics.Path bolt = new android.graphics.Path();
+                float cx = body.centerX(), top = body.top + stroke, bottom = body.bottom - stroke, half = (bottom - top) * .45f;
+                bolt.moveTo(cx + half * .35f, top);
+                bolt.lineTo(cx - half * .9f, (top + bottom) / 2 + half * .1f);
+                bolt.lineTo(cx - half * .05f, (top + bottom) / 2 + half * .1f);
+                bolt.lineTo(cx - half * .35f, bottom);
+                bolt.lineTo(cx + half * .9f, (top + bottom) / 2 - half * .1f);
+                bolt.lineTo(cx + half * .05f, (top + bottom) / 2 - half * .1f);
+                bolt.close();
+                canvas.drawPath(bolt, paint);
+            } else if (level > 0) {
+                float inset = stroke * 1.4f;
+                float full = body.width() - 2 * inset;
+                canvas.drawRoundRect(new android.graphics.RectF(body.left + inset, body.top + inset,
+                        body.left + inset + full * Math.max(.08f, Math.min(1f, level / 100f)), body.bottom - inset), r / 2, r / 2, paint);
+            }
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
+    /** The connected radio the header shows: the open network's, else (Híbrido too) the first connected one. */
     private RadioSession headerSession() {
-        Wire.Network chosen = headerRadio();
-        // Híbrido has no selected network: without a choice in Conexões, the first connected radio (stable, not the last chat).
-        RadioSession selected = chosen != null && radio(chosen) != null && radio(chosen).ready ? radio(chosen) : hybrid ? null : radio(network);
+        RadioSession selected = hybrid ? null : radio(network);
         if (selected == null || !selected.ready) {
             for (Wire.Network other : Wire.Network.values()) {
                 RadioSession candidate = radio(other);
@@ -7831,10 +7882,10 @@ public final class MainActivity extends Activity {
         StringBuilder signature = new StringBuilder();
         for (Wire.Network net : Wire.Network.values()) {
             RadioSession radio = radio(net);
-            if (radio != null) signature.append(net).append(radio.status).append(radio.deviceName).append(radio.channels).append(radio.firmware);
+            if (radio != null) signature.append(net).append(radio.status).append(radio.deviceName).append(radio.channels).append(radio.firmware)
+                    .append(radio.ready ? radioCharge(radio) + chargeLevel(radio) + (radio.voltage == null ? "" : String.format(Locale.ROOT, "%.2f", radio.voltage)) : "");
             if (mesh != null) signature.append(mesh.reconnectStatus(net));
         }
-        signature.append(headerRadio());
         if (signature.toString().equals(lastDevices)) return;
         lastDevices = signature.toString();
         int previousY = body.getChildCount() != 0 && body.getChildAt(0) instanceof ScrollView ? body.getChildAt(0).getScrollY() : 0;
@@ -7858,18 +7909,7 @@ public final class MainActivity extends Activity {
             radioHeading.addView(icon, iconSize);
             radioHeading.setGravity(Gravity.CENTER_VERTICAL);
             radioHeading.addView(label(net.title, 18, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-            if (connected != null && connected.ready) {
-                // Which connected radio feeds the header (charge, voltage and activity bar).
-                RadioSession shown = headerSession();
-                boolean onTop = shown != null && shown.network == net;
-                TextView top = label(onTop ? getString(R.string.conn_on_top) : getString(R.string.conn_show_on_top), 12, onTop ? ON_ACCENT : networkColor, true);
-                top.setPadding(dp(10), dp(5), dp(10), dp(6));
-                top.setBackground(onTop ? shape(networkColor, networkColor, 14)
-                        : ripple(shape(0x00000000, withAlpha(networkColor, .5f), 14)));
-                top.setContentDescription(onTop ? getString(R.string.conn_on_top_cd) : getString(R.string.conn_show_on_top_cd));
-                if (!onTop) top.setOnClickListener(v -> showInHeader(net));
-                radioHeading.addView(top);
-            }
+            if (connected != null && connected.ready) radioHeading.addView(batteryChip(connected));
             card.addView(radioHeading);
             String text = connected == null ? getString(R.string.conn_disconnected) : connected.status;
             if (connected != null && !connected.deviceName.isEmpty()) text += " · " + connected.deviceName;

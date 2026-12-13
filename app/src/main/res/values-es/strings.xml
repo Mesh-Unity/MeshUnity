@@ -2141,10 +2141,6 @@
     <string name="setup_pin_tap">Toca %1$s y escribe el PIN. La app se conecta sola después.</string>
     <string name="setup_your_radio">tu radio %1$s</string>
     <string name="conn_intro">Elige cómo habla el teléfono con cada radio: Bluetooth, Wi-Fi o USB.</string>
-    <string name="conn_on_top">✓ Arriba</string>
-    <string name="conn_show_on_top">Mostrar arriba</string>
-    <string name="conn_on_top_cd">Datos de esta radio arriba en la pantalla</string>
-    <string name="conn_show_on_top_cd">Mostrar los datos de esta radio arriba en la pantalla</string>
     <string name="conn_disconnected">Desconectada</string>
     <string name="conn_pairing_deleted">Emparejamiento borrado: empareja la radio en la pantalla de Bluetooth de Android y escribe el PIN. La app se conecta sola después.</string>
     <string name="conn_pin_stopped">%1$s%2$s. La reconexión automática se detuvo para que Android no vuelva a pedir el PIN.</string>

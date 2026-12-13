@@ -2144,10 +2144,6 @@
     <string name="setup_pin_tap">Tap %1$s and type the PIN. The app connects by itself afterwards.</string>
     <string name="setup_your_radio">your %1$s radio</string>
     <string name="conn_intro">Choose how the phone talks to each radio: Bluetooth, Wi-Fi or USB.</string>
-    <string name="conn_on_top">✓ On top</string>
-    <string name="conn_show_on_top">Show on top</string>
-    <string name="conn_on_top_cd">This radio\'s data at the top of the screen</string>
-    <string name="conn_show_on_top_cd">Show this radio\'s data at the top of the screen</string>
     <string name="conn_disconnected">Disconnected</string>
     <string name="conn_pairing_deleted">Pairing deleted: pair the radio in Android\'s Bluetooth screen and type the PIN. The app connects by itself afterwards.</string>
     <string name="conn_pin_stopped">%1$s%2$s. Automatic reconnection stopped so Android does not ask for the PIN again.</string>

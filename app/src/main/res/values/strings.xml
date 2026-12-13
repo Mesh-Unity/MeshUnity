@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Default language: English. Portuguese is in values-pt and Spanish in values-es; see docs/plano-traducao.md.
+     Texts that travel over the radio (reactions, bridge lines, invites…) are never here: they stay fixed in the code. -->
+<resources>
+    <!-- Language names, always written in their own language. -->
+    <string name="language_pt" translatable="false">Português</string>
+    <string name="language_en" translatable="false">English</string>
+    <string name="language_es" translatable="false">Español</string>
+
+    <string name="settings_language">App language</string>
+    <string name="language_auto">Automatic</string>
+    <string name="language_auto_now">Automatic · %1$s</string>
+    <string name="language_partial">%1$s (partial)</string>
+    <string name="action_cancel">Cancel</string>
+</resources>

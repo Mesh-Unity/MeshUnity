@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<resources>
+    <string name="settings_language">Idioma de la app</string>
+    <string name="language_auto">Automático</string>
+    <string name="language_auto_now">Automático · %1$s</string>
+    <string name="language_partial">%1$s (parcial)</string>
+    <string name="action_cancel">Cancelar</string>
+</resources>

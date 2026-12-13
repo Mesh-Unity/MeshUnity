@@ -106,6 +106,9 @@ public final class MeshService extends Service implements RadioSession.Sink {
 
     @Override public IBinder onBind(Intent intent) { return new LocalBinder(); }
 
+    /** Notifications and service texts in the same language as the screens. */
+    @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(Lang.wrap(base)); }
+
     @Override public void onCreate() {
         super.onCreate();
         store = new Store(this);

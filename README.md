@@ -85,7 +85,7 @@ The APK is signed with this certificate (SHA-256), the same on every build: `ED:
 
 ### Build from source
 
-Use Android Studio, or JDK 17+, Android SDK 35 and Build Tools 35.0.0. From the project root run `./gradlew :app:assembleDebug` (Windows: `gradlew.bat :app:assembleDebug`). The APK is written to `app/build/outputs/apk/debug/`. Protocol tests: `tools/test-protocol.sh` or `tools/test-protocol.ps1`.
+Use Android Studio, or JDK 17+, Android SDK 35 and Build Tools 35.0.0. From the project root run `./gradlew :app:assembleDebug` (Windows: `gradlew.bat :app:assembleDebug`). The APK is written to `app/build/outputs/apk/debug/`. Protocol tests: `tools/test-protocol.sh` or `tools/test-protocol.ps1`. Translation check: `python tools/check-strings.py`.
 
 ### Status
 
@@ -155,7 +155,7 @@ O APK é assinado com este certificado (SHA-256), o mesmo em todas as builds: `E
 
 ### Compilar
 
-Use o Android Studio, ou JDK 17+, Android SDK 35 e Build Tools 35.0.0. Na raiz, execute `./gradlew :app:assembleDebug` (no Windows, `gradlew.bat :app:assembleDebug`). O APK fica em `app/build/outputs/apk/debug/`. Testes de protocolo: `tools/test-protocol.sh` ou `tools/test-protocol.ps1`.
+Use o Android Studio, ou JDK 17+, Android SDK 35 e Build Tools 35.0.0. Na raiz, execute `./gradlew :app:assembleDebug` (no Windows, `gradlew.bat :app:assembleDebug`). O APK fica em `app/build/outputs/apk/debug/`. Testes de protocolo: `tools/test-protocol.sh` ou `tools/test-protocol.ps1`. Verificação da tradução: `python tools/check-strings.py`.
 
 ### Situação
 

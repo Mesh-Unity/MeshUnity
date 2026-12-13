@@ -206,6 +206,9 @@ public final class MainActivity extends Activity {
     private String lastDevices, pendingGroupLink;
     private byte[] pendingPrivateKey;
 
+    /** Screens in the language picked in Ajustes › Aplicativo (or the phone's), see {@link Lang}. */
+    @Override protected void attachBaseContext(Context base) { super.attachBaseContext(Lang.wrap(base)); }
+
     @Override public void onCreate(Bundle state) {
         prefs = getSharedPreferences("mesh-unity", MODE_PRIVATE);
         MeshService.migrateEnergy(prefs);
@@ -10033,6 +10036,24 @@ public final class MainActivity extends Activity {
         return slider;
     }
 
+    /**
+     * Idioma do app: automatic or one of the translated languages. While the texts are still moving out of the code,
+     * English and Spanish are marked as partial (see {@link Lang#READY}).
+     */
+    private void pickLanguage() {
+        String[] names = new String[Lang.CODES.length];
+        for (int i = 0; i < names.length; i++) {
+            String code = Lang.CODES[i];
+            names[i] = code.isEmpty() ? getString(R.string.language_auto)
+                    : !Lang.READY && !code.equals("pt") ? getString(R.string.language_partial, Lang.name(this, code)) : Lang.name(this, code);
+        }
+        int selected = java.util.Arrays.asList(Lang.CODES).indexOf(Lang.picked(this));
+        new FitDialog(this).setTitle(getString(R.string.settings_language)).setSingleChoiceItems(names, selected, (dialog, i) -> {
+            dialog.dismiss();
+            if (i != selected) Lang.pick(this, Lang.CODES[i]);
+        }).setNegativeButton(getString(R.string.action_cancel), null).show();
+    }
+
     private void pickTheme() {
         String[] values = {"system", "light", "dark"};
         String[] names = {"Sistema", "Claro", "Escuro"};
@@ -14339,6 +14360,10 @@ public final class MainActivity extends Activity {
         String theme = prefs.getString("theme", "dark");
         entries.row(R.drawable.ic_palette, TEXT, "Aparência", "Tema " + (theme.equals("system") ? "do sistema" : theme.equals("light") ? "claro" : "escuro"),
                 true, this::pickTheme);
+        String language = Lang.picked(this);
+        entries.row(R.drawable.ic_language, TEXT, getString(R.string.settings_language), language.isEmpty()
+                ? getString(R.string.language_auto_now, Lang.name(this, getResources().getConfiguration().getLocales().get(0).getLanguage()))
+                : Lang.name(this, language), true, this::pickLanguage);
         int missing = missingPermissions().size() + (unrestricted() ? 0 : 1) + (Build.VERSION.SDK_INT >= 30 && !Mirror.canAccess(this) ? 1 : 0);
         entries.row(R.drawable.ic_shield, missing == 0 ? TEXT : RECORDING, "Permissões", missing == 0 ? "Todas concedidas"
                 : missing + (missing == 1 ? " permissão pendente" : " permissões pendentes"), true, this::permissionsScreen);

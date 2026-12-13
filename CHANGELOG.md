@@ -2,6 +2,14 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 99
+
+- **Primeiro passo para o Mesh Unity em vários idiomas** (plano em `docs/plano-traducao.md`).
+  - Nova opção **Idioma do app** em Ajustes › Aplicativo › Geral: Automático (segue o idioma do celular), Português, English ou Español. No Android 13 ou mais novo, a escolha também fica em Configurações do Android › Apps › Mesh Unity › Idioma, e o serviço e as notificações seguem o mesmo idioma.
+  - Os textos vão sair do código aos poucos, tela por tela. Enquanto isso, quase tudo continua em português, English e Español aparecem como "(parcial)", e o Automático fica em português, para ninguém ver uma tela meio em inglês.
+  - O inglês passa a ser o idioma padrão dos textos: quem usar um idioma ainda sem tradução verá o app em inglês quando a tradução terminar.
+  - Nova verificação `tools/check-strings.py`: confere que todos os idiomas têm os mesmos textos e marcadores e conta os textos que ainda estão no código. Textos que viajam pelo rádio (reações, ponte, convites, gateway) continuam fixos e não entram na tradução.
+
 ## Build 98
 
 - **Lembrete de apoio discreto.** Depois de 7 dias de uso e 10 mensagens entregues (✓✓), uma faixa fina de uma linha aparece no topo da tela inicial: "♥ Gostando do Mesh Unity? Apoie com Pix".

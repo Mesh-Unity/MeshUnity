@@ -320,6 +320,7 @@ Só o que muda o funcionamento do app no celular e os ajustes globais:
 
 - **Geral:**
   - Aparência e Trocar abas deslizando;
+  - **Idioma do app:** Automático (segue o idioma do celular), Português, English ou Español. No Android 13 ou mais novo a escolha também aparece em Configurações do Android › Apps › Mesh Unity › Idioma. A tradução está sendo feita por etapas: por enquanto quase todas as telas continuam em português, e o Automático fica em português até ela terminar;
   - **Permissões**, com a situação de cada permissão e um botão para pedir de novo.
 - **Notificações:** notificações e segundo plano (veja abaixo).
 - **Mensagens:**

@@ -961,6 +961,24 @@ public final class MainActivity extends Activity {
      * Keeps a one-line label whole: after each layout its text shrinks (down to {@code minSp}, scaled by the
      * system font size) until it fits its width; if it still does not fit, a leading logo gives up its room.
      */
+    /**
+     * Keeps a short line (a message footer with its icons and checks) on one line inside {@code maxPx}: the
+     * text shrinks, down to {@code minSp}, until its whole width fits. Only a line that does not fit even at
+     * the smallest size may still wrap, so nothing is ever cut off.
+     */
+    private void fitOneLine(TextView view, int maxPx, float minSp) {
+        CharSequence text = view.getText();
+        int room = maxPx - view.getPaddingLeft() - view.getPaddingRight();
+        if (room <= 0) return;
+        android.text.TextPaint paint = new android.text.TextPaint(view.getPaint());
+        float size = view.getTextSize(), min = minSp * getResources().getDisplayMetrics().scaledDensity;
+        // getDesiredWidth counts the icon spans too, so the checks at the end are part of the measure.
+        while (size > min && android.text.Layout.getDesiredWidth(text, paint) > room) paint.setTextSize(size -= .5f);
+        if (android.text.Layout.getDesiredWidth(text, paint) > room) return;
+        view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size);
+        view.setMaxLines(1);
+    }
+
     private void shrinkToFit(TextView view, float minSp) {
         float largest = view.getTextSize();
         android.graphics.drawable.Drawable[] logos = view.getCompoundDrawablesRelative();
@@ -2552,6 +2570,7 @@ public final class MainActivity extends Activity {
         footer.setText(messageFooter(chat));
         footer.setPadding(dp(6), dp(3), dp(6), 0);
         footer.setMaxWidth(max);
+        fitOneLine(footer, max, 8);
         footer.setContentDescription(footer.getText().toString().replace("​", "").replace("✓✓", "entregue").replace("✓", "enviada")
                 .replace("📌", "fixada").replace("★", "favorita").replace("−", "menos ") + (chat.outgoing && chat.delivery == 0 && !deliveryFailed(chat) ? ", pendente" : ""));
         if (!selectingMessages && (!chat.outgoing || chat.delivery == 2)) {

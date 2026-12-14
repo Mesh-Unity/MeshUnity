@@ -67,7 +67,11 @@ The app is in Brazilian Portuguese. Radio names in the screenshots are blurred.
 
 1. Download the latest APK from [Releases](https://github.com/Mesh-Unity/MeshUnity/releases/latest).
 2. Open it on the phone and allow installing from that source when Android asks.
-3. Each build is a debug-signed APK. To update, install the new APK over the old one. If Android reports a signature conflict, export a backup, then uninstall the old version first.
+3. From Build 111 on, every APK is signed with the project's own key. To update, install the new APK over the old one, or use the update notice inside the app: it checks the file's SHA-256 against the `.apk.sha256` published with it and refuses an APK signed with another key.
+4. **Coming from Build 110 or older** (signed with a debug key): export a backup in the app, uninstall the old version, install Build 111 and restore the backup. This is needed once.
+
+Signing certificate SHA-256 (check with `apksigner verify --print-certs`):
+`1B:AA:82:74:BC:27:67:E8:3F:81:1C:40:0F:F4:94:F6:17:6C:DF:84:C6:5B:6D:BF:E4:B6:9F:0B:1C:E1:B9:F0`
 
 #### Automatic updates with Obtainium
 
@@ -137,7 +141,11 @@ As capturas estão na [seção em inglês](#screenshots). O app é em português
 
 1. Baixe o APK mais recente em [Releases](https://github.com/Mesh-Unity/MeshUnity/releases/latest).
 2. Abra no celular e autorize a instalação dessa origem quando o Android pedir.
-3. Cada build é um APK assinado com chave de depuração. Para atualizar, instale o APK novo por cima do antigo. Se o Android acusar conflito de assinatura, exporte um backup e desinstale a versão antiga antes.
+3. Desde a Build 111, cada APK é assinado com a chave própria do projeto. Para atualizar, instale o APK novo por cima do antigo ou use o aviso de nova versão no app: ele confere o SHA-256 do arquivo com o `.apk.sha256` publicado junto e recusa um APK assinado com outra chave.
+4. **Vindo da Build 110 ou anterior** (assinadas com chave de depuração): exporte um backup no app, desinstale a versão antiga, instale a Build 111 e restaure o backup. Isso é preciso uma única vez.
+
+SHA-256 do certificado de assinatura (confira com `apksigner verify --print-certs`):
+`1B:AA:82:74:BC:27:67:E8:3F:81:1C:40:0F:F4:94:F6:17:6C:DF:84:C6:5B:6D:BF:E4:B6:9F:0B:1C:E1:B9:F0`
 
 #### Atualização automática com o Obtainium
 

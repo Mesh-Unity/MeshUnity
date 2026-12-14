@@ -91,6 +91,7 @@
     <string name="update_progress_start">Connecting to GitHub…</string>
     <string name="update_download_failed">Could not download the new version. Check the internet and try again.</string>
     <string name="update_bad_file">The downloaded file is not a newer version of Mesh Unity.</string>
+    <string name="update_bad_hash">The downloaded file does not match the fingerprint (SHA-256) published on GitHub and was deleted. Try again later.</string>
     <string name="update_allow_title">Allow installing</string>
     <string name="update_allow_message">To install the new version, Android needs you to let Mesh Unity install apps. Turn the option on in the next screen and come back: the install continues by itself.</string>
     <string name="update_allow_open">Open setting</string>

@@ -2,6 +2,14 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 111
+
+- **Assinatura própria do projeto:** o APK passa a ser assinado com a chave do Mesh Unity, e não mais com uma chave de depuração. Ninguém consegue publicar um APK falso que se instale por cima do app.
+  - Quem tem a Build 110 ou anterior precisa, uma única vez: exportar um backup, desinstalar, instalar a Build 111 e restaurar o backup.
+  - O SHA-256 do certificado está no README para conferência.
+- **APK sem modo de depuração:** pelo cabo USB (adb) não é mais possível ler os dados privados do app, como as chaves dos rádios e os segredos dos grupos.
+- **Atualização conferida:** antes de instalar, o app confere o SHA-256 do APK baixado com o arquivo `.apk.sha256` publicado no release e recusa um APK assinado com outra chave.
+
 ## Build 110
 
 - **Sinal (dBm) de volta nas mensagens do MeshCore:** depois do Padrão Brasil, as mensagens deixaram de mostrar o dBm por dois motivos, agora corrigidos.

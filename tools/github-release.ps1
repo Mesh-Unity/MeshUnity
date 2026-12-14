@@ -11,7 +11,8 @@
 # Uses the GitHub login Git already stored (Git Credential Manager); the token is never printed.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-if (-not $Apk) { $Apk = Join-Path (Split-Path $root -Parent) "Mesh-Unity-Build-$Build-debug.apk" }
+# From Build 111 on the APK is the release build signed with the project key (app-release.apk copied to this name).
+if (-not $Apk) { $Apk = Join-Path (Split-Path $root -Parent) "Mesh-Unity-Build-$Build.apk" }
 if (-not $Extras) { $Extras = Join-Path (Split-Path $root -Parent) 'Mesh-Unity-complementos' }
 $git = (Get-Command git -ErrorAction SilentlyContinue).Source
 if (-not $git) { $git = 'C:\Program Files\Git\cmd\git.exe' }
@@ -48,8 +49,15 @@ if ($Action -eq 'release') {
 
 $have = @($rel.assets | ForEach-Object { $_.name })
 $files = @(@{ path = $Apk; name = "Mesh-Unity-Build-$Build.apk" })
+# The app's updater only offers an APK whose SHA-256 file sits next to it, and checks the download against it.
+if (Test-Path $Apk) {
+    $hashFile = "$Apk.sha256"
+    $hash = (Get-FileHash $Apk -Algorithm SHA256).Hash.ToLower()
+    [IO.File]::WriteAllText($hashFile, "$hash  Mesh-Unity-Build-$Build.apk`n", (New-Object Text.UTF8Encoding $false))
+    $files += @{ path = $hashFile; name = "Mesh-Unity-Build-$Build.apk.sha256" }
+}
 if (Test-Path $Extras) { Get-ChildItem $Extras -File | Sort-Object Name | ForEach-Object { $files += @{ path = $_.FullName; name = $_.Name } } }
-$types = @{ '.apk' = 'application/vnd.android.package-archive'; '.zip' = 'application/zip'; '.txt' = 'text/plain; charset=utf-8'; '.md' = 'text/markdown; charset=utf-8' }
+$types = @{ '.sha256' = 'text/plain; charset=utf-8'; '.apk' = 'application/vnd.android.package-archive'; '.zip' = 'application/zip'; '.txt' = 'text/plain; charset=utf-8'; '.md' = 'text/markdown; charset=utf-8' }
 $up = $rel.upload_url -replace '\{.*\}', ''
 foreach ($f in $files) {
     if ($have -contains $f.name) { "já existe: $($f.name)"; continue }

@@ -88,6 +88,7 @@
     <string name="update_progress_start">Conectando con GitHub…</string>
     <string name="update_download_failed">No se pudo descargar la nueva versión. Revisa internet e inténtalo de nuevo.</string>
     <string name="update_bad_file">El archivo descargado no es una versión más nueva de Mesh Unity.</string>
+    <string name="update_bad_hash">El archivo descargado no coincide con la huella (SHA-256) publicada en GitHub y se borró. Inténtalo más tarde.</string>
     <string name="update_allow_title">Permitir la instalación</string>
     <string name="update_allow_message">Para instalar la nueva versión, Android necesita que permitas a Mesh Unity instalar apps. Activa la opción en la siguiente pantalla y vuelve: la instalación sigue sola.</string>
     <string name="update_allow_open">Abrir ajuste</string>

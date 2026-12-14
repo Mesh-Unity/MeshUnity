@@ -23,6 +23,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.Locale;
 
 import javax.net.ssl.HttpsURLConnection;
 
@@ -30,8 +34,9 @@ import javax.net.ssl.HttpsURLConnection;
  * New versions published as GitHub Releases of the project (tag {@code build-N}, N = versionCode).
  *
  * Only the public release list is read: no data about the phone or the person is sent, apart from what any HTTPS
- * request carries. The APK is downloaded into the app's cache, checked (same package, newer build) and handed to
- * Android's own installer, which asks the person to confirm and refuses a file signed with another key.
+ * request carries. The APK is downloaded into the app's cache and checked before Android's installer sees it: its
+ * SHA-256 must match the {@code .apk.sha256} file published with it, and it must be this app (same package, same
+ * signing key, newer build). Android's own installer then asks the person to confirm, and also refuses another key.
  */
 final class Updater {
     static final String LATEST_URL = "https://api.github.com/repos/Mesh-Unity/MeshUnity/releases/latest"; // chave interna
@@ -43,14 +48,22 @@ final class Updater {
         final String apkUrl;
         final long apkSize;
         final String page;
+        /** The published {@code <apk>.sha256} file: one line with the APK's SHA-256 in hex. */
+        final String hashUrl;
 
-        Release(int build, String notes, String apkUrl, long apkSize, String page) {
+        Release(int build, String notes, String apkUrl, long apkSize, String page, String hashUrl) {
             this.build = build;
             this.notes = notes;
             this.apkUrl = apkUrl;
             this.apkSize = apkSize;
             this.page = page;
+            this.hashUrl = hashUrl;
         }
+    }
+
+    /** The downloaded APK does not match the SHA-256 published with it; the file was deleted. */
+    static final class HashMismatch extends IOException {
+        HashMismatch() { super("SHA-256 differs from the published one"); }
     }
 
     interface Progress {
@@ -60,7 +73,7 @@ final class Updater {
 
     private Updater() {}
 
-    /** The latest release, or null when it has no APK or its tag is not {@code build-N}. Network: call off the main thread. */
+    /** The latest release, or null when it has no APK with its SHA-256 file or its tag is not {@code build-N}. Network: call off the main thread. */
     static Release latest() throws IOException {
         HttpsURLConnection connection = (HttpsURLConnection) new URL(LATEST_URL).openConnection();
         connection.setConnectTimeout(15_000);
@@ -85,14 +98,22 @@ final class Updater {
             int build = Integer.parseInt(tag.substring(6));
             JSONArray assets = json.optJSONArray("assets");
             if (assets == null) return null;
+            String prefix = "https://github.com/Mesh-Unity/MeshUnity/releases/download/"; // chave interna
+            JSONObject apk = null;
+            for (int i = 0; i < assets.length() && apk == null; i++) {
+                JSONObject asset = assets.getJSONObject(i);
+                if (asset.optString("name", "").endsWith(".apk") && asset.optString("browser_download_url", "").startsWith(prefix)) apk = asset;
+            }
+            if (apk == null) return null;
+            String hashName = apk.optString("name") + ".sha256";
             for (int i = 0; i < assets.length(); i++) {
                 JSONObject asset = assets.getJSONObject(i);
-                String name = asset.optString("name", "");
                 String url = asset.optString("browser_download_url", "");
-                if (name.endsWith(".apk") && url.startsWith("https://github.com/Mesh-Unity/MeshUnity/releases/download/")) // chave interna
-                    return new Release(build, json.optString("body", ""), url, asset.optLong("size", -1), json.optString("html_url", ""));
+                if (hashName.equals(asset.optString("name", "")) && url.startsWith(prefix))
+                    return new Release(build, json.optString("body", ""), apk.optString("browser_download_url"),
+                            apk.optLong("size", -1), json.optString("html_url", ""), url);
             }
-            return null;
+            return null; // no published SHA-256: the APK is not offered
         } catch (JSONException | NumberFormatException invalid) {
             throw new IOException("Unexpected GitHub answer", invalid);
         }
@@ -137,6 +158,10 @@ final class Updater {
         if (!dir.exists() && !dir.mkdirs()) throw new IOException("No cache folder"); // chave interna
         File target = apkFile(context, release.build);
         File part = new File(dir, target.getName() + ".part");
+        String expected = publishedHash(release.hashUrl);
+        MessageDigest sha;
+        try { sha = MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException missing) { throw new IOException(missing); }
         HttpsURLConnection connection = (HttpsURLConnection) new URL(release.apkUrl).openConnection();
         connection.setConnectTimeout(20_000);
         connection.setReadTimeout(60_000);
@@ -150,6 +175,7 @@ final class Updater {
             try (InputStream in = connection.getInputStream(); OutputStream out = new FileOutputStream(part)) {
                 for (int read; (read = in.read(buffer)) > 0; ) {
                     out.write(buffer, 0, read);
+                    sha.update(buffer, 0, read);
                     done += read;
                     if (!progress.onProgress(done, total)) {
                         part.delete();
@@ -160,8 +186,65 @@ final class Updater {
         } finally {
             connection.disconnect();
         }
+        if (!MessageDigest.isEqual(hex(sha.digest()).getBytes(StandardCharsets.US_ASCII), expected.getBytes(StandardCharsets.US_ASCII))) {
+            part.delete();
+            throw new HashMismatch();
+        }
         if (!part.renameTo(target)) throw new IOException("Could not keep the download");
         return target;
+    }
+
+    /** The SHA-256 published with the APK: the first word of the {@code .sha256} file, as lowercase hex. */
+    static String publishedHash(String url) throws IOException {
+        HttpsURLConnection connection = (HttpsURLConnection) new URL(url).openConnection();
+        connection.setConnectTimeout(15_000);
+        connection.setReadTimeout(20_000);
+        connection.setInstanceFollowRedirects(true);
+        connection.setRequestProperty("User-Agent", "MeshUnity-Android");
+        try {
+            if (connection.getResponseCode() != 200) throw new IOException("GitHub " + connection.getResponseCode());
+            String body;
+            try (InputStream in = connection.getInputStream()) { body = new String(readAll(in), StandardCharsets.US_ASCII); }
+            return hashOf(body);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    static String hashOf(String body) throws IOException {
+        String word = body.trim().split("\\s+")[0].toLowerCase(Locale.ROOT);
+        if (!word.matches("[0-9a-f]{64}")) throw new IOException("Bad SHA-256 file");
+        return word;
+    }
+
+    static String hex(byte[] bytes) {
+        StringBuilder out = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) out.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+        return out.toString();
+    }
+
+    /**
+     * False when the APK is signed with a key other than the installed app's: Android would refuse it, so the person is
+     * told before the install starts. Unknown (Android could not read the file's signature) counts as the same key and is
+     * left to Android's own check.
+     */
+    @SuppressWarnings("deprecation")
+    static boolean sameSigner(Context context, File apk) {
+        android.content.pm.PackageManager pm = context.getPackageManager();
+        PackageInfo archive = pm.getPackageArchiveInfo(apk.getPath(), android.content.pm.PackageManager.GET_SIGNATURES);
+        if (archive == null || archive.signatures == null || archive.signatures.length == 0) return true;
+        try {
+            PackageInfo installed = pm.getPackageInfo(context.getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES);
+            return signerSet(installed.signatures).equals(signerSet(archive.signatures));
+        } catch (android.content.pm.PackageManager.NameNotFoundException unknown) {
+            return true;
+        }
+    }
+
+    private static java.util.Set<String> signerSet(android.content.pm.Signature[] signatures) {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        if (signatures != null) for (android.content.pm.Signature s : signatures) out.add(Arrays.toString(s.toByteArray()));
+        return out;
     }
 
     /** True when the file is an APK of this app with a higher build than the one installed. */

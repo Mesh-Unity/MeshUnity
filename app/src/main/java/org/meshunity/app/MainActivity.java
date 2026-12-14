@@ -861,7 +861,8 @@ public final class MainActivity extends Activity {
     private void startUpdate(Updater.Release release) {
         File ready = Updater.apkFile(this, release.build);
         if (ready.exists() && Updater.newer(this, ready)) {
-            installUpdate(ready);
+            if (Updater.sameSigner(this, ready)) installUpdate(ready);
+            else say(getString(R.string.update_install_conflict));
             return;
         }
         LinearLayout box = column();
@@ -901,7 +902,7 @@ public final class MainActivity extends Activity {
             } catch (IOException failed) {
                 runOnUiThread(() -> {
                     dialog.dismiss();
-                    if (!stop[0]) say(getString(R.string.update_download_failed));
+                    if (!stop[0]) say(getString(failed instanceof Updater.HashMismatch ? R.string.update_bad_hash : R.string.update_download_failed));
                 });
                 return;
             }
@@ -911,6 +912,10 @@ public final class MainActivity extends Activity {
                 if (!Updater.newer(this, apk)) {
                     apk.delete();
                     say(getString(R.string.update_bad_file));
+                    return;
+                }
+                if (!Updater.sameSigner(this, apk)) {
+                    say(getString(R.string.update_install_conflict));
                     return;
                 }
                 installUpdate(apk);

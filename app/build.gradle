@@ -8,13 +8,35 @@ android {
         applicationId 'org.meshunity.app'
         minSdk 26
         targetSdk 34
-        versionCode 110
-        versionName 'Build 110'
+        versionCode 111
+        versionName 'Build 111'
         // LiteRT and Codec2 ship native libraries; phones and LoRa companion devices are ARM.
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
             // Emulator test builds only (gradlew assembleDebug -PwithX86): adds the x86_64 libraries.
             if (project.hasProperty('withX86')) abiFilters 'x86_64'
+        }
+    }
+    // Published builds are signed with the project's own key. The key and its password stay outside the repository,
+    // in ../chave-release/keystore.properties (or the file MESHUNITY_KEYSTORE names); without it only debug builds work.
+    def keyFile = file(System.getenv('MESHUNITY_KEYSTORE') ?: "${rootDir}/../chave-release/keystore.properties")
+    signingConfigs {
+        if (keyFile.exists()) {
+            def key = new Properties()
+            keyFile.withInputStream { key.load(it) }
+            meshunity {
+                storeFile file(key['storeFile'])
+                storePassword key['storePassword']
+                keyAlias key['keyAlias']
+                keyPassword key['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // Not debuggable: adb cannot read the app's private data (radio keys, group secrets).
+            minifyEnabled false
+            if (keyFile.exists()) signingConfig signingConfigs.meshunity
         }
     }
     // Codec 2 voice codec, compiled from source (src/main/jni) with ndk-build.

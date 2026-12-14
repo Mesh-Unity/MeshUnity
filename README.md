@@ -11,6 +11,10 @@
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22org.meshunity.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FMesh-Unity%2FMeshUnity%22%2C%22author%22%3A%22Mesh-Unity%22%2C%22name%22%3A%22Mesh%20Unity%22%7D"><img src="docs/images/badge-obtainium.png" alt="Get it on Obtainium" height="48"></a>
 </p>
 
+<p align="center"><b>Watch the app in action / Veja o app funcionando</b> (2:27, narração em português)</p>
+
+https://github.com/user-attachments/assets/01c8e15f-7dbc-4bf8-8b4c-75059d610044
+
 ---
 
 ## English

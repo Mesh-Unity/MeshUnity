@@ -260,6 +260,10 @@
     <string name="msg_cd_suffix_saved">, already saved</string>
     <string name="msg_own_radio_self">This is your own radio</string>
     <string name="msg_everyone_admins_only">Only the group owner and admins use @todos</string>
+    <string name="msg_quote_image">Image</string>
+    <string name="msg_quote_audio">Audio</string>
+    <string name="msg_quote_location">Location</string>
+    <string name="msg_cd_quote">Reply to %1$s: %2$s</string>
     <string name="msg_replying_to">Replying to %1$s\n%2$s</string>
     <string name="msg_footer_channel">Channel %1$s</string>
     <string name="msg_footer_via">via %1$s</string>

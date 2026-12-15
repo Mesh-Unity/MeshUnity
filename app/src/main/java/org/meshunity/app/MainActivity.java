@@ -2774,10 +2774,13 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         bubble.setPadding(dp(16), dp(10), dp(16), dp(10));
         CharSequence messageText = Mentions.clean(body);
         int quoteEnd = body.indexOf('\n');
-        if (body.startsWith("> ") && quoteEnd > 2) {
-            android.text.SpannableString styled = new android.text.SpannableString(body);
-            styled.setSpan(new android.text.style.ForegroundColorSpan(chat.outgoing ? ACCENT : BLUE), 0, quoteEnd, 0);
-            messageText = styled;
+        View quoteBlock = null;
+        if (chat.audio == null && body.startsWith("> ") && quoteEnd > 2) {
+            // A reply: the quote ("> excerpt" on the first line, as it travels) becomes a block at the top of the
+            // bubble with who wrote the original, as in other messaging apps.
+            quoteBlock = quoteBlock(chat, body.substring(2, quoteEnd).trim(), max - dp(32));
+            messageText = Mentions.clean(body.substring(quoteEnd + 1));
+            body = body.substring(quoteEnd + 1);
         }
         java.util.regex.Matcher invite = GROUP_LINK.matcher(body);
         String inviteLink = chat.audio == null && invite.find() ? invite.group() : null;
@@ -2806,6 +2809,12 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
             messageText = linked;
         }
         messageText = mentionSpans(messageText, chat);
+        if (quoteBlock != null) {
+            LinearLayout.LayoutParams quoteSize = new LinearLayout.LayoutParams(-2, -2);
+            quoteSize.bottomMargin = dp(6);
+            bubble.addView(quoteBlock, quoteSize);
+            bindMessageTouch(quoteBlock, chat, bubble, toggle);
+        }
         TextView message = label(messageText, 16, TEXT, false);
         message.setMaxWidth(max - dp(32));
         double[] spot = chat.audio == null && inviteLink == null ? RadioPackets.location(chat.body) : null;
@@ -3842,6 +3851,80 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         }
     }
 
+    /**
+     * The block at the top of a reply: a coloured bar, who wrote the original ("Você" for this phone) and what it
+     * said, or its kind (location, image, audio). Without the original on the phone, only the excerpt that came.
+     */
+    private View quoteBlock(Store.Chat reply, String quote, int max) {
+        Store.Chat original = quotedOriginal(reply, quote);
+        int ink = original == null ? DIM : original.outgoing ? ACCENT : networkColor(original.net);
+        LinearLayout block = row();
+        block.setBackground(shape(withAlpha(ink, lightTheme ? .12f : .20f), withAlpha(ink, 0f), 12));
+        block.setMinimumWidth(Math.min(max, dp(160)));
+        View bar = new View(this);
+        bar.setBackground(shape(ink, ink, 2));
+        block.addView(bar, new LinearLayout.LayoutParams(dp(4), -1));
+        LinearLayout copy = column();
+        copy.setPadding(dp(9), dp(5), dp(10), dp(6));
+        if (original != null) {
+            String who = original.outgoing ? getString(R.string.group_you) : nodeName(original.net, original.author);
+            TextView name = label(who, 13, ink, true);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setMaxWidth(max - dp(24));
+            copy.addView(name);
+        }
+        String text = quote;
+        int icon = 0;
+        if (original != null) {
+            if (isImage(original)) { text = getString(R.string.msg_quote_image); icon = R.drawable.ic_image; }
+            else if (original.audio != null) { text = getString(R.string.msg_quote_audio); icon = R.drawable.ic_mic; }
+            else if (RadioPackets.location(original.body) != null) { text = getString(R.string.msg_quote_location); icon = R.drawable.ic_location; }
+            else {
+                String said = original.body;
+                int line = said.indexOf('\n');
+                if (said.startsWith("> ") && line > 2) said = said.substring(line + 1);
+                text = snippet(Mentions.clean(said).toString(), 160);
+            }
+        }
+        TextView said = label(text, 14, DIM, false);
+        said.setSingleLine(true);
+        said.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        said.setMaxWidth(max - dp(24));
+        if (icon != 0) {
+            android.graphics.drawable.Drawable glyph = getDrawable(icon).mutate();
+            glyph.setBounds(0, 0, dp(16), dp(16));
+            glyph.setTint(DIM);
+            said.setCompoundDrawablesRelative(glyph, null, null, null);
+            said.setCompoundDrawablePadding(dp(5));
+        }
+        copy.addView(said);
+        block.addView(copy, new LinearLayout.LayoutParams(-2, -2));
+        block.setContentDescription(getString(R.string.msg_cd_quote, ((TextView) copy.getChildAt(0)).getText(), text));
+        return block;
+    }
+
+    /** The message a reply quotes: the newest earlier one of the conversation whose start matches the excerpt. */
+    private Store.Chat quotedOriginal(Store.Chat reply, String quote) {
+        if (quote == null) return null;
+        String start = quote.endsWith("…") ? quote.substring(0, quote.length() - 1).trim() : quote;
+        Store.Chat found = null;
+        for (Store.Chat chat : visibleChats.values()) {
+            if (chat.id.equals(reply.id) || chat.time > reply.time) continue;
+            String text = RadioPackets.readable(chat.body).replace('\n', ' ').trim();
+            if (snippet(chat.body, 17).equals(quote) || !start.isEmpty() && text.startsWith(start)) {
+                if (found == null || chat.time >= found.time) found = chat;
+            }
+        }
+        return found;
+    }
+
+    /** A reply without its quote line, for the conversation list: what was said, not what it answered. */
+    private static String withoutQuote(String text) {
+        int line = text == null ? -1 : text.indexOf('\n');
+        return text != null && text.startsWith("> ") && line > 2 ? text.substring(line + 1) : text;
+    }
+
     /** The quote a reply starts with ("> excerpt" on the first line), or null when the message is no reply. */
     private static String quotedText(Store.Chat chat) {
         int end = chat.body.indexOf('\n');
@@ -3855,13 +3938,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
     private void jumpToQuoted(Store.Chat reply) {
         String quote = quotedText(reply);
         if (quote == null) return;
-        String start = quote.endsWith("…") ? quote.substring(0, quote.length() - 1).trim() : quote;
-        Store.Chat found = null;
-        for (Store.Chat chat : visibleChats.values()) {
-            if (chat.id.equals(reply.id) || chat.time > reply.time) continue;
-            String text = RadioPackets.readable(chat.body).replace('\n', ' ').trim();
-            if (snippet(chat.body, 17).equals(quote) || !start.isEmpty() && text.startsWith(start)) found = chat;
-        }
+        Store.Chat found = quotedOriginal(reply, quote);
         View row = found == null ? null : chatRows.get(found.id);
         if (row == null) {
             say(getString(found == null ? R.string.chat_quoted_gone : R.string.chat_quoted_loading));
@@ -4526,17 +4603,13 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         boolean group = BROADCAST.equals(peer);
         String conversation = MessageNotifier.key(network, peer, channel);
         boolean muted = mesh != null && mesh.notifier.muted(conversation);
-        // The location goes from the pin beside the message box, and a group's members are added in its details.
-        List<String> options = new ArrayList<>();
-        options.add(getString(group ? R.string.chat_group_settings : R.string.chat_contact_details));
-        if (!group) options.add(getString(R.string.chat_add_contact));
-        options.add(getString(muted ? R.string.chat_unmute : R.string.chat_mute));
-        options.add(getString(R.string.chat_clear_history));
-        new FitDialog(this).setTitle(getString(R.string.chat_conversation)).setItems(options.toArray(new String[0]), (d, chosen) -> {
-            int i = group && chosen > 0 ? chosen + 1 : chosen;
+        // The location goes from the pin beside the message box, a group's members are added in its details and
+        // contacts in the Contacts tab.
+        String[] options = {getString(group ? R.string.chat_group_settings : R.string.chat_contact_details),
+                getString(muted ? R.string.chat_unmute : R.string.chat_mute), getString(R.string.chat_clear_history)};
+        new FitDialog(this).setTitle(getString(R.string.chat_conversation)).setItems(options, (d, i) -> {
             if (i == 0) { if (group) groupOptions(); else contactDetails(network, peer); }
-            else if (i == 1) addContact();
-            else if (i == 2) {
+            else if (i == 1) {
                 if (mesh == null) return;
                 mesh.notifier.setMuted(conversation, !muted);
                 say(getString(muted ? R.string.chat_notifications_on : R.string.chat_conversation_muted));
@@ -5286,12 +5359,12 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
                 int ch = (Integer) item[2];
                 String title = channelName(net, ch);
                 if (!matchesSearch(title, thread == null ? "" : thread.text)) continue;
-                threadRow(title, thread == null ? groupStatus(net, ch) : snippet(thread.text, 76), thread == null ? 0 : thread.time, false,
+                threadRow(title, thread == null ? groupStatus(net, ch) : snippet(withoutQuote(thread.text), 76), thread == null ? 0 : thread.time, false,
                         () -> { network = net; choose(BROADCAST, ch); }, null, net, null, BROADCAST, ch);
             } else {
                 if (!matchesSearch(nodeName(net, thread.peer), thread.text, thread.peer)) continue;
                 Store.Node node = contact(net, thread.peer);
-                LinearLayout summary = threadRow(nodeName(net, thread.peer), snippet(thread.text, 76), thread.time,
+                LinearLayout summary = threadRow(nodeName(net, thread.peer), snippet(withoutQuote(thread.text), 76), thread.time,
                         node != null && node.favorite, () -> { network = net; choose(thread.peer, thread.channel); },
                         () -> contactDetails(net, thread.peer), net, thread.peer, thread.peer, 0);
                 addContactStatus(summary, node);
@@ -5342,14 +5415,14 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
             if (matchesSearch(channelName(network, 0))) {
                 Store.ThreadRow publicThread = null;
                 for (Store.ThreadRow thread : conversations) if (BROADCAST.equals(thread.peer) && thread.channel == 0) { publicThread = thread; break; }
-                threadRow(channelName(network, 0), publicThread == null ? groupStatus(network, 0) : snippet(publicThread.text, 76),
+                threadRow(channelName(network, 0), publicThread == null ? groupStatus(network, 0) : snippet(withoutQuote(publicThread.text), 76),
                         publicThread == null ? 0 : publicThread.time, false, () -> choose(BROADCAST, 0), null, network, null, BROADCAST, 0);
             }
             groups.remove(0);
             for (Store.ThreadRow thread : conversations) {
                 if (BROADCAST.equals(thread.peer) && thread.channel == 0) continue;
                 if (!BROADCAST.equals(thread.peer) || !matchesSearch(channelName(network, thread.channel), thread.text)) continue;
-                threadRow(channelName(network, thread.channel), snippet(thread.text, 76), thread.time, false,
+                threadRow(channelName(network, thread.channel), snippet(withoutQuote(thread.text), 76), thread.time, false,
                         () -> choose(BROADCAST, thread.channel), null, network, null, BROADCAST, thread.channel);
                 groups.remove(thread.channel);
             }
@@ -5365,7 +5438,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
                 if (BROADCAST.equals(thread.peer) || !matchesSearch(nodeName(network, thread.peer), thread.text, thread.peer)) continue;
                 displayed.add(thread.peer);
                 Store.Node node = contact(network, thread.peer);
-                LinearLayout summary = threadRow(nodeName(network, thread.peer), snippet(thread.text, 76),
+                LinearLayout summary = threadRow(nodeName(network, thread.peer), snippet(withoutQuote(thread.text), 76),
                         thread.time, node != null && node.favorite, () -> choose(thread.peer, thread.channel),
                         () -> contactDetails(network, thread.peer), network, thread.peer, thread.peer, 0);
                 addContactStatus(summary, node);

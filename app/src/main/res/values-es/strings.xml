@@ -257,6 +257,10 @@
     <string name="msg_cd_suffix_saved">, ya guardado</string>
     <string name="msg_own_radio_self">Esta es tu propia radio</string>
     <string name="msg_everyone_admins_only">Solo el dueño y los administradores del grupo usan @todos</string>
+    <string name="msg_quote_image">Imagen</string>
+    <string name="msg_quote_audio">Audio</string>
+    <string name="msg_quote_location">Ubicación</string>
+    <string name="msg_cd_quote">Respuesta a %1$s: %2$s</string>
     <string name="msg_replying_to">Respondiendo a %1$s\n%2$s</string>
     <string name="msg_footer_channel">Canal %1$s</string>
     <string name="msg_footer_via">vía %1$s</string>

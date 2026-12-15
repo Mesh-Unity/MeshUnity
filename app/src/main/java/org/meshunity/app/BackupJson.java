@@ -45,6 +45,8 @@ final class BackupJson {
         if (key.startsWith("gwreply:") || key.equals("gw-relayed")) return null;
         // The charts' history in Conexões describes this phone's radios over the last day only.
         if (key.startsWith("usage-history:")) return null;
+        // The key of the copy in the shared storage and its state belong to this install.
+        if (key.startsWith("mirror-")) return null;
         if (key.startsWith("asked-") || key.equals("energy-per-radio") || key.equals("permissions-quiet") || key.equals("settings-tab")) return null;
         return SETTINGS;
     }

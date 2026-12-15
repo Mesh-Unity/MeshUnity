@@ -15098,7 +15098,9 @@ public final class MainActivity extends Activity {
         entries.header(getString(R.string.app_data));
         boolean storage = Mirror.canAccess(this);
         long mirrored = prefs.getLong("mirror-saved", 0);
-        entries.row(R.drawable.ic_download, storage ? TEXT : RECORDING, getString(R.string.app_phone_data), !storage ? getString(R.string.app_no_storage_tap)
+        boolean sealedCopy = prefs.contains(Mirror.KEY);
+        entries.row(R.drawable.ic_download, storage && sealedCopy ? TEXT : RECORDING, getString(R.string.app_phone_data), !storage ? getString(R.string.app_no_storage_tap)
+                : !sealedCopy ? getString(R.string.app_copy_off_no_password)
                 : mirrored > 0 ? getString(R.string.app_mirror_auto_at, shortDate(mirrored)) : getString(R.string.app_mirror_auto), true, this::storageScreen);
         entries.row(R.drawable.ic_upload, TEXT, getString(R.string.app_backup), getString(R.string.app_backup_summary), true, this::backupScreen);
         entries.row(R.drawable.ic_download, TEXT, getString(R.string.app_restore_backup), getString(R.string.app_restore_backup_summary), true, this::chooseRestore);
@@ -15422,7 +15424,8 @@ public final class MainActivity extends Activity {
      * still empty; asked when it already holds data. Until this is decided the copy is never overwritten.
      */
     private void checkMirror() {
-        if (prefs.getBoolean(Mirror.DECIDED, false) || !Mirror.canAccess(this)) return;
+        if (!Mirror.canAccess(this)) return;
+        if (prefs.getBoolean(Mirror.DECIDED, false)) { offerMirrorPassword(); return; }
         tasks.execute(() -> {
             Mirror.Info info = Mirror.found(this);
             boolean pristine;
@@ -15435,6 +15438,7 @@ public final class MainActivity extends Activity {
         if (isFinishing() || prefs.getBoolean(Mirror.DECIDED, false)) return;
         if (info == null) {
             prefs.edit().putBoolean(Mirror.DECIDED, true).apply();
+            offerMirrorPassword();
             return;
         }
         String origin = info.versionName.isEmpty() ? getString(R.string.app_copy_of, shortDate(info.time))
@@ -15443,31 +15447,166 @@ public final class MainActivity extends Activity {
             new FitDialog(this).setTitle(getString(R.string.app_newer_data_title))
                     .setMessage(getString(R.string.app_newer_data_message, origin))
                     .setPositiveButton(getString(R.string.action_not_now), null)
-                    .setNegativeButton(getString(R.string.app_discard_copy), (d, i) -> prefs.edit().putBoolean(Mirror.DECIDED, true).apply()).show();
+                    .setNegativeButton(getString(R.string.app_discard_copy), (d, i) -> { prefs.edit().putBoolean(Mirror.DECIDED, true).apply(); offerMirrorPassword(); }).show();
+            return;
+        }
+        if (info.sealed) {
+            askSealedCopy(info, origin, pristine, null);
             return;
         }
         if (pristine) {
-            restoreMirror(origin);
+            restoreMirror(info, origin, null);
             return;
         }
         new FitDialog(this).setTitle(getString(R.string.app_previous_data_title))
                 .setMessage(getString(R.string.app_previous_data_message, origin))
-                .setPositiveButton(getString(R.string.app_restore), (d, i) -> restoreMirror(origin))
+                .setPositiveButton(getString(R.string.app_restore), (d, i) -> restoreMirror(info, origin, null))
                 .setNegativeButton(getString(R.string.app_keep_current), (d, i) -> {
                     prefs.edit().putBoolean(Mirror.DECIDED, true).apply();
-                    if (mesh != null) mesh.saveMirror();
+                    offerMirrorPassword();
                 }).show();
     }
 
+    /**
+     * "Dados anteriores encontrados" for a sealed copy: restoring needs its password. "Agora não" asks again at the
+     * next start; "Descartar" leaves it to be replaced by this install's own copy.
+     */
+    private void askSealedCopy(Mirror.Info info, String origin, boolean pristine, String problem) {
+        if (isFinishing()) return;
+        LinearLayout fields = formFields();
+        fields.addView(label(getString(R.string.app_sealed_copy_message, origin), 14, TEXT, false));
+        if (!pristine) fields.addView(label(getString(R.string.app_sealed_copy_replaces), 13, DIM, false));
+        if (problem != null) fields.addView(label(problem, 13, RECORDING, false));
+        EditText password = passwordField(getString(R.string.app_copy_password));
+        fields.addView(password);
+        AlertDialog dialog = new FitDialog(this).setTitle(getString(R.string.app_previous_data_title)).setView(scroll(fields))
+                .setPositiveButton(getString(R.string.app_restore), null)
+                .setNegativeButton(getString(R.string.action_not_now), null)
+                .setNeutralButton(getString(R.string.app_discard_copy), (d, i) -> {
+                    prefs.edit().putBoolean(Mirror.DECIDED, true).apply();
+                    offerMirrorPassword();
+                }).create();
+        dialog.show();
+        fitDialogButtons(dialog);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            char[] typed = passwordOf(password);
+            if (typed.length == 0) { say(getString(R.string.app_type_password)); return; }
+            dialog.dismiss();
+            restoreMirror(info, origin, typed);
+        });
+    }
+
     /** Stages the copy and restarts the app; MeshApp puts it in place before the database opens. */
-    private void restoreMirror(String origin) {
+    private void restoreMirror(Mirror.Info info, String origin, char[] password) {
         say(getString(R.string.app_restoring, origin));
         tasks.execute(() -> {
             try {
-                Mirror.stage(this);
+                Mirror.stage(this, info, password);
                 runOnUiThread(this::restartApp);
+            } catch (Seal.WrongPassword wrong) {
+                runOnUiThread(() -> askSealedCopy(info, origin, true, wrong.getMessage()));
             } catch (IOException | RuntimeException failed) {
                 runOnUiThread(() -> say(getString(R.string.app_restore_failed, failed.getMessage())));
+            } finally {
+                if (password != null) java.util.Arrays.fill(password, '\0');
+            }
+        });
+    }
+
+    /** Once the copy is decided: asks for its password, unless it already has one or the user said not now. */
+    private void offerMirrorPassword() {
+        if (isFinishing() || prefs.contains(Mirror.KEY) || prefs.getBoolean(Mirror.DECLINED, false) || !Mirror.canAccess(this)) return;
+        askMirrorPassword(false);
+    }
+
+    /** "Proteger a cópia no celular": the key derived from the password seals every later copy. */
+    private void askMirrorPassword(boolean change) {
+        LinearLayout fields = formFields();
+        fields.addView(label(getString(R.string.app_protect_copy_message), 14, TEXT, false));
+        EditText first = passwordField(getString(R.string.app_password_min, Seal.MIN_PASSWORD));
+        EditText second = passwordField(getString(R.string.app_password_repeat));
+        fields.addView(first);
+        fields.addView(second);
+        fields.addView(label(getString(change ? R.string.app_protect_copy_change_note : R.string.app_protect_copy_note), 12, DIM, false));
+        AlertDialog dialog = new FitDialog(this).setTitle(getString(R.string.app_protect_copy_title)).setView(scroll(fields))
+                .setPositiveButton(getString(R.string.app_protect), null)
+                .setNegativeButton(getString(change ? R.string.action_cancel : R.string.action_not_now),
+                        change ? null : (d, i) -> prefs.edit().putBoolean(Mirror.DECLINED, true).apply()).create();
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            char[] password = newPassword(first, second);
+            if (password == null) return;
+            dialog.dismiss();
+            say(getString(R.string.app_protecting_copy));
+            tasks.execute(() -> {
+                try {
+                    Seal.Key key = Seal.newKey(password);
+                    prefs.edit().putString(Mirror.KEY, key.encode()).remove(Mirror.DECLINED).commit();
+                    runOnUiThread(() -> {
+                        if (mesh != null) mesh.saveMirror();
+                        say(getString(R.string.app_copy_protected));
+                        if (!isDestroyed()) drawPage();
+                    });
+                } catch (IOException | RuntimeException failed) {
+                    runOnUiThread(() -> say(failed.getMessage()));
+                } finally {
+                    java.util.Arrays.fill(password, '\0');
+                }
+            });
+        });
+    }
+
+    private EditText passwordField(String hint) {
+        EditText edit = field(hint, "");
+        edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        // Android gives password fields a monospaced font; the hint keeps the app's own.
+        edit.setTypeface(android.graphics.Typeface.DEFAULT);
+        return edit;
+    }
+
+    private static char[] passwordOf(EditText field) {
+        android.text.Editable text = field.getText();
+        char[] value = new char[text.length()];
+        text.getChars(0, value.length, value, 0);
+        return value;
+    }
+
+    /** The new password when both fields agree and it is long enough; otherwise says why and returns null. */
+    private char[] newPassword(EditText first, EditText second) {
+        char[] a = passwordOf(first), b = passwordOf(second);
+        if (a.length < Seal.MIN_PASSWORD) { say(getString(R.string.app_password_short, Seal.MIN_PASSWORD)); return null; }
+        if (!java.util.Arrays.equals(a, b)) { java.util.Arrays.fill(a, '\0'); say(getString(R.string.app_password_mismatch)); return null; }
+        java.util.Arrays.fill(b, '\0');
+        return a;
+    }
+
+    /** Three buttons on one line: their labels shrink (never below 9 sp) instead of stacking or leaving the box. */
+    private void fitDialogButtons(AlertDialog dialog) {
+        Button[] buttons = {dialog.getButton(AlertDialog.BUTTON_NEUTRAL), dialog.getButton(AlertDialog.BUTTON_NEGATIVE), dialog.getButton(AlertDialog.BUTTON_POSITIVE)};
+        View panel = (View) buttons[2].getParent();
+        panel.post(() -> {
+            int room = panel.getWidth() - panel.getPaddingLeft() - panel.getPaddingRight();
+            if (room <= 0) return;
+            float size = buttons[2].getTextSize(), min = 9 * getResources().getDisplayMetrics().scaledDensity;
+            for (; size >= min; size -= 1) {
+                int need = 0;
+                for (Button button : buttons) {
+                    if (button == null || button.getVisibility() != View.VISIBLE) continue;
+                    android.text.TextPaint paint = new android.text.TextPaint(button.getPaint());
+                    paint.setTextSize(size);
+                    String text = button.getText().toString();
+                    if (button.isAllCaps()) text = text.toUpperCase(Locale.getDefault());
+                    need += (int) Math.ceil(paint.measureText(text)) + button.getPaddingLeft() + button.getPaddingRight() + dp(4);
+                }
+                if (need <= room) break;
+            }
+            for (Button button : buttons) {
+                if (button == null) continue;
+                button.setSingleLine(true);
+                button.setMinWidth(0);
+                button.setMinimumWidth(0);
+                button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Math.max(size, min));
             }
         });
     }
@@ -15496,9 +15635,17 @@ public final class MainActivity extends Activity {
         if (restored > 0) box.addView(label(getString(R.string.app_restored_on, shortDate(restored)), 13, DIM, false));
         String error = prefs.getString("mirror-error", "");
         if (!error.isEmpty()) box.addView(label(getString(R.string.app_last_error, error), 13, RECORDING, false));
+        boolean sealedCopy = prefs.contains(Mirror.KEY);
+        box.addView(label(sealedCopy ? "✓  " + getString(R.string.app_copy_sealed) : "✗  " + getString(R.string.app_copy_off_no_password),
+                14, sealedCopy ? TEXT : RECORDING, false));
         box.addView(label(getString(R.string.app_copy_explain), 12, DIM, false));
+        if (access) addOption(box, action(getString(sealedCopy ? R.string.app_change_copy_password : R.string.app_protect_with_password), !sealedCopy, () -> {
+            screen.dialog.dismiss();
+            if (!prefs.getBoolean(Mirror.DECIDED, false)) { checkMirror(); return; }
+            askMirrorPassword(sealedCopy);
+        }));
         if (!access) addOption(box, action(getString(R.string.app_allow_access), true, () -> { screen.dialog.dismiss(); openFilesAccess(); }));
-        else addOption(box, action(getString(R.string.app_copy_now), true, () -> {
+        else if (sealedCopy) addOption(box, action(getString(R.string.app_copy_now), false, () -> {
             if (!prefs.getBoolean(Mirror.DECIDED, false)) { checkMirror(); return; }
             if (mesh != null) mesh.saveMirror();
             say(getString(R.string.app_copy_in_progress));
@@ -15586,6 +15733,9 @@ public final class MainActivity extends Activity {
             R.string.app_backup_contacts_detail, R.string.app_backup_messages_detail,
             R.string.app_backup_groups_detail};
     private java.util.Set<String> backupChoice = new java.util.HashSet<>();
+    /** Password of the backup being exported, until the file is written; key of the sealed backup being restored. */
+    private char[] backupPassword;
+    private Seal.Key restoreKey;
 
     private void backupScreen() {
         Screen screen = screen(getString(R.string.app_backup));
@@ -15604,14 +15754,25 @@ public final class MainActivity extends Activity {
             boxes.add(item);
         }
         box.addView(label(getString(R.string.app_backup_never), 12, DIM, false));
-        addOption(box, action(getString(R.string.map_export), true, () -> {
-            backupChoice = new java.util.HashSet<>();
-            for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked()) backupChoice.add(BACKUP_KEYS[i]);
-            if (backupChoice.isEmpty()) { say(getString(R.string.app_choose_one_category)); return; }
+        LinearLayout lock = section(screen, getString(R.string.app_backup_password, Seal.MIN_PASSWORD));
+        EditText first = passwordField(getString(R.string.app_password));
+        EditText second = passwordField(getString(R.string.app_password_repeat));
+        lock.addView(first);
+        lock.addView(second);
+        lock.addView(label(getString(R.string.app_backup_password_note), 12, DIM, false));
+        addOption(lock, action(getString(R.string.map_export), true, () -> {
+            java.util.Set<String> chosen = new java.util.HashSet<>();
+            for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked()) chosen.add(BACKUP_KEYS[i]);
+            if (chosen.isEmpty()) { say(getString(R.string.app_choose_one_category)); return; }
+            char[] password = newPassword(first, second);
+            if (password == null) return;
+            backupChoice = chosen;
+            if (backupPassword != null) java.util.Arrays.fill(backupPassword, '\0');
+            backupPassword = password;
             screen.dialog.dismiss();
             String day = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
-            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE)
-                    .putExtra(Intent.EXTRA_TITLE, "Mesh-Unity-backup-" + day + ".json"), BACKUP_EXPORT);
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE)
+                    .putExtra(Intent.EXTRA_TITLE, "Mesh-Unity-backup-" + day + ".enc"), BACKUP_EXPORT);
         }));
     }
 
@@ -15624,26 +15785,93 @@ public final class MainActivity extends Activity {
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), BACKUP_IMPORT);
     }
 
+    /** Writes the backup sealed with the password typed in Fazer backup. */
     private void exportBackup(Uri uri) {
         java.util.Set<String> chosen = new java.util.HashSet<>(backupChoice);
+        char[] password = backupPassword;
+        backupPassword = null;
+        if (password == null) { say(getString(R.string.app_type_password)); return; }
+        say(getString(R.string.app_backup_sealing));
         tasks.execute(() -> {
             try (Store database = new Store(getApplicationContext());
                  OutputStream output = getContentResolver().openOutputStream(uri)) {
                 if (output == null) throw new IOException(getString(R.string.app_destination_unavailable));
-                try (JsonWriter json = new JsonWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
+                Seal.Key key = Seal.newKey(password);
+                try (JsonWriter json = new JsonWriter(new OutputStreamWriter(Seal.output(output, key), StandardCharsets.UTF_8))) {
                     BackupJson.export(database, prefs, json, chosen);
                 }
                 runOnUiThread(() -> say(getResources().getQuantityString(R.plurals.app_backup_saved, chosen.size(), chosen.size())));
-            } catch (IOException | RuntimeException e) { runOnUiThread(() -> say(e.getMessage())); }
+            } catch (IOException | RuntimeException e) {
+                runOnUiThread(() -> say(e.getMessage()));
+            } finally {
+                java.util.Arrays.fill(password, '\0');
+            }
+        });
+    }
+
+    /** The backup's contents: opened with the key of a sealed backup, or as is for a plain one (Build 111 or older). */
+    private java.io.InputStream openBackup(Uri uri, Seal.Key key) throws IOException {
+        java.io.InputStream source = getContentResolver().openInputStream(uri);
+        if (source == null) throw new IOException(getString(R.string.app_backup_unavailable));
+        java.io.BufferedInputStream buffered = new java.io.BufferedInputStream(source);
+        try {
+            if (!Seal.sealed(buffered)) return buffered;
+            Seal.Header header = Seal.header(buffered);
+            if (key == null) throw new Seal.WrongPassword();
+            return Seal.input(buffered, header, key);
+        } catch (IOException | RuntimeException failed) {
+            buffered.close();
+            throw failed;
+        }
+    }
+
+    /** Asks the password of a sealed backup, then reads which categories it has. */
+    private void askBackupPassword(Uri uri, Seal.Header header, String problem) {
+        if (isDestroyed()) return;
+        LinearLayout fields = formFields();
+        fields.addView(label(getString(R.string.app_backup_sealed_message), 14, TEXT, false));
+        if (problem != null) fields.addView(label(problem, 13, RECORDING, false));
+        EditText password = passwordField(getString(R.string.app_password));
+        fields.addView(password);
+        AlertDialog dialog = new FitDialog(this).setTitle(getString(R.string.app_restore_from_backup)).setView(scroll(fields))
+                .setPositiveButton(getString(R.string.action_open), null)
+                .setNegativeButton(getString(R.string.action_cancel), null).create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            char[] typed = passwordOf(password);
+            if (typed.length == 0) { say(getString(R.string.app_type_password)); return; }
+            dialog.dismiss();
+            say(getString(R.string.app_backup_opening));
+            tasks.execute(() -> {
+                try {
+                    Seal.Key key = Seal.keyFor(header, typed);
+                    java.util.Set<String> present;
+                    try (java.io.InputStream source = openBackup(uri, key)) { present = BackupJson.sections(source); }
+                    runOnUiThread(() -> { if (!isDestroyed()) { restoreKey = key; pickRestore(uri, present); } });
+                } catch (Seal.WrongPassword wrong) {
+                    runOnUiThread(() -> askBackupPassword(uri, header, wrong.getMessage()));
+                } catch (IOException | RuntimeException e) {
+                    runOnUiThread(() -> { if (!isDestroyed()) say(e.getMessage()); });
+                } finally {
+                    java.util.Arrays.fill(typed, '\0');
+                }
+            });
         });
     }
 
     /** Reads which categories a backup has, then lets the user pick what to restore. */
     private void restoreBackup(Uri uri) {
+        restoreKey = null;
         tasks.execute(() -> {
             try (java.io.InputStream source = getContentResolver().openInputStream(uri)) {
                 if (source == null) throw new IOException(getString(R.string.app_backup_unavailable));
-                java.util.Set<String> present = BackupJson.sections(source);
+                java.io.BufferedInputStream buffered = new java.io.BufferedInputStream(source);
+                if (Seal.sealed(buffered)) {
+                    Seal.Header header = Seal.header(buffered);
+                    runOnUiThread(() -> askBackupPassword(uri, header, null));
+                    return;
+                }
+                java.util.Set<String> present = BackupJson.sections(buffered);
                 runOnUiThread(() -> { if (!isDestroyed()) pickRestore(uri, present); });
             } catch (IOException | RuntimeException e) {
                 runOnUiThread(() -> { if (!isDestroyed()) say(e.getMessage()); });
@@ -15669,10 +15897,10 @@ public final class MainActivity extends Activity {
 
     private void runRestore(Uri uri, java.util.Set<String> wanted) {
         String theme = prefs.getString("theme", "dark");
+        Seal.Key key = restoreKey;
         tasks.execute(() -> {
             try (Store database = new Store(getApplicationContext());
-                 java.io.InputStream source = getContentResolver().openInputStream(uri)) {
-                if (source == null) throw new IOException(getString(R.string.app_backup_unavailable));
+                 java.io.InputStream source = openBackup(uri, key)) {
                 java.util.Map<String, Integer> counts = BackupJson.restore(database, prefs, source, wanted);
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;

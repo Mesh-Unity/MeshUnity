@@ -18,6 +18,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -30,10 +31,15 @@ import java.util.TreeMap;
  * so it survives uninstalling. Holds the database, every preference (paired radios included) and the installed
  * voice codec packages. A fresh install that finds the copy restores it: the files are staged, the process
  * restarts, and {@link MeshApp} moves them in place before anything opens the database.
+ *
+ * <p>From format 2 the database and the preferences are sealed with a password the user chose ({@link Seal}); the
+ * derived key stays in the app's private preferences, so the password is asked only to restore. Without a key the
+ * copy is not written. Format 1 copies (plain, up to Build 111) can still be restored.
  */
 final class Mirror {
-    static final int FORMAT = 1;
-    static final String DECIDED = "mirror-decided";
+    static final int FORMAT = 2;
+    static final String DECIDED = "mirror-decided", KEY = "mirror-key", DECLINED = "mirror-declined";
+    private static final String SEALED = ".enc";
     private static final String DATABASE = "mesh-unity.db", PREFS = "mesh-unity";
     private static final String[] CODECS = {"lyra.zip"};
 
@@ -42,8 +48,10 @@ final class Mirror {
         final long time;
         final int schema, versionCode;
         final String versionName;
+        final boolean sealed;
 
-        Info(long time, int schema, int versionCode, String versionName) {
+        Info(long time, int schema, int versionCode, String versionName, boolean sealed) {
+            this.sealed = sealed;
             this.time = time;
             this.schema = schema;
             this.versionCode = versionCode;
@@ -65,11 +73,24 @@ final class Mirror {
         return context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** The key that seals the copy, or null while the user has not chosen a password. */
+    static Seal.Key key(SharedPreferences prefs) { return Seal.Key.decode(prefs.getString(KEY, null)); }
+
+    /** True when the copy is kept: decided after install, sealed with a password and the storage reachable. */
+    static boolean active(Context context, SharedPreferences prefs) {
+        return prefs.getBoolean(DECIDED, false) && prefs.contains(KEY) && canAccess(context);
+    }
+
+    /** True when the shared storage still holds an unsealed copy (made by Build 111 or older). */
+    static boolean plainLeft(Context context) {
+        return canAccess(context) && (new File(data(), DATABASE).isFile() || new File(data(), "preferencias.json").isFile());
+    }
+
     /** The copy in the shared storage, or null when there is none or it cannot be read. */
     static Info found(Context context) {
         if (!canAccess(context)) return null;
         File info = new File(data(), "info.json");
-        if (!info.isFile() || !new File(data(), DATABASE).isFile()) return null;
+        if (!info.isFile()) return null;
         long time = 0;
         int schema = -1, versionCode = 0, format = -1;
         String versionName = "";
@@ -89,7 +110,9 @@ final class Mirror {
         } catch (IOException | RuntimeException unreadable) {
             return null;
         }
-        return format == FORMAT && schema > 0 ? new Info(time, schema, versionCode, versionName) : null;
+        boolean sealed = format == 2 && new File(data(), DATABASE + SEALED).isFile() && new File(data(), "preferencias.json" + SEALED).isFile();
+        boolean plain = format == 1 && new File(data(), DATABASE).isFile();
+        return (sealed || plain) && schema > 0 ? new Info(time, schema, versionCode, versionName, sealed) : null;
     }
 
     /** True while this install holds nothing worth keeping: no messages, contacts, nodes or groups. */
@@ -104,11 +127,14 @@ final class Mirror {
     }
 
     /**
-     * Writes the copy. The database is copied while a write transaction holds every other writer back, so the
-     * main file and its write-ahead log are consistent with each other. Each file goes to a temporary name first.
+     * Writes the sealed copy. The database is read while a write transaction holds every other writer back, so the
+     * main file and its write-ahead log are consistent with each other. Each file goes to a temporary name first;
+     * once the sealed files are in place, an unsealed copy left by an older version is deleted.
      */
     static synchronized void save(Context context, Store store, SharedPreferences prefs) throws IOException {
         if (!canAccess(context)) throw new IOException(Text.get(R.string.link_mirror_no_access));
+        Seal.Key key = key(prefs);
+        if (key == null) throw new IOException(Text.get(R.string.app_copy_needs_password));
         File folder = data();
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException(Text.get(R.string.link_mirror_create_failed, folder));
         File source = context.getDatabasePath(DATABASE);
@@ -116,17 +142,17 @@ final class Mirror {
         SQLiteDatabase db = store.getWritableDatabase();
         try (Cursor c = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null)) { c.moveToFirst(); }
         catch (RuntimeException notWal) { /* rollback journal: the main file is complete */ }
-        File copy = new File(folder, DATABASE + ".tmp"), walCopy = new File(folder, DATABASE + "-wal.tmp");
+        File copy = new File(folder, DATABASE + SEALED + ".tmp"), walCopy = new File(folder, DATABASE + "-wal" + SEALED + ".tmp");
         db.beginTransaction();
         try {
-            Files.copy(source.toPath(), copy.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            if (wal.isFile() && wal.length() > 0) Files.copy(wal.toPath(), walCopy.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            sealFile(source, copy, key);
+            if (wal.isFile() && wal.length() > 0) sealFile(wal, walCopy, key);
             else walCopy.delete();
         } finally {
             db.endTransaction();
         }
-        File prefsCopy = new File(folder, "preferencias.json.tmp");
-        try (JsonWriter json = new JsonWriter(new OutputStreamWriter(Files.newOutputStream(prefsCopy.toPath()), StandardCharsets.UTF_8))) {
+        File prefsCopy = new File(folder, "preferencias.json" + SEALED + ".tmp");
+        try (JsonWriter json = new JsonWriter(new OutputStreamWriter(Seal.output(Files.newOutputStream(prefsCopy.toPath()), key), StandardCharsets.UTF_8))) {
             json.setIndent(" ");
             writePreferences(prefs, json);
         }
@@ -135,15 +161,35 @@ final class Mirror {
             json.beginObject().name("format").value(FORMAT).name("app").value("Mesh Unity")
                     .name("time").value(System.currentTimeMillis()).name("schema").value(db.getVersion())
                     .name("versionCode").value(BuildInfo.code(context)).name("versionName").value(BuildInfo.name(context))
-                    .endObject();
+                    .name("sealed").value(true).endObject();
         }
-        move(copy, new File(folder, DATABASE));
-        File walTarget = new File(folder, DATABASE + "-wal");
+        move(copy, new File(folder, DATABASE + SEALED));
+        File walTarget = new File(folder, DATABASE + "-wal" + SEALED);
         if (walCopy.isFile()) move(walCopy, walTarget);
         else walTarget.delete();
-        move(prefsCopy, new File(folder, "preferencias.json"));
+        move(prefsCopy, new File(folder, "preferencias.json" + SEALED));
         move(infoCopy, new File(folder, "info.json"));
+        for (String plain : new String[]{DATABASE, DATABASE + "-wal", "preferencias.json"}) new File(folder, plain).delete();
         saveCodecs(context);
+    }
+
+    private static void sealFile(File from, File to, Seal.Key key) throws IOException {
+        try (InputStream in = new FileInputStream(from); OutputStream out = Seal.output(Files.newOutputStream(to.toPath()), key)) {
+            byte[] buffer = new byte[64 * 1024];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+        }
+    }
+
+    /** Opens a sealed file of the copy, deriving the key from the password unless {@code known} already fits. */
+    private static Seal.Key openFile(File from, File to, Seal.Key known, char[] password) throws IOException {
+        try (InputStream raw = new java.io.BufferedInputStream(new FileInputStream(from))) {
+            Seal.Header header = Seal.header(raw);
+            Seal.Key key = header.matches(known) ? known : Seal.keyFor(header, password);
+            try (InputStream in = Seal.input(raw, header, key)) {
+                Files.copy(in, to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            return key;
+        }
     }
 
     /** Copies installed codec packages that the shared copy does not have yet (or has in another version). */
@@ -179,11 +225,28 @@ final class Mirror {
 
     private static File staging(Context context) { return new File(context.getFilesDir(), "restore"); }
 
-    /** Stages the shared copy for {@link #applyStaged}, which runs at the next process start. */
-    static void stage(Context context) throws IOException {
+    /**
+     * Stages the shared copy for {@link #applyStaged}, which runs at the next process start. A sealed copy is
+     * opened with {@code password} (a wrong one throws {@link Seal.WrongPassword} and stages nothing).
+     */
+    static void stage(Context context, Info info, char[] password) throws IOException {
         File from = data(), to = staging(context);
         deleteTree(to);
         if (!to.mkdirs()) throw new IOException(Text.get(R.string.link_mirror_restore_failed));
+        if (info.sealed) {
+            try {
+                Seal.Key key = openFile(new File(from, "preferencias.json" + SEALED), new File(to, "preferencias.json"), null, password);
+                openFile(new File(from, DATABASE + SEALED), new File(to, DATABASE), key, password);
+                File wal = new File(from, DATABASE + "-wal" + SEALED);
+                if (wal.isFile()) openFile(wal, new File(to, DATABASE + "-wal"), key, password);
+                Files.write(new File(to, "key").toPath(), key.encode().getBytes(StandardCharsets.US_ASCII));
+            } catch (IOException | RuntimeException failed) {
+                deleteTree(to);
+                throw failed;
+            }
+            if (!new File(to, "ready").createNewFile()) throw new IOException(Text.get(R.string.link_mirror_restore_failed));
+            return;
+        }
         Files.copy(new File(from, DATABASE).toPath(), new File(to, DATABASE).toPath());
         File wal = new File(from, DATABASE + "-wal");
         if (wal.isFile()) Files.copy(wal.toPath(), new File(to, DATABASE + "-wal").toPath());
@@ -211,6 +274,8 @@ final class Mirror {
             SharedPreferences.Editor edit = prefs.edit().clear();
             File saved = new File(staged, "preferencias.json");
             if (saved.isFile()) try (InputStream in = new FileInputStream(saved)) { readPreferences(in, edit); }
+            File key = new File(staged, "key");
+            if (key.isFile()) edit.putString(KEY, new String(Files.readAllBytes(key.toPath()), StandardCharsets.US_ASCII));
             edit.putBoolean(DECIDED, true).putLong("mirror-restored", System.currentTimeMillis()).commit();
             return true;
         } catch (IOException | RuntimeException failed) {

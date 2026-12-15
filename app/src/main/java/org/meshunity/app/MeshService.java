@@ -146,7 +146,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     private void mirrorTick() {
         if (closed) return;
         handler.postDelayed(mirrorTick, 20_000);
-        if (!prefs.getBoolean(Mirror.DECIDED, false) || !Mirror.canAccess(this)) return;
+        if (!Mirror.active(this, prefs)) return;
         String now = mirrorSignature();
         if (now.equals(mirrorSaved)) return;
         if (!now.equals(mirrorPending)) {
@@ -159,7 +159,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
 
     /** Refreshes the copy now when anything changed since the last one (app going to the background, closing). */
     void saveMirror() {
-        if (closed || !prefs.getBoolean(Mirror.DECIDED, false) || !Mirror.canAccess(this)) return;
+        if (closed || !Mirror.active(this, prefs)) return;
         String signature = mirrorSignature();
         if (signature.equals(mirrorSaved)) return;
         mirrorSaved = signature;
@@ -220,7 +220,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         saveUsage();
         handler.removeCallbacksAndMessages(null);
         prefs.unregisterOnSharedPreferenceChangeListener(prefsWatcher);
-        if (prefs.getBoolean(Mirror.DECIDED, false) && Mirror.canAccess(this) && !mirrorSignature().equals(mirrorSaved)) {
+        if (Mirror.active(this, prefs) && !mirrorSignature().equals(mirrorSaved)) {
             mirrorWriter.execute(() -> {
                 try { Mirror.save(this, store, prefs); } catch (IOException | RuntimeException ignored) { }
             });

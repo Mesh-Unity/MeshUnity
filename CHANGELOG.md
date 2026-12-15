@@ -2,6 +2,16 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 112
+
+- **Backup com senha:** o arquivo exportado em Fazer backup passa a ser cifrado com uma senha escolhida na hora (mínimo de 8 caracteres). Sem a senha, o arquivo não abre.
+  - A cifra é AES-256-GCM, com a chave derivada da senha por PBKDF2-SHA256. Um arquivo alterado ou cortado é recusado.
+  - Backups antigos, sem senha, continuam sendo restaurados normalmente.
+- **Cópia no celular protegida:** a cópia automática em MeshUnity/dados (conversas, grupos, rádios e ajustes) passa a ser cifrada.
+  - A senha é criada uma única vez e só é pedida para restaurar depois de reinstalar o app.
+  - Sem senha, a cópia fica desligada. A cópia antiga, sem proteção, é apagada assim que a primeira cópia cifrada fica pronta.
+  - Os codecs de voz continuam sem cifra, porque não contêm dados pessoais.
+
 ## Build 111
 
 - **Assinatura própria do projeto:** o APK passa a ser assinado com a chave do Mesh Unity, e não mais com uma chave de depuração. Ninguém consegue publicar um APK falso que se instale por cima do app.

@@ -26,8 +26,50 @@ final class ProtocolTest {
         airtimeAndConformance();
         bridgeAcrossNetworks();
         usageHistory();
+        sealedFiles();
         HostSessionTest.run();
-        System.out.println("17 suites OK: contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, network bridge, usage history, message paths and telemetry");
+        System.out.println("18 suites OK: contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, network bridge, usage history, password-sealed files, message paths and telemetry");
+    }
+
+    /** Backups and the phone copy sealed with a password: round trip, wrong password, tampering and cut files. */
+    private static void sealedFiles() throws IOException {
+        char[] password = "senha-de-teste".toCharArray();
+        Seal.Key key = Seal.derive(password, new byte[16], 10_000);
+        for (int size : new int[]{0, 1, 65_535, 65_536, 65_537, 200_000}) {
+            byte[] data = new byte[size];
+            new java.util.Random(size).nextBytes(data);
+            byte[] sealed = Seal.seal(data, key);
+            check(!Arrays.equals(Arrays.copyOfRange(sealed, Math.min(36, sealed.length), sealed.length), data) || size == 0, "sealed bytes differ from the data");
+            java.io.InputStream raw = new java.io.BufferedInputStream(new java.io.ByteArrayInputStream(sealed));
+            check(Seal.sealed(raw), "sealed file recognized");
+            Seal.Header header = Seal.header(raw);
+            Seal.Key again = Seal.keyFor(header, password);
+            check(Arrays.equals(again.secret.getEncoded(), key.secret.getEncoded()), "key derived again from the header");
+            check(Arrays.equals(Seal.input(raw, header, again).readAllBytes(), data), "round trip of " + size + " bytes");
+        }
+        byte[] sealed = Seal.seal(new byte[100_000], key);
+        java.io.ByteArrayInputStream raw = new java.io.ByteArrayInputStream(sealed);
+        Seal.Header header = Seal.header(raw);
+        try { Seal.input(raw, header, Seal.keyFor(header, "outra-senha".toCharArray())); check(false, "wrong password refused"); }
+        catch (Seal.WrongPassword expected) { }
+        byte[] changed = sealed.clone();
+        changed[changed.length - 5] ^= 1;
+        check(fails(changed, password), "changed last chunk refused");
+        check(fails(Arrays.copyOf(sealed, sealed.length - 30), password), "cut file refused");
+        check(fails(Arrays.copyOf(sealed, 36 + 5 + 65_536 + 16), password), "file without its last chunk refused");
+        check(!Seal.sealed(new java.io.BufferedInputStream(new java.io.ByteArrayInputStream("{\"format\":2}".getBytes()))), "plain backup still recognized");
+        check(Seal.Key.decode(key.encode()) != null && Arrays.equals(Seal.Key.decode(key.encode()).secret.getEncoded(), key.secret.getEncoded()), "saved key read back");
+    }
+
+    private static boolean fails(byte[] sealed, char[] password) {
+        try {
+            java.io.ByteArrayInputStream raw = new java.io.ByteArrayInputStream(sealed);
+            Seal.Header header = Seal.header(raw);
+            Seal.input(raw, header, Seal.keyFor(header, password)).readAllBytes();
+            return false;
+        } catch (IOException expected) {
+            return true;
+        }
     }
 
     /** Charge samples and packets per hour for the charts in Conexões, and their saved form. */

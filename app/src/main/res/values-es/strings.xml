@@ -2888,4 +2888,5 @@
     <string name="app_backup_sealing">Cifrando la copia de seguridad…</string>
     <string name="app_backup_sealed_message">Esta copia de seguridad está protegida con contraseña.</string>
     <string name="app_backup_opening">Abriendo la copia de seguridad…</string>
+    <string name="conv_public_channel">Canal público: cualquiera con una radio %1$s puede leer estos mensajes.</string>
 </resources>

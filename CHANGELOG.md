@@ -2,6 +2,11 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 113
+
+- **Aviso de canal público:** ao abrir um grupo cujo canal usa uma chave que qualquer um conhece, aparece um aviso discreto acima das mensagens. Vale para a chave padrão do Meshtastic (ou canal sem chave), o canal Public do MeshCore e os canais com hashtag do MeshCore. O × esconde o aviso daquele canal. Grupos fechados do Mesh Unity, que têm cifra própria, não mostram o aviso.
+- **X25519 em tempo constante:** a conta que cria a chave das mensagens privadas entre apps Mesh Unity pelo canal #meshunity passa a levar sempre o mesmo tempo, sem depender dos bits da chave privada. O resultado é o mesmo de antes, então a compatibilidade com o MeshCore e com versões anteriores continua igual.
+
 ## Build 112
 
 - **Backup com senha:** o arquivo exportado em Fazer backup passa a ser cifrado com uma senha escolhida na hora (mínimo de 8 caracteres). Sem a senha, o arquivo não abre.

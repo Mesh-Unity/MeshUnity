@@ -2891,4 +2891,5 @@
     <string name="app_backup_sealing">Encrypting the backup…</string>
     <string name="app_backup_sealed_message">This backup is protected by a password.</string>
     <string name="app_backup_opening">Opening the backup…</string>
+    <string name="conv_public_channel">Public channel: anyone with a %1$s radio can read these messages.</string>
 </resources>

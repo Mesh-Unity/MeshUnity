@@ -133,7 +133,6 @@ final class OpenDirect {
     // ---- Curve25519 (RFC 7748), enough for one key agreement per message --------------------------------------
 
     private static final BigInteger P = BigInteger.ONE.shiftLeft(255).subtract(BigInteger.valueOf(19));
-    private static final BigInteger A24 = BigInteger.valueOf(121665);
 
     /** Ed25519 public key (y, little-endian) to the Montgomery u coordinate: u = (1 + y) / (1 - y). */
     static BigInteger montgomery(byte[] edPublic) {
@@ -145,32 +144,128 @@ final class OpenDirect {
         return BigInteger.ONE.add(value).multiply(denominator.modInverse(P)).mod(P);
     }
 
-    static byte[] x25519(byte[] scalar, BigInteger u) {
-        byte[] k = scalar.clone();
-        k[0] &= (byte) 248;
-        k[31] &= 127;
-        k[31] |= 64;
-        BigInteger x1 = u, x2 = BigInteger.ONE, z2 = BigInteger.ZERO, x3 = u, z3 = BigInteger.ONE;
-        int swap = 0;
-        for (int t = 254; t >= 0; t--) {
-            int bit = (k[t >>> 3] >>> (t & 7)) & 1;
-            swap ^= bit;
-            if (swap == 1) { BigInteger a = x2; x2 = x3; x3 = a; a = z2; z2 = z3; z3 = a; }
-            swap = bit;
-            BigInteger a = x2.add(z2).mod(P), aa = a.multiply(a).mod(P);
-            BigInteger b = x2.subtract(z2).mod(P), bb = b.multiply(b).mod(P);
-            BigInteger e = aa.subtract(bb).mod(P);
-            BigInteger c = x3.add(z3).mod(P), d = x3.subtract(z3).mod(P);
-            BigInteger da = d.multiply(a).mod(P), cb = c.multiply(b).mod(P);
-            x3 = da.add(cb).pow(2).mod(P);
-            z3 = x1.multiply(da.subtract(cb).pow(2)).mod(P);
-            x2 = aa.multiply(bb).mod(P);
-            z2 = e.multiply(aa.add(A24.multiply(e))).mod(P);
+    /** X25519 with the peer's u coordinate (public, from {@link #montgomery}); see {@link #x25519(byte[], byte[])}. */
+    static byte[] x25519(byte[] scalar, BigInteger u) { return x25519(scalar, toLittleEndian(u)); }
+
+    /**
+     * X25519 (RFC 7748) in constant time: the Montgomery ladder runs on 16 limbs of 16 bits, with masked swaps and
+     * no branch or table lookup that depends on the private scalar (after TweetNaCl's crypto_scalarmult). The result
+     * is bit for bit the one of the straightforward formula, so the shared key MeshCore and other Mesh Unity versions
+     * derive stays the same; only the time no longer follows the key's bits.
+     */
+    static byte[] x25519(byte[] scalar, byte[] u) {
+        byte[] z = Arrays.copyOf(scalar, 32);
+        z[31] = (byte) ((z[31] & 127) | 64);
+        z[0] &= (byte) 248;
+        long[] x = new long[16], a = new long[16], b = new long[16], c = new long[16], d = new long[16], e = new long[16], f = new long[16];
+        unpack(x, u);
+        System.arraycopy(x, 0, b, 0, 16);
+        a[0] = 1;
+        d[0] = 1;
+        for (int i = 254; i >= 0; i--) {
+            int r = ((z[i >>> 3] & 0xff) >>> (i & 7)) & 1;
+            swap(a, b, r);
+            swap(c, d, r);
+            add(e, a, c);
+            sub(a, a, c);
+            add(c, b, d);
+            sub(b, b, d);
+            mul(d, e, e);
+            mul(f, a, a);
+            mul(a, c, a);
+            mul(c, b, e);
+            add(e, a, c);
+            sub(a, a, c);
+            mul(b, a, a);
+            sub(c, d, f);
+            mul(a, c, A24_LIMBS);
+            add(a, a, d);
+            mul(c, c, a);
+            mul(a, d, f);
+            mul(d, b, x);
+            mul(b, e, e);
+            swap(a, b, r);
+            swap(c, d, r);
         }
-        if (swap == 1) { x2 = x3; z2 = z3; }
-        BigInteger result = x2.multiply(z2.modPow(P.subtract(BigInteger.valueOf(2)), P)).mod(P);
-        Arrays.fill(k, (byte) 0);
-        return toLittleEndian(result);
+        invert(c, c);
+        mul(a, a, c);
+        byte[] out = new byte[32];
+        pack(out, a);
+        Arrays.fill(z, (byte) 0);
+        for (long[] limbs : new long[][]{a, b, c, d, e, f, x}) Arrays.fill(limbs, 0);
+        return out;
+    }
+
+    private static final long[] A24_LIMBS = {0xDB41, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+
+    private static void carry(long[] o) {
+        for (int i = 0; i < 16; i++) {
+            o[i] += 1L << 16;
+            long c = o[i] >> 16;
+            if (i < 15) o[i + 1] += c - 1;
+            else o[0] += 38 * (c - 1);
+            o[i] -= c << 16;
+        }
+    }
+
+    /** Swaps p and q when bit is 1, with the same operations either way. */
+    private static void swap(long[] p, long[] q, int bit) {
+        long mask = ~((long) bit - 1);
+        for (int i = 0; i < 16; i++) {
+            long t = mask & (p[i] ^ q[i]);
+            p[i] ^= t;
+            q[i] ^= t;
+        }
+    }
+
+    private static void pack(byte[] o, long[] n) {
+        long[] m = new long[16], t = n.clone();
+        carry(t);
+        carry(t);
+        carry(t);
+        for (int j = 0; j < 2; j++) {
+            m[0] = t[0] - 0xffed;
+            for (int i = 1; i < 15; i++) {
+                m[i] = t[i] - 0xffff - ((m[i - 1] >> 16) & 1);
+                m[i - 1] &= 0xffff;
+            }
+            m[15] = t[15] - 0x7fff - ((m[14] >> 16) & 1);
+            int borrow = (int) ((m[15] >> 16) & 1);
+            m[14] &= 0xffff;
+            swap(t, m, 1 - borrow);
+        }
+        for (int i = 0; i < 16; i++) {
+            o[2 * i] = (byte) t[i];
+            o[2 * i + 1] = (byte) (t[i] >> 8);
+        }
+    }
+
+    private static void unpack(long[] o, byte[] n) {
+        for (int i = 0; i < 16; i++) o[i] = (n[2 * i] & 0xff) + ((long) (n[2 * i + 1] & 0xff) << 8);
+        o[15] &= 0x7fff;
+    }
+
+    private static void add(long[] o, long[] a, long[] b) { for (int i = 0; i < 16; i++) o[i] = a[i] + b[i]; }
+
+    private static void sub(long[] o, long[] a, long[] b) { for (int i = 0; i < 16; i++) o[i] = a[i] - b[i]; }
+
+    private static void mul(long[] o, long[] a, long[] b) {
+        long[] t = new long[31];
+        for (int i = 0; i < 16; i++) for (int j = 0; j < 16; j++) t[i + j] += a[i] * b[j];
+        for (int i = 0; i < 15; i++) t[i] += 38 * t[i + 16];
+        System.arraycopy(t, 0, o, 0, 16);
+        carry(o);
+        carry(o);
+    }
+
+    /** o = i^(p-2): a fixed chain of squarings and products. */
+    private static void invert(long[] o, long[] i) {
+        long[] c = i.clone();
+        for (int a = 253; a >= 0; a--) {
+            mul(c, c, c);
+            if (a != 2 && a != 4) mul(c, c, i);
+        }
+        System.arraycopy(c, 0, o, 0, 16);
     }
 
     private static BigInteger littleEndian(byte[] bytes) {

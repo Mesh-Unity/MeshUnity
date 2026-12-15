@@ -27,8 +27,9 @@ final class ProtocolTest {
         bridgeAcrossNetworks();
         usageHistory();
         sealedFiles();
+        keyAgreementAndPublicChannels();
         HostSessionTest.run();
-        System.out.println("18 suites OK: contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, network bridge, usage history, password-sealed files, message paths and telemetry");
+        System.out.println("19 suites OK: contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, network bridge, usage history, password-sealed files, constant-time X25519 and public channels, message paths and telemetry");
     }
 
     /** Backups and the phone copy sealed with a password: round trip, wrong password, tampering and cut files. */
@@ -59,6 +60,77 @@ final class ProtocolTest {
         check(fails(Arrays.copyOf(sealed, 36 + 5 + 65_536 + 16), password), "file without its last chunk refused");
         check(!Seal.sealed(new java.io.BufferedInputStream(new java.io.ByteArrayInputStream("{\"format\":2}".getBytes()))), "plain backup still recognized");
         check(Seal.Key.decode(key.encode()) != null && Arrays.equals(Seal.Key.decode(key.encode()).secret.getEncoded(), key.secret.getEncoded()), "saved key read back");
+    }
+
+    /** Constant-time X25519 against RFC 7748 and the earlier BigInteger ladder; channels with keys anyone knows. */
+    private static void keyAgreementAndPublicChannels() {
+        check(Arrays.equals(OpenDirect.x25519(Wire.fromHex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4"),
+                Wire.fromHex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c")),
+                Wire.fromHex("c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552")), "RFC 7748 vector 1");
+        check(Arrays.equals(OpenDirect.x25519(Wire.fromHex("4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d"),
+                Wire.fromHex("e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493")),
+                Wire.fromHex("95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957")), "RFC 7748 vector 2");
+        byte[] nine = new byte[32];
+        nine[0] = 9;
+        check(Arrays.equals(OpenDirect.x25519(Wire.fromHex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"), nine),
+                Wire.fromHex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")), "RFC 7748 public key from the base point");
+        java.util.Random random = new java.util.Random(7748);
+        java.math.BigInteger p = java.math.BigInteger.ONE.shiftLeft(255).subtract(java.math.BigInteger.valueOf(19));
+        for (int n = 0; n < 2000; n++) {
+            byte[] scalar = new byte[32], u = new byte[32];
+            random.nextBytes(scalar);
+            random.nextBytes(u);
+            java.math.BigInteger value = littleEndian(u).mod(p);
+            check(Arrays.equals(OpenDirect.x25519(scalar, value), referenceX25519(scalar, value)), "same key as the earlier ladder (" + n + ")");
+        }
+        check(PublicChannel.meshtastic(new byte[]{1}), "Meshtastic AQ== is public");
+        check(PublicChannel.meshtastic(new byte[0]), "Meshtastic without key is public");
+        check(PublicChannel.meshtastic(Wire.fromHex("d4f1bb3a20290759f0bcffabcf4e6901")), "Meshtastic default key written out is public");
+        check(PublicChannel.meshtastic(Wire.fromHex("d4f1bb3a20290759f0bcffabcf4e6905")), "Meshtastic simple key 5 is public");
+        check(!PublicChannel.meshtastic(Wire.fromHex("00112233445566778899aabbccddeeff")), "Meshtastic own key is private");
+        check(!PublicChannel.meshtastic(new byte[32]), "Meshtastic 256-bit key is private");
+        check(PublicChannel.meshcore("Public", Wire.fromHex("8b3387e9c5cdea6ac9e5edbaa115cd72")), "MeshCore Public is public");
+        check(PublicChannel.meshcore(OpenDirect.CHANNEL, OpenDirect.channelSecret()), "MeshCore hashtag channel is public");
+        check(!PublicChannel.meshcore("#grupo", Wire.fromHex("00112233445566778899aabbccddeeff")), "MeshCore hashtag name with own key is private");
+        check(!PublicChannel.meshcore("Familia", Wire.fromHex("00112233445566778899aabbccddeeff")), "MeshCore own key is private");
+    }
+
+    private static java.math.BigInteger littleEndian(byte[] bytes) {
+        byte[] big = new byte[bytes.length + 1];
+        for (int i = 0; i < bytes.length; i++) big[bytes.length - i] = bytes[i];
+        return new java.math.BigInteger(big);
+    }
+
+    /** The BigInteger ladder used up to Build 112, kept here as the reference. */
+    private static byte[] referenceX25519(byte[] scalar, java.math.BigInteger u) {
+        java.math.BigInteger p = java.math.BigInteger.ONE.shiftLeft(255).subtract(java.math.BigInteger.valueOf(19));
+        java.math.BigInteger a24 = java.math.BigInteger.valueOf(121665);
+        byte[] k = scalar.clone();
+        k[0] &= (byte) 248;
+        k[31] &= 127;
+        k[31] |= 64;
+        java.math.BigInteger x1 = u, x2 = java.math.BigInteger.ONE, z2 = java.math.BigInteger.ZERO, x3 = u, z3 = java.math.BigInteger.ONE;
+        int swap = 0;
+        for (int t = 254; t >= 0; t--) {
+            int bit = (k[t >>> 3] >>> (t & 7)) & 1;
+            swap ^= bit;
+            if (swap == 1) { java.math.BigInteger a = x2; x2 = x3; x3 = a; a = z2; z2 = z3; z3 = a; }
+            swap = bit;
+            java.math.BigInteger a = x2.add(z2).mod(p), aa = a.multiply(a).mod(p);
+            java.math.BigInteger b = x2.subtract(z2).mod(p), bb = b.multiply(b).mod(p);
+            java.math.BigInteger e = aa.subtract(bb).mod(p);
+            java.math.BigInteger c = x3.add(z3).mod(p), d = x3.subtract(z3).mod(p);
+            java.math.BigInteger da = d.multiply(a).mod(p), cb = c.multiply(b).mod(p);
+            x3 = da.add(cb).pow(2).mod(p);
+            z3 = x1.multiply(da.subtract(cb).pow(2)).mod(p);
+            x2 = aa.multiply(bb).mod(p);
+            z2 = e.multiply(aa.add(a24.multiply(e))).mod(p);
+        }
+        if (swap == 1) { x2 = x3; z2 = z3; }
+        java.math.BigInteger result = x2.multiply(z2.modPow(p.subtract(java.math.BigInteger.valueOf(2)), p)).mod(p);
+        byte[] big = result.toByteArray(), out = new byte[32];
+        for (int i = 0; i < 32 && i < big.length; i++) out[i] = big[big.length - 1 - i];
+        return out;
     }
 
     private static boolean fails(byte[] sealed, char[] password) {

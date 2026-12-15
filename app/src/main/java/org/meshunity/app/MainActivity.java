@@ -4983,7 +4983,7 @@ public final class MainActivity extends Activity {
     private void renderPeerStatus() {
         if (peerStatus == null) return;
         if (BROADCAST.equals(peer)) {
-            if (platformBanner != null) platformBanner.setVisibility(View.GONE);
+            renderPublicBanner();
             peerStatus.setText(groupStatus(network, channel));
             peerStatus.setTextColor(DIM);
             String members = groupPresence(network, channel);
@@ -6144,6 +6144,52 @@ public final class MainActivity extends Activity {
             renderPlatformBanner();
         });
         platformBanner.addView(close, new LinearLayout.LayoutParams(dp(30), dp(30)));
+    }
+
+    /**
+     * Above an open group whose channel key anyone can know (Meshtastic default key or no key, MeshCore Public or
+     * hashtag channel): every radio of that network reads it. Closed groups add their own encryption and get no
+     * notice. The × hides it for that channel.
+     */
+    private void renderPublicBanner() {
+        if (platformBanner == null) return;
+        String hiddenKey = "public-banner-hidden:" + network.name() + ":" + channel;
+        MeshService.Group group = mesh == null ? null : mesh.group(network, channel);
+        boolean show = publicChannel(network, channel) && (group == null || !group.closed()) && !prefs.getBoolean(hiddenKey, false);
+        String signature = show ? "public:" + network.name() + channel : "";
+        if (signature.equals(platformBanner.getTag())) return;
+        platformBanner.setTag(signature);
+        platformBanner.removeAllViews();
+        platformBanner.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        platformBanner.setGravity(Gravity.CENTER_VERTICAL);
+        platformBanner.setPadding(dp(10), dp(5), dp(4), dp(5));
+        platformBanner.setBackground(shape(PANEL, LINE, 12));
+        TextView note = label("⚠  " + getString(R.string.conv_public_channel, network.title), 11, DIM, false);
+        platformBanner.addView(note, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView close = label("×", 16, DIM, false);
+        close.setGravity(Gravity.CENTER);
+        close.setContentDescription(getString(R.string.contact_hide_notice));
+        close.setBackground(ripple(shape(PANEL, PANEL, 14)));
+        close.setOnClickListener(view -> {
+            prefs.edit().putBoolean(hiddenKey, true).apply();
+            renderPublicBanner();
+        });
+        platformBanner.addView(close, new LinearLayout.LayoutParams(dp(30), dp(30)));
+    }
+
+    /** True when the radio's key for this channel is one anyone can know; false when unknown. */
+    private boolean publicChannel(Wire.Network net, int index) {
+        RadioSession radio = radio(net);
+        if (radio == null) return false;
+        if (net == Wire.Network.MESHCORE) return PublicChannel.meshcore(radio.channels.get(index), radio.mcSecrets.get(index));
+        byte[] stored = radio.mtChannels.get(index);
+        if (stored == null) return false;
+        try {
+            return PublicChannel.meshtastic(Wire.Proto.parse(stored).sub(2).bytes(2));
+        } catch (IOException | RuntimeException unreadable) {
+            return false;
+        }
     }
 
     /** Editable invite sent as a private text over the mesh; the byte counter follows the network's limit. */

@@ -2,6 +2,15 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 114
+
+- **Diálogos com o visual novo:** todas as janelas que abrem sobre a tela ganham bordas arredondadas, borda fina azul-clara e um ✕ para fechar. Cada opção fica numa caixa tocável; nas escolhas, a marcada aparece contornada com ✓. Os botões de baixo também viram caixas, e o principal fica preenchido.
+- **Filtrar o mapa:** as opções viram caixas com ícone (Meshtastic, MeshCore, online e contatos salvos) e ✓, com Cancelar e Aplicar lado a lado.
+- **Posição de um nó dentro do app:** a janela de um ponto no mapa ganha **Enviar no app**, que manda a posição como localização para a conversa ou o grupo escolhido. O envio para outros apps passa a se chamar **Compartilhar fora do app**.
+- **Menu da conversa mais curto:** sai **Compartilhar localização**, que já está no botão ao lado da caixa de mensagem. Nos grupos sai também **Adicionar contato**.
+- **Membros nos detalhes do grupo:** o dono e os administradores têm agora **Adicionar membro**, **Remover membro** e **Tornar administrador** direto na tela, sem precisar tocar e segurar.
+- **Administradores promovem:** um administrador pode tornar um membro comum administrador. O pedido vai ao rádio do dono, que confere os papéis e envia a lista nova a todos. Só o dono rebaixa administradores.
+
 ## Build 113
 
 - **Aviso de canal público:** ao abrir um grupo cujo canal usa uma chave que qualquer um conhece, aparece um aviso discreto acima das mensagens. Vale para a chave padrão do Meshtastic (ou canal sem chave), o canal Public do MeshCore e os canais com hashtag do MeshCore. O × esconde o aviso daquele canal. Grupos fechados do Mesh Unity, que têm cifra própria, não mostram o aviso.

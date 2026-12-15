@@ -22,7 +22,7 @@ import static org.meshunity.app.RadioPackets.UNITY;
 final class ManagedGroups {
     static final int FIRST_CHANNEL = 256, ARCHIVE = 0, PENDING = 1, ACTIVE = 2, REVOKED = 3;
     static final int MEMBER = 0, ADMIN = 1, OWNER = 2;
-    static final int ACT_REMOVE = 1, ACT_INVITE = 2, ACT_LEAVE = 3, ACT_ROSTER = 4;
+    static final int ACT_REMOVE = 1, ACT_INVITE = 2, ACT_LEAVE = 3, ACT_ROSTER = 4, ACT_PROMOTE = 5;
     private static final int MAX_MEMBERS = 12;
     /** Names stored for a group while its invite waits or after it is refused; {@link Group#title} shows them translated. */
     private static final String INVITE_PENDING = "Convite pendente", INVITE_REFUSED = "Convite recusado"; // chave interna
@@ -234,8 +234,18 @@ final class ManagedGroups {
         return actorRole == OWNER || (actorRole == ADMIN && targetRole == MEMBER);
     }
 
-    /** Only the owner promotes or demotes; the change reaches every member with the new roster. */
+    /**
+     * The owner promotes or demotes; an admin may promote a plain member by asking the owner's radio, which checks
+     * the roles again. The change reaches every member with the new roster.
+     */
     void setRole(RadioSession radio, Group requested, String member, int role) {
+        Group asked = byId(radio.network, requested.id);
+        if (asked != null && asked.state == ACTIVE && radio.self.equals(asked.owner) && !asked.administrator()) {
+            if (role != ADMIN || role(asked, radio.self) != ADMIN || role(asked, member) != MEMBER)
+                throw new IllegalArgumentException(Text.get(R.string.misc_group_cannot_promote));
+            request(radio, asked, ACT_PROMOTE, GroupPacket.author(member));
+            return;
+        }
         Group group = requireAdmin(radio, requested);
         if (role != MEMBER && role != ADMIN || memberSecret(group, member, false) == null) throw new IllegalArgumentException(Text.get(R.string.misc_group_member_inactive));
         db().execSQL("UPDATE managed_member SET role=? WHERE net=? AND gid=? AND peer=?",
@@ -297,6 +307,13 @@ final class ManagedGroups {
             byte[] token = Arrays.copyOfRange(data, 1, 17);
             db().execSQL("INSERT OR IGNORE INTO managed_invite(net,gid,digest,expires) VALUES(?,?,?,?)",
                     new Object[]{group.net.name(), group.id, digest(token), System.currentTimeMillis() + 86_400_000L});
+        } else if (action == ACT_PROMOTE && role(group, sender) == ADMIN) {
+            String target = GroupPacket.author(group.net, data, 1);
+            if (role(group, target) == MEMBER && memberSecret(group, target, false) != null) {
+                db().execSQL("UPDATE managed_member SET role=? WHERE net=? AND gid=? AND peer=?",
+                        new Object[]{ADMIN, group.net.name(), group.id, target});
+                sendRosterToAll(radio, group);
+            }
         } else if (action == ACT_LEAVE) {
             removeMember(radio, group, sender);
         } else if (action == ACT_ROSTER) {

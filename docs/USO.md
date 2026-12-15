@@ -137,10 +137,10 @@ O rádio do dono valida o convite e emite uma credencial individual. Ele também
 
 As reações seguem o mesmo caminho: o rádio do membro envia a reação cifrada ao rádio do dono, que confirma e a repassa aos outros membros. Trocar ou remover a reação também chega a todos. Quem ainda está numa build anterior à 95 não vê as reações dos outros.
 
-A lista de membros mostra o dono (selo roxo **Dono**), os administradores (selo verde **Admin**) e os membros, com "● Online (−84 dBm)" ou "Visto há…". O cartão **Seu papel** explica o que o seu rádio pode fazer no grupo. O rádio do dono envia a lista aos membros sempre que ela muda; o radar no topo pede de novo. Toque em um membro para abrir o perfil. O botão de conversa abre uma DM (não aparece na sua própria linha). Toque e segure para as ações permitidas ao seu papel:
+A lista de membros mostra o dono (selo roxo **Dono**), os administradores (selo verde **Admin**) e os membros, com "● Online (−84 dBm)" ou "Visto há…". O cartão **Seu papel** explica o que o seu rádio pode fazer no grupo. O rádio do dono envia a lista aos membros sempre que ela muda; o radar no topo pede de novo. Toque em um membro para abrir o perfil. O botão de conversa abre uma DM (não aparece na sua própria linha). Para o dono e os administradores, o cartão abaixo do papel traz **Link de Convite**, **Adicionar membro** (convite enviado numa conversa do app), **Remover membro** e **Tornar administrador**; os dois últimos abrem a lista de quem o seu papel alcança. Toque e segure um membro para as mesmas ações e as demais permitidas ao seu papel:
 
 - O **dono** remove qualquer membro, torna ou deixa de tornar administrador e aceita uma chave pública nova.
-- Um **administrador** gera convites e remove membros comuns. O pedido vai ao rádio do dono, que confere a hierarquia.
+- Um **administrador** gera convites, remove membros comuns e torna membros comuns administradores. O pedido vai ao rádio do dono, que confere a hierarquia. Só o dono rebaixa um administrador.
 - Um **membro** não remove ninguém. Ninguém remove o dono, e um administrador não remove outro administrador.
 
 Se o rádio de um membro passar a anunciar outra chave pública, a linha mostra "Chave pública mudou" e o dono para de entregar mensagens a esse nó até tocar em **Aceitar nova chave pública**. Confirme a troca com a pessoa antes. O MAC do rádio não entra na verificação, porque o Android não informa o endereço dos nós remotos.

@@ -85,7 +85,7 @@ import java.util.TreeSet;
 
 import static org.meshunity.app.RadioPackets.BROADCAST;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends Activity implements FitDialog.Palette {
     private int BG = 0xff0d1420, PANEL = 0xff151f2e, RAISED = 0xff1d2c40, LINE = 0xff2b3d54;
     private int TEXT = 0xffedf4fb, ACCENT = 0xff7ee7e1, DIM = 0xffa6b8cf, BLUE = 0xffa5c8ff;
     private int ON_ACCENT = 0xff092527, OUTGOING = 0xff1d3a5f, RECORDING = 0xffffa5a9;
@@ -4526,10 +4526,14 @@ public final class MainActivity extends Activity {
         boolean group = BROADCAST.equals(peer);
         String conversation = MessageNotifier.key(network, peer, channel);
         boolean muted = mesh != null && mesh.notifier.muted(conversation);
-        String[] options = {getString(group ? R.string.chat_group_settings : R.string.chat_contact_details), getString(R.string.chat_add_contact),
-                getString(muted ? R.string.chat_unmute : R.string.chat_mute), getString(R.string.chat_clear_history), getString(R.string.chat_share_location)};
-        new FitDialog(this).setTitle(getString(R.string.chat_conversation)).setItems(options, (d, i) -> {
-            if (i == 4) { locationSource(); return; }
+        // The location goes from the pin beside the message box, and a group's members are added in its details.
+        List<String> options = new ArrayList<>();
+        options.add(getString(group ? R.string.chat_group_settings : R.string.chat_contact_details));
+        if (!group) options.add(getString(R.string.chat_add_contact));
+        options.add(getString(muted ? R.string.chat_unmute : R.string.chat_mute));
+        options.add(getString(R.string.chat_clear_history));
+        new FitDialog(this).setTitle(getString(R.string.chat_conversation)).setItems(options.toArray(new String[0]), (d, chosen) -> {
+            int i = group && chosen > 0 ? chosen + 1 : chosen;
             if (i == 0) { if (group) groupOptions(); else contactDetails(network, peer); }
             else if (i == 1) addContact();
             else if (i == 2) {
@@ -7908,6 +7912,14 @@ public final class MainActivity extends Activity {
                     () -> shareGroupInvite(group, null));
             shortcut(invites, R.drawable.ic_person_add, ADMIN_BADGE, getString(R.string.group_add_members), getString(R.string.group_add_members_summary),
                     () -> inviteInApp(group));
+            shortcut(invites, R.drawable.ic_minus, RECORDING, getString(R.string.group_remove_member), getString(R.string.group_remove_member_summary),
+                    () -> pickMember(group, getString(R.string.group_choose_member_remove), getString(R.string.group_no_member_to_remove),
+                            member -> mesh.managed.canRemove(group, group.owner, member.id),
+                            (member, name) -> confirmRemoveMember(group, member, name, again)));
+            shortcut(invites, R.drawable.ic_admin, OWNER_BADGE, getString(R.string.group_make_admin), getString(R.string.group_make_admin_summary),
+                    () -> pickMember(group, getString(R.string.group_choose_member_admin), getString(R.string.group_no_member_to_promote),
+                            member -> member.role == ManagedGroups.MEMBER,
+                            (member, name) -> promoteMember(group, member, name, false, again)));
         }
 
         TextView section = label(getResources().getQuantityString(R.plurals.group_members_header, active, active), 13, ACCENT, true);
@@ -8048,28 +8060,12 @@ public final class MainActivity extends Activity {
         }
         if (!member.revoked && mesh.managed.canRemove(group, group.owner, member.id)) {
             labels.add(getString(R.string.group_remove_from_group));
-            runs.add(() -> new FitDialog(this).setTitle(getString(R.string.group_remove_title, name))
-                    .setMessage(owner ? getString(R.string.group_remove_owner_msg)
-                            : getString(R.string.group_remove_admin_msg))
-                    .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.action_remove), (d, i) -> {
-                        try {
-                            mesh.managed.revoke(groupRadio(group.net), group, member.id);
-                            mesh.update();
-                            say(owner ? getString(R.string.group_member_removed) : getString(R.string.group_removal_requested));
-                            again.run();
-                        } catch (IllegalArgumentException error) { say(error.getMessage()); }
-                    }).show());
+            runs.add(() -> confirmRemoveMember(group, member, name, again));
         }
-        if (owner && !member.revoked) {
-            boolean admin = member.role == ManagedGroups.ADMIN;
+        boolean admin = member.role == ManagedGroups.ADMIN;
+        if (!member.revoked && (owner || selfRole == ManagedGroups.ADMIN && member.role == ManagedGroups.MEMBER)) {
             labels.add(admin ? getString(R.string.group_remove_admin) : getString(R.string.group_make_admin));
-            runs.add(() -> {
-                try {
-                    mesh.managed.setRole(groupRadio(group.net), group, member.id, admin ? ManagedGroups.MEMBER : ManagedGroups.ADMIN);
-                    say(admin ? getString(R.string.group_now_member, name) : getString(R.string.group_now_admin, name));
-                    again.run();
-                } catch (IllegalArgumentException error) { say(error.getMessage()); }
-            });
+            runs.add(() -> promoteMember(group, member, name, admin, again));
         }
         if (owner && member.keyChanged) {
             labels.add(getString(R.string.group_accept_new_key));
@@ -8085,6 +8081,48 @@ public final class MainActivity extends Activity {
         }
         new FitDialog(this).setTitle(name).setItems(labels.toArray(new String[0]), (d, i) -> runs.get(i).run())
                 .setNegativeButton(getString(R.string.action_close), null).show();
+    }
+
+    private void confirmRemoveMember(ManagedGroups.Group group, ManagedGroups.Member member, String name, Runnable again) {
+        boolean owner = group.administrator();
+        new FitDialog(this).setTitle(getString(R.string.group_remove_title, name))
+                .setMessage(owner ? getString(R.string.group_remove_owner_msg) : getString(R.string.group_remove_admin_msg))
+                .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.action_remove), (d, i) -> {
+                    try {
+                        mesh.managed.revoke(groupRadio(group.net), group, member.id);
+                        mesh.update();
+                        say(owner ? getString(R.string.group_member_removed) : getString(R.string.group_removal_requested));
+                        again.run();
+                    } catch (IllegalArgumentException error) { say(error.getMessage()); }
+                }).show();
+    }
+
+    /** The owner promotes or demotes at once; an admin's promotion goes to the owner's radio, which applies it. */
+    private void promoteMember(ManagedGroups.Group group, ManagedGroups.Member member, String name, boolean demote, Runnable again) {
+        try {
+            mesh.managed.setRole(groupRadio(group.net), group, member.id, demote ? ManagedGroups.MEMBER : ManagedGroups.ADMIN);
+            mesh.update();
+            say(!group.administrator() ? getString(R.string.group_promotion_requested)
+                    : demote ? getString(R.string.group_now_member, name) : getString(R.string.group_now_admin, name));
+            again.run();
+        } catch (IllegalArgumentException error) { say(error.getMessage()); }
+    }
+
+    /** Members of the group that an action may reach, in a list to pick one from. */
+    private void pickMember(ManagedGroups.Group group, String title, String none, java.util.function.Predicate<ManagedGroups.Member> allowed,
+                            java.util.function.BiConsumer<ManagedGroups.Member, String> chosen) {
+        if (mesh == null) return;
+        List<ManagedGroups.Member> members = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (ManagedGroups.Member member : mesh.managed.roster(group)) {
+            if (member.revoked || member.role == ManagedGroups.OWNER || member.id.equals(group.owner) || !allowed.test(member)) continue;
+            Store.Node node = contact(group.net, member.id);
+            members.add(member);
+            names.add(node == null || node.label().isEmpty() ? member.id : node.label());
+        }
+        if (members.isEmpty()) { say(none); return; }
+        new FitDialog(this).setTitle(title).setItems(names.toArray(new String[0]), (d, i) -> chosen.accept(members.get(i), names.get(i)))
+                .setNegativeButton(getString(R.string.action_cancel), null).show();
     }
 
     private void managedStatus(ManagedGroups.Group group) {
@@ -8846,6 +8884,10 @@ public final class MainActivity extends Activity {
         return layers;
     }
 
+    @Override public int[] dialogColors() {
+        return new int[]{PANEL, RAISED, TEXT, DIM, ACCENT, ON_ACCENT, lightTheme ? 1 : 0};
+    }
+
     /** Rounded panel with a plain thin (1 dp) accent border and no halo, for the share popup. */
     private android.graphics.drawable.Drawable thinPanel(int fill, int radius) {
         GradientDrawable face = new GradientDrawable();
@@ -8955,6 +8997,8 @@ public final class MainActivity extends Activity {
         String[] keys = {"map-mt", "map-mc", "map-online", "map-saved"};
         boolean[] values = {prefs.getBoolean(keys[0], true), prefs.getBoolean(keys[1], true), prefs.getBoolean(keys[2], false), prefs.getBoolean(keys[3], false)};
         new FitDialog(this).setTitle(getString(R.string.map_filter_title)).setMultiChoiceItems(names, values, (d, i, checked) -> values[i] = checked)
+                .setItemIcons(new int[]{R.drawable.ic_logo_meshtastic, R.drawable.ic_logo_meshcore, R.drawable.ic_wifi, R.drawable.ic_star},
+                        new int[]{MESHTASTIC_GREEN, MESHCORE_BLUE, 0, 0})
                 .setNegativeButton(getString(R.string.action_cancel), null).setPositiveButton(getString(R.string.map_apply), (d, i) -> {
                     SharedPreferences.Editor edit = prefs.edit();
                     for (int k = 0; k < keys.length; k++) edit.putBoolean(keys[k], values[k]);
@@ -10471,9 +10515,29 @@ public final class MainActivity extends Activity {
         TextView text = label(coordinates, 16, TEXT, true);
         text.setTextIsSelectable(true);
         addOption(fields, text);
+        // In the app first, as for an invite: the location goes, as a location, to a conversation the user picks.
+        Button inApp = action(getString(R.string.group_send_in_app), true, null);
+        inApp.setOnClickListener(v -> {
+            android.app.Dialog open = dialogOf(v);
+            pickTarget(getString(R.string.map_send_location_to), network, false, target -> {
+                if (open != null) open.dismiss();
+                leaveGroupScreen();
+                network = target.net;
+                choose(target.peer, target.channel);
+                sendLocationNow(target.net, target.peer, target.channel, latitude, longitude, clipWords(name, 28));
+            });
+        });
+        addOption(fields, inApp);
         addOption(fields, action(getString(R.string.map_open_in_maps), false, () -> openInMaps(name, latitude, longitude)));
         addOption(fields, action(getString(R.string.map_copy_coordinates), false, () -> copy(getString(R.string.map_coordinates_gps), coordinates)));
-        addOption(fields, action(getString(R.string.map_share_location), false, () -> shareLocationOut(name, latitude, longitude)));
+        addOption(fields, action(getString(R.string.group_share_outside), false, () -> shareLocationOut(name, latitude, longitude)));
+    }
+
+    /** The dialog a view sits in, from the tag FitDialog leaves on its content. */
+    private static android.app.Dialog dialogOf(View view) {
+        for (Object at = view; at instanceof View; at = ((View) at).getParent())
+            if (((View) at).getTag() instanceof android.app.Dialog) return (android.app.Dialog) ((View) at).getTag();
+        return null;
     }
 
     /**

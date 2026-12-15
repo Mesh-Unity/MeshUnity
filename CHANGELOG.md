@@ -2,6 +2,10 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 116
+
+- **A conversa desce até o que você enviou:** depois de responder uma mensagem lá em cima (ou de enviar texto, voz, imagem ou localização), a tela vai até a mensagem nova. Antes, o fechamento da barra de resposta e o teclado faziam a conversa ficar parada no ponto antigo.
+
 ## Build 115
 
 - **Respostas como nos outros mensageiros:** a mensagem respondida aparece num bloco no topo do balão, com barra colorida, o nome de quem escreveu ("Você" para as suas) e o texto, ou o tipo (Localização, Imagem, Áudio). Tocar no bloco leva à mensagem original. Vale para conversas diretas e grupos, no Meshtastic e no MeshCore. Pelo rádio a resposta continua saindo como "> trecho" seguido do texto, então outros apps e versões anteriores leem igual.

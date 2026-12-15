@@ -2202,7 +2202,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         int silence = prefs.getInt("voice-silence", VoiceAudio.SILENCE_PAUSES);
         discardDraft();
         updateComposer();
-        chatAutoScroll = true;
+        followSent();
         say(getString(R.string.conv_sending_notice));
         mesh.sendEncoded(() -> VoiceAudio.encode(codec, pcm, rate, lyraModel, silence), active, to, ch);
     }
@@ -2408,7 +2408,8 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
             for (Store.Chat chat : list) if (!chat.outgoing && chat.time > unreadAnchor) { unreadAtOpen++; writers.add(chat.author); }
             unreadWriters = writers.size();
         }
-        boolean scroll = chatAutoScroll;
+        boolean following = System.currentTimeMillis() < followSentUntil;
+        boolean scroll = chatAutoScroll || following;
         int previousY = chatScroll.getScrollY();
         chatItems.removeAllViews();
         voiceViews.clear();
@@ -2516,6 +2517,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         // Positioned before the first frame is drawn: the conversation never shows its top and then jumps. On opening
         // with unread messages it starts at the band, like other messaging apps; later rebuilds keep the place.
         View band = unreadBand;
+        if (following) unreadPositioned = true;
         boolean toBand = band != null && !unreadPositioned;
         if (toBand) { unreadPositioned = true; chatAutoScroll = false; }
         scrollChatBeforeDraw(() -> toBand ? band.getTop() - dp(8) : scroll ? chatItems.getHeight() : previousY);
@@ -3499,8 +3501,23 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
             composer.setText("");
             replying = null;
             refreshReply();
-            chatAutoScroll = true;
+            followSent();
         } catch (IllegalArgumentException | IllegalStateException err) { say(err.getMessage()); }
+    }
+
+    /** Until when each rebuild of the conversation goes to its end, so a message just sent is seen. */
+    private long followSentUntil;
+
+    /**
+     * After sending, the conversation goes down to the new message even when it was read further up (a reply to
+     * an old message): the reply bar closing and the keyboard moving the view would otherwise keep the old place.
+     */
+    private void followSent() {
+        chatAutoScroll = true;
+        followSentUntil = System.currentTimeMillis() + 4000;
+        if (chatScroll != null && chatItems != null) chatScroll.post(() -> {
+            if (chatScroll != null && chatItems != null) chatScroll.smoothScrollTo(0, chatItems.getHeight());
+        });
     }
 
     /** Tags of the members of the closed group on screen (node ID to tag), read with the conversation. */
@@ -7319,7 +7336,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
                     byte[][] clips = modes[gray[0] ? 1 : 0];
                     if (clips == null) { say(getString(R.string.media_image_still_preparing)); return; }
                     try {
-                        chatAutoScroll = true;
+                        followSent();
                         say(getString(R.string.conv_sending_notice));
                         mesh.sendVoice(net, to, ch, clips[chosen[0]]);
                     } catch (IOException | RuntimeException e) { say(e.getMessage()); }
@@ -10440,7 +10457,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         try { mesh.sendLocation(net, target, ch, lat, lon, name); }
         catch (RuntimeException e) { say(e.getMessage()); return; }
         if (net == network && target.equals(peer) && ch == channel) {
-            chatAutoScroll = true;
+            followSent();
             long now = System.currentTimeMillis();
             if (mesh.store.markRead(net, target, ch, now)) readUpTo = now;
         }

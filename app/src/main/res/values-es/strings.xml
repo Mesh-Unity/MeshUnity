@@ -1991,7 +1991,7 @@
     </plurals>
     <string name="cfg_enter_frequency">Indica la frecuencia en MHz, por ejemplo 915.000</string>
     <string name="cfg_region">Región</string>
-    <string name="cfg_region_intro">La región define la banda de frecuencia, la potencia máxima y el ciclo de trabajo, según la tabla del firmware. En Brasil las bandas libres son 902–907,5 MHz (Brasil 902) y 915–928 MHz (ANZ 915): usa la misma de la malla de tu ciudad.</string>
+    <string name="cfg_region_intro">La región define la banda de frecuencia, la potencia máxima y el ciclo de trabajo, según la tabla del firmware. En Brasil el estándar es Brasil ANZ (915–928 MHz, permitida por Anatel): región ANZ, preset LongFast y slot 20 (919,875 MHz). El slot fijo mantiene LongFast (clave AQ==) como secundario en la red pública aun con un canal primario privado. La banda 902–907,5 MHz (Brasil 902) sigue disponible para las mallas que la usan.</string>
     <string name="cfg_region_no_tx">%1$s (la radio no transmite)</string>
     <string name="cfg_modem_intro">Todos los nodos de la malla necesitan el mismo preset (o los mismos parámetros manuales) y la misma frecuencia.</string>
     <string name="cfg_mode">Modo</string>
@@ -2736,6 +2736,8 @@
     <string name="plan_region_kz_863">Kazajistán 863</string>
     <string name="plan_region_np_865">Nepal 865</string>
     <string name="plan_region_br_902">Brasil 902</string>
+    <string name="plan_region_br_anz">Brasil ANZ (915–928 MHz)</string>
+    <string name="plan_region_br_anz_detail">LongFast · slot 20 · 919,875 MHz</string>
     <string name="plan_region_itu1_2m">Radioaficionado 2 m · UIT región 1</string>
     <string name="plan_region_itu2_2m">Radioaficionado 2 m · UIT región 2 (Américas)</string>
     <string name="plan_region_eu_866">Europa 866 (Lite)</string>

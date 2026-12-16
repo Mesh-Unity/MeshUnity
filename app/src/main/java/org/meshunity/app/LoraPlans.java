@@ -152,20 +152,39 @@ final class LoraPlans {
         region(37, "ITU2_125CM", R.string.plan_region_itu2_125cm, 220, 225, 100, 30, false, HAM_100KHZ, 13, 37);
     }
 
-    static Region region(int value) { return value >= 0 && value < REGIONS.length && REGIONS[value] != null ? REGIONS[value] : REGIONS[0]; }
+    /**
+     * Brazilian default, a choice of the app and not a firmware region: ANZ (915–928 MHz, allowed by Anatel), Long
+     * Fast and frequency slot 20 (919,875 MHz). Slot 20 is where Long Fast lands by itself with the public channel;
+     * fixing it keeps the public mesh reachable when the primary channel is a private one. The radio gets ANZ.
+     */
+    static final int BR_ANZ = 1006, BR_ANZ_PRESET = 0, BR_ANZ_SLOT = 20;
+    static final Region BRAZIL_ANZ = new Region(6, "ANZ", R.string.plan_region_br_anz, 915, 928, 100, 30, false, STD, BR_ANZ_PRESET, 0);
+
+    /** Region of a list value: a RegionCode, or BR_ANZ (which is ANZ under the Brazilian name). */
+    static Region region(int value) {
+        if (value == BR_ANZ) return BRAZIL_ANZ;
+        return value >= 0 && value < REGIONS.length && REGIONS[value] != null ? REGIONS[value] : REGIONS[0];
+    }
 
     /** True when the firmware has a band for this region (UA_868 was removed in 2.8; EU_874 and EU_917 have none yet). */
-    static boolean hasBand(int value) { return value >= 0 && value < REGIONS.length && REGIONS[value] != null && REGIONS[value].end > 0; }
+    static boolean hasBand(int value) {
+        return value == BR_ANZ || value >= 0 && value < REGIONS.length && REGIONS[value] != null && REGIONS[value].end > 0;
+    }
 
-    /** Region list shown in the app: Brazil first, then the rest by name; "Não definida" stays on top. */
+    /** True when the radio is on the Brazilian default: ANZ, Long Fast by preset and slot 20. */
+    static boolean isBrazilAnz(int region, boolean usePreset, int preset, int slot) {
+        return region == 6 && usePreset && preset == BR_ANZ_PRESET && slot == BR_ANZ_SLOT;
+    }
+
+    /** Region list shown in the app: the Brazilian default first, then every region by name; "Não definida" on top. */
     static int[] regionOrder() {
         java.util.List<Integer> rest = new java.util.ArrayList<>();
-        for (int i = 1; i < REGIONS.length; i++) if (i != 26 && i != 6) rest.add(i);
+        for (int i = 1; i < REGIONS.length; i++) rest.add(i);
         java.text.Collator collator = java.text.Collator.getInstance(new Locale("pt", "BR"));
         rest.sort((a, b) -> collator.compare(REGIONS[a].title(), REGIONS[b].title()));
-        int[] order = new int[rest.size() + 3];
-        order[0] = 0; order[1] = 26; order[2] = 6;
-        for (int i = 0; i < rest.size(); i++) order[i + 3] = rest.get(i);
+        int[] order = new int[rest.size() + 2];
+        order[0] = 0; order[1] = BR_ANZ;
+        for (int i = 0; i < rest.size(); i++) order[i + 2] = rest.get(i);
         return order;
     }
 

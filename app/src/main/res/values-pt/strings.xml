@@ -1991,7 +1991,7 @@
     </plurals>
     <string name="cfg_enter_frequency">Informe a frequência em MHz, por exemplo 915.000</string>
     <string name="cfg_region">Região</string>
-    <string name="cfg_region_intro">A região define a faixa de frequência, a potência máxima e o ciclo de trabalho, conforme a tabela do firmware. No Brasil as faixas livres são 902–907,5 MHz (Brasil 902) e 915–928 MHz (ANZ 915): use a mesma da malha da sua cidade.</string>
+    <string name="cfg_region_intro">A região define a faixa de frequência, a potência máxima e o ciclo de trabalho, conforme a tabela do firmware. No Brasil o padrão é Brasil ANZ (915–928 MHz, permitida pela Anatel): região ANZ, preset LongFast e slot 20 (919,875 MHz). O slot fixo mantém o LongFast (chave AQ==) como secundário na rede pública mesmo com um canal primário privado. A faixa 902–907,5 MHz (Brasil 902) segue disponível para malhas que a usam.</string>
     <string name="cfg_region_no_tx">%1$s (o rádio não transmite)</string>
     <string name="cfg_modem_intro">Todos os nós da malha precisam do mesmo preset (ou dos mesmos parâmetros manuais) e da mesma frequência.</string>
     <string name="cfg_mode">Modo</string>
@@ -2736,6 +2736,8 @@
     <string name="plan_region_kz_863">Cazaquistão 863</string>
     <string name="plan_region_np_865">Nepal 865</string>
     <string name="plan_region_br_902">Brasil 902</string>
+    <string name="plan_region_br_anz">Brasil ANZ (915–928 MHz)</string>
+    <string name="plan_region_br_anz_detail">LongFast · slot 20 · 919,875 MHz</string>
     <string name="plan_region_itu1_2m">Radioamador 2 m · ITU região 1</string>
     <string name="plan_region_itu2_2m">Radioamador 2 m · ITU região 2 (Américas)</string>
     <string name="plan_region_eu_866">Europa 866 (Lite)</string>

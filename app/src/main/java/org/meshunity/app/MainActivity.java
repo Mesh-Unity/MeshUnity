@@ -996,7 +996,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
             setupDialog = null;
             if (page == 3 && !isDestroyed()) refreshSettingsInPlace();
         });
-        int[] step = {0}, mcChoice = {0}, region = {6}, preset = {LoraPlans.region(6).defaultPreset};
+        int[] step = {0}, mcChoice = {0}, region = {LoraPlans.BR_ANZ}, preset = {LoraPlans.BR_ANZ_PRESET};
         boolean[] allRegions = {false}, allPlans = {false};
         String[] longName = {core ? "" : device.deviceName}, shortTitle = {device.shortName};
         Runnable[] draw = new Runnable[1];
@@ -1018,9 +1018,9 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
                             getString(R.string.setup_lora_region_text, radioName), 0);
                     LinearLayout list = column();
                     for (int value : LoraPlans.regionOrder()) {
-                        if (value == 0 || !LoraPlans.hasBand(value) || !allRegions[0] && value != 26 && value != 6) continue;
+                        if (value == 0 || !LoraPlans.hasBand(value) || !allRegions[0] && value != LoraPlans.BR_ANZ && value != region[0]) continue;
                         LoraPlans.Region r = LoraPlans.region(value);
-                        setupChoice(list, r.title(), r.band(), region[0] == value, () -> {
+                        setupChoice(list, r.title(), value == LoraPlans.BR_ANZ ? getString(R.string.plan_region_br_anz_detail) : r.band(), region[0] == value, () -> {
                             region[0] = value;
                             preset[0] = r.defaultPreset;
                             draw[0].run();
@@ -1115,8 +1115,12 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
                             device.setMeshCoreRadio((int) Math.round(plan.frequency * 1000), (int) Math.round(plan.bandwidth * 1000),
                                     plan.sf, plan.cr, device.mcTxPower, done);
                         } else {
-                            Wire.Proto changes = new Wire.Proto().value(1, 1).value(2, preset[0]).value(7, region[0]);
-                            device.setMeshtasticConfig(6, changes, new int[]{1, 2, 7}, done);
+                            Wire.Proto changes = new Wire.Proto().value(1, 1).value(2, preset[0]).value(7, LoraPlans.region(region[0]).value);
+                            if (region[0] == LoraPlans.BR_ANZ) {
+                                // Slot 20 is the Long Fast one; another preset goes back to the automatic slot.
+                                changes.value(11, preset[0] == LoraPlans.BR_ANZ_PRESET ? LoraPlans.BR_ANZ_SLOT : 0);
+                                device.setMeshtasticConfig(6, changes, new int[]{1, 2, 7, 11}, done);
+                            } else device.setMeshtasticConfig(6, changes, new int[]{1, 2, 7}, done);
                         }
                     });
                     middle.addView(go, spaced(dp(48)));
@@ -12279,18 +12283,21 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         LinearLayout where = section(screen, getString(R.string.cfg_region));
         where.addView(label(getString(R.string.cfg_region_intro), 12, DIM, false));
         int storedRegion = lora.number(7);
+        boolean onBrazilAnz = LoraPlans.isBrazilAnz(storedRegion, mtPreset(lora), lora.number(2), lora.number(11));
         List<Integer> regionValues = new ArrayList<>();
         for (int value : LoraPlans.regionOrder()) {
-            boolean allowed = LoraPlans.hasBand(value) && (value != 15 || !recent || hw.forced) && (value < 27 || recent);
+            boolean allowed = LoraPlans.hasBand(value) && (value != 15 || !recent || hw.forced) && (value < 27 || value == LoraPlans.BR_ANZ || recent);
             if (value == storedRegion || allowed) regionValues.add(value);
         }
         if (!regionValues.contains(0)) regionValues.add(0, 0);
         String[] regionNames = new String[regionValues.size()];
         for (int i = 0; i < regionNames.length; i++) {
             LoraPlans.Region r = LoraPlans.region(regionValues.get(i));
-            regionNames[i] = r.value == 0 ? getString(R.string.cfg_region_no_tx, r.title()) : r.title() + " · " + r.band();
+            regionNames[i] = r.value == 0 ? getString(R.string.cfg_region_no_tx, r.title())
+                    : regionValues.get(i) == LoraPlans.BR_ANZ ? r.title() + " · " + getString(R.string.plan_region_br_anz_detail) : r.title() + " · " + r.band();
         }
-        android.widget.Spinner region = spinner(getString(R.string.cfg_region), regionNames, Math.max(0, regionValues.indexOf(storedRegion)), true);
+        android.widget.Spinner region = spinner(getString(R.string.cfg_region), regionNames,
+                Math.max(0, regionValues.indexOf(onBrazilAnz ? LoraPlans.BR_ANZ : storedRegion)), true);
         where.addView(region);
         TextView limits = label("", 12, DIM, false);
         where.addView(limits);
@@ -12372,7 +12379,8 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         int[][] presetValues = {new int[0]};
         int[][] slotValues = {new int[0]};
         boolean[] first = {true};
-        java.util.function.IntSupplier regionValue = () -> regionValues.get(Math.max(0, Math.min(regionValues.size() - 1, region.getSelectedItemPosition())));
+        java.util.function.IntSupplier regionChoice = () -> regionValues.get(Math.max(0, Math.min(regionValues.size() - 1, region.getSelectedItemPosition())));
+        java.util.function.IntSupplier regionValue = () -> LoraPlans.region(regionChoice.getAsInt()).value;
         java.util.function.IntSupplier presetValue = () -> presetValues[0].length == 0 ? lora.number(2)
                 : presetValues[0][Math.max(0, Math.min(presetValues[0].length - 1, preset.getSelectedItemPosition()))];
         java.util.function.IntSupplier slotValue = () -> slotValues[0].length == 0 ? 0
@@ -12457,7 +12465,21 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         first[0] = false;
         // Listeners after the first build, so setting the lists up does not count as a change.
         region.post(() -> {
-            onPick(region, () -> { rebuildPresets.run(); rebuildSlots[0].run(); });
+            onPick(region, () -> {
+                if (regionChoice.getAsInt() == LoraPlans.BR_ANZ) {
+                    // The Brazilian default fills the modem and the slot too: Long Fast by preset, slot 20.
+                    mode.setSelection(0);
+                    presetBox.setVisibility(View.VISIBLE);
+                    manualBox.setVisibility(View.GONE);
+                    rebuildPresets.run();
+                    for (int i = 0; i < presetValues[0].length; i++) if (presetValues[0][i] == LoraPlans.BR_ANZ_PRESET) preset.setSelection(i);
+                    rebuildSlots[0].run();
+                    for (int i = 0; i < slotValues[0].length; i++) if (slotValues[0][i] == LoraPlans.BR_ANZ_SLOT) slot.setSelection(i);
+                    showFrequency.run();
+                    return;
+                }
+                rebuildPresets.run(); rebuildSlots[0].run();
+            });
             onPick(preset, rebuildSlots[0]);
             onPick(mode, () -> {
                 presetBox.setVisibility(mode.getSelectedItemPosition() == 0 ? View.VISIBLE : View.GONE);

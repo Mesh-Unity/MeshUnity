@@ -1994,7 +1994,7 @@
     </plurals>
     <string name="cfg_enter_frequency">Enter the frequency in MHz, for example 915.000</string>
     <string name="cfg_region">Region</string>
-    <string name="cfg_region_intro">The region sets the frequency band, the maximum power and the duty cycle, as in the firmware table. In Brazil the free bands are 902–907.5 MHz (Brasil 902) and 915–928 MHz (ANZ 915): use the same as your city\'s mesh.</string>
+    <string name="cfg_region_intro">The region sets the frequency band, the maximum power and the duty cycle, as in the firmware table. In Brazil the default is Brazil ANZ (915–928 MHz, allowed by Anatel): ANZ region, LongFast preset and slot 20 (919.875 MHz). The fixed slot keeps LongFast (key AQ==) as a secondary channel on the public mesh even with a private primary channel. The 902–907.5 MHz band (Brazil 902) is still there for meshes that use it.</string>
     <string name="cfg_region_no_tx">%1$s (the radio does not transmit)</string>
     <string name="cfg_modem_intro">Every node of the mesh needs the same preset (or the same manual parameters) and the same frequency.</string>
     <string name="cfg_mode">Mode</string>
@@ -2739,6 +2739,8 @@
     <string name="plan_region_kz_863">Kazakhstan 863</string>
     <string name="plan_region_np_865">Nepal 865</string>
     <string name="plan_region_br_902">Brazil 902</string>
+    <string name="plan_region_br_anz">Brazil ANZ (915–928 MHz)</string>
+    <string name="plan_region_br_anz_detail">LongFast · slot 20 · 919.875 MHz</string>
     <string name="plan_region_itu1_2m">Amateur radio 2 m · ITU region 1</string>
     <string name="plan_region_itu2_2m">Amateur radio 2 m · ITU region 2 (Americas)</string>
     <string name="plan_region_eu_866">Europe 866 (Lite)</string>

@@ -2,6 +2,10 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 117
+
+- **Padrão Brasil no Meshtastic:** a lista de regiões começa com **Brasil ANZ (915–928 MHz)**, a faixa permitida pela Anatel. Ao escolher, o app preenche a região ANZ, o preset LongFast e o slot de frequência 20 (919,875 MHz). Com o slot fixo, o LongFast (chave AQ==) continua como secundário na rede pública mesmo com um canal primário privado. Vale no assistente da primeira configuração e em Ajustes › LoRa. A faixa Brasil 902 (902–907,5 MHz) continua disponível em "Mais regiões".
+
 ## Build 116
 
 - **A conversa desce até o que você enviou:** depois de responder uma mensagem lá em cima (ou de enviar texto, voz, imagem ou localização), a tela vai até a mensagem nova. Antes, o fechamento da barra de resposta e o teclado faziam a conversa ficar parada no ponto antigo.

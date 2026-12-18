@@ -3,10 +3,14 @@
     [Parameter(Mandatory)][int]$Build,
     [string]$Notes,
     [string]$Apk,
-    [string]$Extras
+    [string]$Extras,
+    [string[]]$More,
+    [switch]$Experimental
 )
 # Publishes a build on GitHub Releases (tag build-N, title "Build N").
 #   release: creates the release from the current HEAD, then uploads the APK and every file in the add-ons folder.
+#   -Experimental: marked as a pre-release titled "Build N (Experimental)"; it never becomes releases/latest, so the
+#                  app's updater does not offer it. -More: extra files for this release only.
 #   assets:  on an existing release, uploads whatever is missing (APK and add-ons) and, with -Notes, replaces the notes.
 # Uses the GitHub login Git already stored (Git Credential Manager); the token is never printed.
 $ErrorActionPreference = 'Stop'
@@ -40,7 +44,9 @@ if ($Action -eq 'release') {
     $text = Read-Notes
     if (-not $text) { throw 'Informe -Notes com as notas do release.' }
     $sha = (& $git -C $root rev-parse HEAD).Trim()
-    $rel = Send-Json 'POST' "$repo/releases" @{ tag_name = $tag; target_commitish = $sha; name = "Build $Build"; body = $text; make_latest = 'true' }
+    $title = if ($Experimental) { "Build $Build (Experimental)" } else { "Build $Build" }
+    $rel = Send-Json 'POST' "$repo/releases" @{ tag_name = $tag; target_commitish = $sha; name = $title; body = $text
+        prerelease = [bool]$Experimental; make_latest = $(if ($Experimental) { 'false' } else { 'true' }) }
 } else {
     $rel = Invoke-RestMethod -Uri "$repo/releases/tags/$tag" -Headers $h
     $text = Read-Notes
@@ -56,6 +62,7 @@ if (Test-Path $Apk) {
     [IO.File]::WriteAllText($hashFile, "$hash  Mesh-Unity-Build-$Build.apk`n", (New-Object Text.UTF8Encoding $false))
     $files += @{ path = $hashFile; name = "Mesh-Unity-Build-$Build.apk.sha256" }
 }
+foreach ($m in $More) { $files += @{ path = $m; name = [IO.Path]::GetFileName($m) } }
 if (Test-Path $Extras) { Get-ChildItem $Extras -File | Sort-Object Name | ForEach-Object { $files += @{ path = $_.FullName; name = $_.Name } } }
 $types = @{ '.sha256' = 'text/plain; charset=utf-8'; '.apk' = 'application/vnd.android.package-archive'; '.zip' = 'application/zip'; '.txt' = 'text/plain; charset=utf-8'; '.md' = 'text/markdown; charset=utf-8' }
 $up = $rel.upload_url -replace '\{.*\}', ''

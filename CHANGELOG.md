@@ -2,6 +2,12 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 119 (Experimental)
+
+- **Voz Mimi, experimental:** novo codec de voz por IA, o Mimi da Kyutai, a 1,1 kbps e 24 kHz. Manda cerca de 20 % menos bytes que o Codec2 1300, com voz bem mais natural. Instale o pacote `mimi.zip` (cerca de 163 MB, anexo a este release) em Ajustes › Áudio e imagens LoRa › Instalar Mimi (experimental); depois ele aparece como quarta opção no gravador. Quem recebe precisa do Mesh Unity Build 119 ou mais novo e do mesmo pacote; versões anteriores ignoram essas mensagens.
+- **Lento em celulares simples:** num Moto g04s, 14,6 s de fala levaram cerca de 15 s para compactar e 19 s para descompactar. O app guarda os últimos áudios Mimi já descompactados, então ouvir de novo é imediato.
+- **Versão experimental:** este release é uma pré-versão. O atualizador do app não a oferece; instale o APK manualmente.
+
 ## Build 118
 
 - **Curva da bateria em forma de equalizador:** na bateria do rádio (MeshCore e Meshtastic), a faixa de tensão personalizada agora é uma curva de 21 pontos, de 0 % a 100 % de 5 em 5. Toque numa barra e deslize o ponto, ou use − e + para ajustar 0,01 V. Cada ponto fica sempre acima do anterior. "Curva da tecnologia" recomeça pela descarga real da célula, e "Linear" liga 0 % a 100 % numa reta. Uma faixa personalizada salva antes vira curva sozinha, com os mesmos 0 % e 100 %.

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: a bench for the experimental Mimi codec, started with
+     adb shell am start -n <package>/org.meshunity.app.MimiBench -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="org.meshunity.app.MimiBench" android:exported="true" />
+    </application>
+</manifest>

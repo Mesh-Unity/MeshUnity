@@ -95,6 +95,9 @@ final class VoiceWave extends View {
         if (Codec2Clip.matches(audio) && audio.length >= Codec2Clip.HEADER) {
             return ByteBuffer.wrap(audio, 4, 4).getInt() * 1000L / Codec2Clip.RATE;
         }
+        if (MimiClip.matches(audio) && audio.length >= MimiClip.HEADER) {
+            return ByteBuffer.wrap(audio, 4, 4).getInt() * 1000L / MimiClip.RATE;
+        }
         if (LyraClip.matches(audio) && audio.length >= LyraClip.HEADER) {
             return ByteBuffer.wrap(audio, 4, 4).getInt() * 1000L / LyraClip.RATE;
         }

@@ -217,6 +217,6 @@ Thank you! / Obrigado!
 
 ## License / Licença
 
-Mesh Unity is licensed under [GPL-3.0-only](LICENSE). Codec2, built with the app, is LGPL-2.1. The Lyra v2 and Real-ESRGAN models are separate files under their own licenses (Apache 2.0 and BSD-3-Clause). Meshtastic and MeshCore are projects of their own authors; Mesh Unity is an independent client.
+Mesh Unity is licensed under [GPL-3.0-only](LICENSE). Codec2, built with the app, is LGPL-2.1. The Lyra v2, Mimi (experimental, by Kyutai) and Real-ESRGAN models are separate files under their own licenses (Apache 2.0, CC-BY 4.0 and BSD-3-Clause). Meshtastic and MeshCore are projects of their own authors; Mesh Unity is an independent client.
 
-O Mesh Unity está licenciado sob [GPL-3.0-only](LICENSE). O Codec2, compilado junto do app, segue LGPL-2.1. Os modelos Lyra v2 e Real-ESRGAN são arquivos separados, sob as próprias licenças (Apache 2.0 e BSD-3-Clause). Meshtastic e MeshCore são projetos dos seus autores; o Mesh Unity é um cliente independente.
+O Mesh Unity está licenciado sob [GPL-3.0-only](LICENSE). O Codec2, compilado junto do app, segue LGPL-2.1. Os modelos Lyra v2, Mimi (experimental, da Kyutai) e Real-ESRGAN são arquivos separados, sob as próprias licenças (Apache 2.0, CC-BY 4.0 e BSD-3-Clause). Meshtastic e MeshCore são projetos dos seus autores; o Mesh Unity é um cliente independente.

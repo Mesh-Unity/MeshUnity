@@ -65,7 +65,7 @@ final class Voice {
         int index = Wire.u(bytes[9]);
         int total = Wire.u(bytes[10]);
         int parity = Wire.u(bytes[11]);
-        if ((flags & 0x2f) != 0 || type > NACK || codec > ImageClip.CODEC || total == 0 || parity > 128
+        if ((flags & 0x2f) != 0 || type > NACK || codec > MimiClip.CODEC || total == 0 || parity > 128
                 || (type == DATA && index >= total) || (type == PARITY && index >= parity)
                 || (type == NACK && index != 0) || !MessageDigest.isEqual(tag(bytes), Arrays.copyOfRange(bytes, 12, 16))) {
             throw new IOException(Text.get(R.string.codec_voice_bad_header));
@@ -126,6 +126,9 @@ final class Voice {
         }
         if (LyraClip.matches(file)) {
             return splitBody(LyraClip.toWire(file), frameLimit, id, sequence, group, LyraClip.CODEC, LyraClip.PROFILE);
+        }
+        if (MimiClip.matches(file)) {
+            return splitBody(MimiClip.toWire(file), frameLimit, id, sequence, group, MimiClip.CODEC, MimiClip.PROFILE);
         }
         if (file.length <= AMR.length || !Arrays.equals(Arrays.copyOf(file, AMR.length), AMR)) {
             throw new IOException(Text.get(R.string.codec_amr_empty));

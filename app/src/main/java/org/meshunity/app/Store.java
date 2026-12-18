@@ -963,7 +963,7 @@ final class Store extends SQLiteOpenHelper {
                     if (!c.getString(10).isEmpty()) json.name("group").value(c.getString(10));
                     if (!c.isNull(6)) {
                         byte[] audio = c.getBlob(6);
-                        json.name(AudioDecClip.matches(audio) ? "audioDecBase64" : LyraClip.matches(audio) ? "lyraBase64" : Codec2Clip.matches(audio) ? "codec2Base64" : ImageClip.matches(audio) ? "imageBase64" : "amrBase64")
+                        json.name(AudioDecClip.matches(audio) ? "audioDecBase64" : LyraClip.matches(audio) ? "lyraBase64" : MimiClip.matches(audio) ? "mimiBase64" : Codec2Clip.matches(audio) ? "codec2Base64" : ImageClip.matches(audio) ? "imageBase64" : "amrBase64")
                                 .value(java.util.Base64.getEncoder().encodeToString(audio));
                     }
                     json.endObject();

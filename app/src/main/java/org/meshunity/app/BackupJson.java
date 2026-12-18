@@ -348,7 +348,7 @@ final class BackupJson {
                 case "amrBase64":
                     audio = audio(audio, json);
                     Voice.split(audio, Voice.MT_FRAME, 0, 0, false);
-                    if (AudioDecClip.matches(audio) || LyraClip.matches(audio) || Codec2Clip.matches(audio) || ImageClip.matches(audio)) throw new IOException(Text.get(R.string.link_backup_invalid_amr));
+                    if (AudioDecClip.matches(audio) || LyraClip.matches(audio) || MimiClip.matches(audio) || Codec2Clip.matches(audio) || ImageClip.matches(audio)) throw new IOException(Text.get(R.string.link_backup_invalid_amr));
                     break;
                 case "audioDecBase64":
                     audio = audio(audio, json);
@@ -357,6 +357,10 @@ final class BackupJson {
                 case "lyraBase64":
                     audio = audio(audio, json);
                     LyraClip.decode(audio);
+                    break;
+                case "mimiBase64":
+                    audio = audio(audio, json);
+                    MimiClip.decode(audio);
                     break;
                 case "codec2Base64":
                     audio = audio(audio, json);

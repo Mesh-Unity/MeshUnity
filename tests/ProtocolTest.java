@@ -18,6 +18,7 @@ final class ProtocolTest {
         audioDecAcrossNetworks();
         lyraAcrossNetworks();
         codec2AcrossNetworks();
+        mimiAcrossNetworks();
         imagesAcrossNetworks();
         parityRecovery();
         reliableMessaging();
@@ -29,7 +30,7 @@ final class ProtocolTest {
         sealedFiles();
         keyAgreementAndPublicChannels();
         HostSessionTest.run();
-        System.out.println("19 suites OK: contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, network bridge, usage history, password-sealed files, constant-time X25519 and public channels, message paths and telemetry");
+        System.out.println("20 suites OK: contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, Mimi, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, network bridge, usage history, password-sealed files, constant-time X25519 and public channels, message paths and telemetry");
     }
 
     /** Backups and the phone copy sealed with a password: round trip, wrong password, tampering and cut files. */
@@ -448,6 +449,28 @@ final class ProtocolTest {
             }
         }
         reject(() -> Codec2Clip.encode(5, 3200, new byte[70]), "unknown Codec2 mode refused");
+    }
+    private static void mimiAcrossNetworks() throws Exception {
+        int[] frame = {0, 2047, 1, 1024, 777, 5, 2046, 1365};
+        check(Arrays.equals(MimiClip.unpack(MimiClip.pack(frame)), frame) && MimiClip.pack(frame).length == 11, "Mimi frame: 8 codes of 11 bits in 11 bytes");
+        reject(() -> MimiClip.pack(new int[]{2048, 0, 0, 0, 0, 0, 0, 0}), "Mimi code above 11 bits refused");
+        int samples = 10 * MimiClip.RATE + 700;
+        int[][] codes = new int[MimiClip.frameCount(samples)][MimiClip.CODEBOOKS];
+        for (int f = 0; f < codes.length; f++) for (int q = 0; q < MimiClip.CODEBOOKS; q++) codes[f][q] = (f * 131 + q * 17) & 2047;
+        byte[] clip = MimiClip.encode(samples, codes);
+        check(MimiClip.matches(clip) && !LyraClip.matches(clip) && !Codec2Clip.matches(clip) && !ImageClip.matches(clip), "Mimi magic is distinct");
+        check(MimiClip.byteRate() == 138 && MimiClip.toWire(clip).length == 8 + 126 * 11, "Mimi at 1.1 kbps: 126 frames for 10 s");
+        check(Arrays.deepEquals(MimiClip.decode(clip).codes, codes), "Mimi codes survive the clip");
+        byte[] corrupted = clip.clone();
+        corrupted[corrupted.length - 1] ^= 1;
+        reject(() -> MimiClip.decode(corrupted), "Mimi corruption never gets a receipt");
+        for (int limit : new int[]{Voice.MT_FRAME, Voice.MC_DIRECT_FRAME}) {
+            List<Voice.Frame> split = Voice.split(clip, limit, 91, 6, limit == Voice.MT_FRAME);
+            Voice.Assembly received = new Voice.Assembly(split.get(0), 0);
+            for (Voice.Frame f : split) received.accept(Voice.parse(f.encode()), 1);
+            check(received.first.codec == MimiClip.CODEC && received.first.bitrate == MimiClip.PROFILE, "Mimi codec byte and profile");
+            check(Arrays.equals(clip, MimiClip.fromWire(received.body())), "identical Mimi after reassembly");
+        }
     }
     private static void imagesAcrossNetworks() throws Exception {
         int[] rgb = new int[24];

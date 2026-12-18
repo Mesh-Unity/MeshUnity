@@ -1563,7 +1563,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
     static String voiceLabel(byte[] audio) {
         if (ImageClip.matches(audio)) return IMAGE_LABEL;
         return AudioDecClip.matches(audio) ? "Mensagem de voz AudioDec" : LyraClip.matches(audio) ? "Mensagem de voz Lyra" // protocolo
-                : Codec2Clip.matches(audio) ? "Mensagem de voz Codec2" : "Mensagem de voz"; // protocolo
+                : MimiClip.matches(audio) ? "Mensagem de voz Mimi" : Codec2Clip.matches(audio) ? "Mensagem de voz Codec2" : "Mensagem de voz"; // protocolo
     }
 
     static final String IMAGE_LABEL = "Imagem"; // protocolo
@@ -3573,9 +3573,10 @@ public final class MeshService extends Service implements RadioSession.Sink {
         boolean audioDec = frame.codec == AudioDecClip.CODEC
                 && (frame.bitrate == AudioDecClip.PROFILE_4 || frame.bitrate == AudioDecClip.PROFILE_8);
         boolean lyraClip = frame.codec == LyraClip.CODEC && frame.bitrate == LyraClip.PROFILE;
+        boolean mimiClip = frame.codec == MimiClip.CODEC && frame.bitrate == MimiClip.PROFILE;
         boolean codec2Clip = frame.codec == Codec2Clip.CODEC && Codec2Clip.known(frame.bitrate);
         boolean image = frame.codec == ImageClip.CODEC && frame.bitrate == ImageClip.WEBP;
-        if (!amr && !audioDec && !lyraClip && !codec2Clip && !image) return;
+        if (!amr && !audioDec && !lyraClip && !mimiClip && !codec2Clip && !image) return;
         String id = voiceKey(radio.network, sender, frame.id);
         if (store.isHidden(id)) return;
         if (completed.containsKey(id)) {
@@ -3629,6 +3630,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (!input.preview) {
             input.preview = true;
             String label = codec == Codec2Clip.CODEC ? "Mensagem de voz Codec2" : codec == LyraClip.CODEC ? "Mensagem de voz Lyra" // protocolo
+                    : codec == MimiClip.CODEC ? "Mensagem de voz Mimi" // protocolo
                     : codec == AudioDecClip.CODEC ? "Mensagem de voz AudioDec" : "Mensagem de voz"; // protocolo
             store.putIncoming(new Store.Chat(id, input.radio.network, input.group ? BROADCAST : input.sender, input.channel,
                     input.sender, label, null, false, System.currentTimeMillis(), state, "", null, input.hops, 0)
@@ -3710,6 +3712,10 @@ public final class MeshService extends Service implements RadioSession.Sink {
             if (!complete) return;
             audio = LyraClip.fromWire(assembly.body());
             try { LyraClip.decode(audio); } catch (IOException invalid) { return; }
+        } else if (assembly.first.codec == MimiClip.CODEC) {
+            if (!complete) return;
+            audio = MimiClip.fromWire(assembly.body());
+            try { MimiClip.decode(audio); } catch (IOException invalid) { return; }
         } else {
             audio = assembly.amr();
             if (audio.length <= Voice.AMR.length || (!complete && !prefs.getBoolean("voice-partial", true))) return;

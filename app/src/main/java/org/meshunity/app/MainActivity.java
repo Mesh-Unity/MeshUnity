@@ -109,7 +109,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
     private static final int CONTACT_IMAGE = 25, CONTACT_CAMERA = 26, EXPORT_CONTACTS = 27, EXPORT_CHAT = 28;
     private static final int IMPORT_CONTACTS = 30, IMPORT_CHAT = 31;
     private static final int SAVE_PRIVATE_KEY = 32, MAP_LOCATION_PERMISSION = 33, NOTIFICATION_PERMISSION = 34;
-    private static final int LYRA_FILE = 35, GPS_PERMISSION = 36, SAVE_MESSAGE = 37, SHARE_LOCATION_PERMISSION = 38;
+    private static final int LYRA_FILE = 35, MIMI_FILE = 46, GPS_PERMISSION = 36, SAVE_MESSAGE = 37, SHARE_LOCATION_PERMISSION = 38;
     private final Set<String> selectedMessages = new java.util.LinkedHashSet<>();
     private final Map<String, Store.Chat> visibleChats = new java.util.LinkedHashMap<>();
     private boolean selectingMessages;
@@ -182,6 +182,10 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
     private final Runnable recordingTick = this::tickRecording;
     private final Runnable previewTick = this::tickPreview;
     private LyraModel lyra;
+    private MimiModel mimi;
+    private final Map<String, byte[]> mimiPlayed = new java.util.LinkedHashMap<String, byte[]>(8, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, byte[]> eldest) { return size() > 4; }
+    };
     private UpscaleModel upscaler;
     private Button upscaleButton;
     private final java.util.concurrent.ExecutorService upscaling = java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -215,6 +219,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         hybrid = prefs.getBoolean("hybrid-view", false);
         new File(getFilesDir(), "audiodec.zip").delete(); // AudioDec was removed in 0.4.0-etapa7.60
         lyra = new LyraModel(new File(getFilesDir(), "lyra.zip"));
+        mimi = new MimiModel(new File(getFilesDir(), "mimi"));
         upscaler = new UpscaleModel(new File(getFilesDir(), "upscale.tflite"));
         String theme = prefs.getString("theme", "dark");
         boolean light = theme.equals("light") || (theme.equals("system")
@@ -2007,6 +2012,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
             chip.addView(title, new LinearLayout.LayoutParams(-1, -2));
             String detail = blocked ? getString(R.string.conv_economy_profile) : !installed ? getString(R.string.conv_not_installed)
                     : codec == VoiceCodec.LYRA ? getString(R.string.conv_rate_lyra)
+                    : codec == VoiceCodec.MIMI ? getString(R.string.conv_rate_mimi)
                     : codec == VoiceCodec.CODEC2 ? getString(R.string.conv_rate_codec2) : getString(R.string.conv_rate_codec2_700);
             TextView info = label(detail, 11, installed && !blocked ? DIM : RECORDING, false);
             info.setSingleLine(true);
@@ -2032,7 +2038,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
     }
 
     private void codecMissing(VoiceCodec codec) {
-        if (codec != VoiceCodec.LYRA) { modelOptions(codec); return; }
+        if (codec != VoiceCodec.LYRA && codec != VoiceCodec.MIMI) { modelOptions(codec); return; }
         new FitDialog(this).setTitle(getString(R.string.conv_codec_missing_title))
                 .setMessage(getString(R.string.conv_codec_missing_message, codec.title))
                 .setPositiveButton(getString(R.string.conv_install), (dialog, which) -> { closeCodecMenu(); modelOptions(codec); })
@@ -2052,12 +2058,14 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
 
     private boolean modelReady(VoiceCodec codec) {
         if (codec == VoiceCodec.LYRA) return lyra.installed();
+        if (codec == VoiceCodec.MIMI) return mimi.installed();
         if (codec == VoiceCodec.CODEC2 || codec == VoiceCodec.CODEC2_700) return Codec2.available();
         return false;
     }
 
     private void modelOptions(VoiceCodec codec) {
         if (codec == VoiceCodec.LYRA) lyraOptions();
+        else if (codec == VoiceCodec.MIMI) mimiOptions();
         else if (codec.sendable) say(getString(R.string.conv_codec2_unavailable));
         else say(codec.title + ": " + codec.detail());
     }
@@ -2204,12 +2212,13 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         int rate = draftRate, ch = draftChannel;
         String to = draftPeer;
         LyraModel lyraModel = lyra;
+        MimiModel mimiModel = mimi;
         int silence = prefs.getInt("voice-silence", VoiceAudio.SILENCE_PAUSES);
         discardDraft();
         updateComposer();
         followSent();
         say(getString(R.string.conv_sending_notice));
-        mesh.sendEncoded(() -> VoiceAudio.encode(codec, pcm, rate, lyraModel, silence), active, to, ch);
+        mesh.sendEncoded(() -> VoiceAudio.encode(codec, pcm, rate, lyraModel, mimiModel, silence), active, to, ch);
     }
 
     private static String etaText(long millis) {
@@ -7126,13 +7135,27 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
     private byte[] playable(byte[] audio) throws IOException {
         if (AudioDecClip.matches(audio)) throw new IOException(getString(R.string.media_audiodec_unsupported));
         if (LyraClip.matches(audio)) return Pcm.wav(lyra.decode(audio), LyraClip.RATE);
+        if (MimiClip.matches(audio)) {
+            // Mimi takes seconds to decode on simple phones: the last few clips stay ready to play again.
+            String key;
+            try {
+                key = java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(audio));
+            } catch (java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+            synchronized (mimiPlayed) {
+                byte[] ready = mimiPlayed.get(key);
+                if (ready != null) return ready;
+            }
+            byte[] wav = Pcm.wav(mimi.decode(audio), MimiClip.RATE);
+            synchronized (mimiPlayed) { mimiPlayed.put(key, wav); }
+            return wav;
+        }
         if (Codec2Clip.matches(audio)) return Pcm.wav(Codec2.decodeClip(audio), Codec2Clip.RATE);
         return audio;
     }
 
     private VoiceCodec codecOf(byte[] audio) {
         if (Codec2Clip.matches(audio)) return Codec2Clip.profileOf(audio) == Codec2Clip.MODE_700C ? VoiceCodec.CODEC2_700 : VoiceCodec.CODEC2;
-        return AudioDecClip.matches(audio) ? VoiceCodec.AUDIODEC : LyraClip.matches(audio) ? VoiceCodec.LYRA : VoiceCodec.VOICETASTIC;
+        return AudioDecClip.matches(audio) ? VoiceCodec.AUDIODEC : LyraClip.matches(audio) ? VoiceCodec.LYRA : MimiClip.matches(audio) ? VoiceCodec.MIMI : VoiceCodec.VOICETASTIC;
     }
 
     /** Views of one voice bubble: play/pause, waveform and "00:03/00:08". */
@@ -7648,6 +7671,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         side.addView(row.wave, new LinearLayout.LayoutParams(Math.min(dp(190), Math.max(dp(120), width - dp(60))), dp(30)));
         String codec = chat.body.equals("Mensagem de voz AudioDec") ? getString(R.string.media_codec_audiodec_old) // chave interna
                 : chat.body.equals("Mensagem de voz Lyra") ? "Lyra" // chave interna
+                : chat.body.equals("Mensagem de voz Mimi") ? "Mimi" // chave interna
                 : chat.body.equals("Mensagem de voz Codec2") ? (Codec2Clip.matches(audio) && Codec2Clip.profileOf(audio) == Codec2Clip.MODE_700C ? "Codec2 700" : "Codec2") // chave interna
                 : "Voicetastic";
         LinearLayout meta = row();
@@ -10719,7 +10743,8 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         if (request == SAVE_MESSAGE) { writeSavedMessage(uri); return; }
         if (request == IMAGE_PICK) { prepareImage(uri, null); return; }
         if (request == UPSCALE_FILE) { importUpscaler(uri); return; }
-        if (request == LYRA_FILE) { importModel(uri); return; }
+        if (request == LYRA_FILE) { importModel(uri, false); return; }
+        if (request == MIMI_FILE) { importModel(uri, true); return; }
         if (request == BACKUP_EXPORT) { exportBackup(uri); return; }
         if (request == BACKUP_IMPORT) { restoreBackup(uri); return; }
 
@@ -10732,6 +10757,11 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
                 say(getString(R.string.radio_cot_exported));
             } catch (IOException e) { say(e.getMessage()); }
         }
+    }
+
+    private void mimiOptions() {
+        modelDialog(getString(R.string.radio_mimi_title), getString(R.string.radio_mimi_about,
+                getString(mimi.installed() ? R.string.media_model_installed : R.string.radio_mimi_import_hint)), mimi.installed(), MIMI_FILE);
     }
 
     private void lyraOptions() {
@@ -10748,16 +10778,17 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
                 .setNegativeButton(getString(R.string.action_close), null).show();
     }
 
-    private void importModel(Uri uri) {
+    private void importModel(Uri uri, boolean isMimi) {
         if (importingModel) return;
         importingModel = true;
-        String name = "Lyra";
+        String name = isMimi ? "Mimi" : "Lyra";
         say(getString(R.string.radio_importing_model, name));
         tasks.execute(() -> {
             String result;
             try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
                 if (input == null) throw new IOException(getString(R.string.media_file_unavailable));
-                lyra.install(input);
+                if (isMimi) mimi.install(input);
+                else lyra.install(input);
                 result = getString(R.string.radio_model_installed, name);
             } catch (IOException | RuntimeException | LinkageError error) {
                 result = getString(R.string.radio_model_not_installed, name, error.getMessage());
@@ -15048,6 +15079,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         });
         LinearLayout models = section(screen, getString(R.string.pref_ai_voice_models));
         addOption(models, action(lyra.installed() ? getString(R.string.pref_lyra_installed) : getString(R.string.pref_lyra_install), false, this::lyraOptions));
+        addOption(models, action(mimi.installed() ? getString(R.string.pref_mimi_installed) : getString(R.string.pref_mimi_install), false, this::mimiOptions));
         LinearLayout sent = section(screen, getString(R.string.pref_sent_images));
         sent.addView(label(getString(R.string.pref_image_algorithm, ImagePrep.ALGORITHM), 14, DIM, false));
         android.widget.RadioGroup colourGroup = new android.widget.RadioGroup(this);

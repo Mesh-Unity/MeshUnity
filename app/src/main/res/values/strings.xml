@@ -2917,4 +2917,14 @@
     <string name="app_backup_sealed_message">This backup is protected by a password.</string>
     <string name="app_backup_opening">Opening the backup…</string>
     <string name="conv_public_channel">Public channel: anyone with a %1$s radio can read these messages.</string>
+    <string name="codec_detail_mimi">AI · 1.1 kbps · experimental · needs model</string>
+    <string name="conv_rate_mimi">AI · 1.1 kbps</string>
+    <string name="codec_mimi_import">Import the Mimi model in Settings</string>
+    <string name="radio_mimi_title">Mimi (experimental)</string>
+    <string name="radio_mimi_about">Kyutai neural voice codec at 1.1 kbps (24 kHz), experimental. It sends fewer bytes than Codec2 1300 with far more natural voice, but the model is large (about 175 MB) and slow phones take several seconds to compress and play. The receiver needs Mesh Unity and the Mimi package to listen. Model: Kyutai, CC-BY 4.0, LiteRT conversion by litert-community. %1$s</string>
+    <string name="radio_mimi_import_hint">Import the mimi.zip package to enable it.</string>
+    <string name="pref_mimi_installed">Mimi installed (experimental)</string>
+    <string name="pref_mimi_install">Install Mimi (experimental)</string>
+    <string name="codec_mimi_encoder_failed">Failed to run the Mimi encoder</string>
+    <string name="codec_mimi_decoder_failed">Failed to run the Mimi decoder</string>
 </resources>

@@ -62,7 +62,7 @@
                 <data android:scheme="meshunity" android:host="group" />
             </intent-filter>
         </activity>
-        <provider android:name=".ClipboardAudio" android:authorities="org.meshunity.app.audio"
+        <provider android:name=".ClipboardAudio" android:authorities="${applicationId}.audio"
             android:exported="false" android:grantUriPermissions="true" />
         <service android:name=".MeshService" android:exported="false" android:foregroundServiceType="connectedDevice|location" />
         <receiver android:name=".Updater$Result" android:exported="false" />

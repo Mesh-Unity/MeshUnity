@@ -2,6 +2,12 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 118
+
+- **Curva da bateria em forma de equalizador:** na bateria do rádio (MeshCore e Meshtastic), a faixa de tensão personalizada agora é uma curva de 21 pontos, de 0 % a 100 % de 5 em 5. Toque numa barra e deslize o ponto, ou use − e + para ajustar 0,01 V. Cada ponto fica sempre acima do anterior. "Curva da tecnologia" recomeça pela descarga real da célula, e "Linear" liga 0 % a 100 % numa reta. Uma faixa personalizada salva antes vira curva sozinha, com os mesmos 0 % e 100 %.
+- **Parar uma conexão vale até reabrir o app:** ao tocar em Parar, Desconectar, "Agora não" ou "Parar reconexão" na notificação, o app desiste do rádio, inclusive de uma tentativa já em andamento. Nada em segundo plano tenta de novo: voltar à tela, religar o Bluetooth, um anúncio do rádio ou o plano de energia. A conexão volta na próxima vez que o app for aberto, ou antes se você mandar conectar.
+- **Brasil 902 saiu da lista de regiões do Meshtastic:** o padrão no Brasil é o Brasil ANZ. Um rádio que já esteja em Brasil 902 continua mostrando essa região.
+
 ## Build 117
 
 - **Padrão Brasil no Meshtastic:** a lista de regiões começa com **Brasil ANZ (915–928 MHz)**, a faixa permitida pela Anatel. Ao escolher, o app preenche a região ANZ, o preset LongFast e o slot de frequência 20 (919,875 MHz). Com o slot fixo, o LongFast (chave AQ==) continua como secundário na rede pública mesmo com um canal primário privado. Vale no assistente da primeira configuração e em Ajustes › LoRa. A faixa Brasil 902 (902–907,5 MHz) continua disponível em "Mais regiões".

@@ -176,7 +176,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         if (intent != null && ACTION_STOP_RECONNECT.equals(intent.getAction())) {
-            for (Wire.Network network : Wire.Network.values()) if (reconnecting(network)) cancelReconnect(network);
+            for (Wire.Network network : Wire.Network.values()) if (tryingToConnect(network)) cancelReconnect(network);
             if (!hasWork()) { stopRadios(); return START_NOT_STICKY; }
             return START_STICKY;
         }
@@ -528,10 +528,17 @@ public final class MeshService extends Service implements RadioSession.Sink {
     }
 
     boolean autoReconnect(Wire.Network network) {
-        return prefs.getBoolean(network.name() + ":auto", false) && !prefs.getString(network.name() + ":endpoint", "").isEmpty();
+        return prefs.getBoolean(network.name() + ":auto", false) && !prefs.getString(network.name() + ":endpoint", "").isEmpty()
+                && !userOff.contains(network);
     }
 
     boolean reconnecting(Wire.Network network) { return reconnectTasks.containsKey(network); }
+
+    /** True while the app is after a radio: between reconnection attempts or in the middle of one. */
+    boolean tryingToConnect(Wire.Network network) {
+        RadioSession session = sessions.get(network);
+        return reconnecting(network) || session != null && !session.stopped && !session.ready;
+    }
 
     /** Text for the interface while a radio is between attempts, or null. */
     String reconnectStatus(Wire.Network network) {
@@ -566,10 +573,15 @@ public final class MeshService extends Service implements RadioSession.Sink {
         if (name != null && !name.isEmpty()) prefs.edit().putString(network.name() + ":endpoint-name", name).apply();
     }
 
-    /** Stops trying to reach the last radio. It returns only after a new manual connection. */
+    /**
+     * Stops trying to reach the last radio, also an attempt already under way. It is the user's choice ("Parar",
+     * "Desconectar", "Agora não", the notification) and holds until a manual connection or the next time the app
+     * starts: nothing in the background (reopening the screen, Bluetooth back on, an advert, the energy plan) retries.
+     */
     void cancelReconnect(Wire.Network network) {
-        // Always the user's choice ("Desligar", "Parar", the notification): it holds until asked again or the app restarts.
         userOff.add(network);
+        RadioSession attempt = sessions.get(network);
+        if (attempt != null && !attempt.ready) drop(network);
         prefs.edit().putBoolean(network.name() + ":auto", false).apply();
         openDeadline.remove(network);
         openFailures.remove(network);
@@ -774,7 +786,7 @@ public final class MeshService extends Service implements RadioSession.Sink {
         Notification.Builder builder = new Notification.Builder(this, "radios").setSmallIcon(R.drawable.ic_mesh)
                 .setContentTitle("Mesh Unity").setContentText(text).setContentIntent(launch).setOngoing(true);
         boolean reconnecting = false;
-        for (Wire.Network network : Wire.Network.values()) reconnecting |= reconnecting(network);
+        for (Wire.Network network : Wire.Network.values()) reconnecting |= tryingToConnect(network);
         if (reconnecting) {
             PendingIntent stop = PendingIntent.getService(this, 3, new Intent(this, MeshService.class).setAction(ACTION_STOP_RECONNECT),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);

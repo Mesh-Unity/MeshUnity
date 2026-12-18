@@ -695,8 +695,22 @@ final class ProtocolTest {
         range.save(editor, "MESHCORE:", "b8c2");
         PowerPolicy.BatteryProfile own = PowerPolicy.BatteryProfile.load(settings, "MESHCORE:", "b8c2");
         PowerPolicy.BatteryProfile other = PowerPolicy.BatteryProfile.load(settings, "MESHCORE:", "435e");
-        check(own.signature().equals(range.signature()) && other.type == PowerPolicy.Battery.LIPO && !other.custom && !other.appCalc,
+        // A range saved before the equalizer comes back as 21 points with the same ends and about the same reading.
+        check(own.custom && own.points != null && own.emptyMv == 3350 && own.fullMv == 4200 && Math.abs(own.percent(3.74) - range.percent(3.74)) <= 1
+                        && other.type == PowerPolicy.Battery.LIPO && !other.custom && !other.appCalc,
                 "battery profile per radio, new radios take the last chemistry");
+        own.save(editor, "MESHCORE:", "b8c2");
+        check(PowerPolicy.BatteryProfile.load(settings, "MESHCORE:", "b8c2").signature().equals(own.signature()), "equalizer curve saved and loaded");
+        int[] lipo = PowerPolicy.BatteryProfile.curvePoints(PowerPolicy.Battery.LIPO);
+        boolean rising = lipo.length == 21 && lipo[0] == 3000 && lipo[20] == 4200;
+        for (int i = 1; i < lipo.length; i++) rising &= lipo[i] > lipo[i - 1];
+        PowerPolicy.BatteryProfile eq = PowerPolicy.BatteryProfile.defaults(PowerPolicy.Battery.LI_ION);
+        eq.custom = true;
+        eq.usePoints(PowerPolicy.BatteryProfile.linePoints(3200, 4200));
+        check(rising && eq.problem() == null && eq.percent(3.70) == 50 && eq.percent(3.25) == 5 && Math.abs(eq.voltageFor(50) - 3.70) < 0.001,
+                "equalizer points: rising, percent between points and the voltage of a percent");
+        eq.points[10] = eq.points[9];
+        check(eq.problem() != null, "equalizer points must rise");
         PowerPolicy.BatteryProfile lifepo = PowerPolicy.BatteryProfile.defaults(PowerPolicy.Battery.LIFEPO4);
         check(lifepo.percent(3.49) == 94 && lifepo.mismatch(3.49, 3.95) != null && lifepo.mismatch(3.49, 3.49) == null
                 && PowerPolicy.BatteryProfile.defaults(PowerPolicy.Battery.LIPO).mismatch(3.49, 4.1) == null

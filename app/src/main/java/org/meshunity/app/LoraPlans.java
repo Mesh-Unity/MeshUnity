@@ -179,7 +179,8 @@ final class LoraPlans {
     /** Region list shown in the app: the Brazilian default first, then every region by name; "Não definida" on top. */
     static int[] regionOrder() {
         java.util.List<Integer> rest = new java.util.ArrayList<>();
-        for (int i = 1; i < REGIONS.length; i++) rest.add(i);
+        // Brasil 902 is left out of the list: the Brazilian default is ANZ. A radio already on it still shows it.
+        for (int i = 1; i < REGIONS.length; i++) if (i != 26) rest.add(i);
         java.text.Collator collator = java.text.Collator.getInstance(new Locale("pt", "BR"));
         rest.sort((a, b) -> collator.compare(REGIONS[a].title(), REGIONS[b].title()));
         int[] order = new int[rest.size() + 2];

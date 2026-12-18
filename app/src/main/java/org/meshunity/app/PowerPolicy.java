@@ -107,9 +107,72 @@ final class PowerPolicy {
         boolean custom;
         int emptyMv, fullMv;
         boolean linear;
+        /**
+         * Custom curve: the voltage (mV) of 0, 5, 10 ... 100 % — {@link #POINTS} values, each above the previous
+         * one. Set whenever {@link #custom} is; emptyMv and fullMv are its ends.
+         */
+        int[] points;
         /** Meshtastic only: ignore the firmware's percent and compute it from the voltage. */
         boolean appCalc;
         int offsetMv;
+
+        /** Points of a custom curve: 0 to 100 % in steps of 5. */
+        static final int POINTS = 21, STEP_MV = 10;
+
+        /** The chemistry's own curve as points, rounded to 10 mV and kept rising. */
+        static int[] curvePoints(Battery type) {
+            int[] out = new int[POINTS];
+            for (int i = 0; i < POINTS; i++) out[i] = (int) Math.round(type.voltageAt(i * 5) * 100) * 10;
+            return rising(out);
+        }
+
+        /** A straight line from {@code emptyMv} to {@code fullMv}, as points. */
+        static int[] linePoints(int emptyMv, int fullMv) {
+            int[] out = new int[POINTS];
+            for (int i = 0; i < POINTS; i++) out[i] = (int) Math.round((emptyMv + (fullMv - emptyMv) * i / (double) (POINTS - 1)) / STEP_MV) * STEP_MV;
+            return rising(out);
+        }
+
+        /** Each point at least 10 mV above the previous one (flat stretches of a curve are lifted). */
+        static int[] rising(int[] values) {
+            for (int i = 1; i < values.length; i++) if (values[i] < values[i - 1] + STEP_MV) values[i] = values[i - 1] + STEP_MV;
+            return values;
+        }
+
+        /** Points of a curve saved before the equalizer: the old 0 % / 100 % range, curved or straight. */
+        private static int[] legacyPoints(Battery type, int emptyMv, int fullMv, boolean linear) {
+            if (linear) return linePoints(emptyMv, fullMv);
+            double empty = emptyMv / 1000d, full = fullMv / 1000d, low = type.curve(empty), high = type.curve(full);
+            if (high - low < 1) return linePoints(emptyMv, fullMv);
+            int[] out = new int[POINTS];
+            for (int i = 0; i < POINTS; i++) out[i] = (int) Math.round(type.voltageAt(low + (high - low) * i * 5 / 100d) * 100) * 10;
+            out[0] = (int) Math.round(empty * 100) * 10;
+            out[POINTS - 1] = (int) Math.round(full * 100) * 10;
+            return rising(out);
+        }
+
+        static String pointsText(int[] values) {
+            StringBuilder text = new StringBuilder();
+            for (int value : values) text.append(text.length() == 0 ? "" : ",").append(value);
+            return text.toString();
+        }
+
+        static int[] parsePoints(String text) {
+            if (text == null || text.isEmpty()) return null;
+            String[] parts = text.split(",");
+            if (parts.length != POINTS) return null;
+            int[] out = new int[POINTS];
+            try { for (int i = 0; i < POINTS; i++) out[i] = Integer.parseInt(parts[i].trim()); }
+            catch (NumberFormatException bad) { return null; }
+            return out;
+        }
+
+        /** Sets a custom curve and its ends. */
+        void usePoints(int[] values) {
+            points = values.clone();
+            emptyMv = points[0];
+            fullMv = points[POINTS - 1];
+        }
 
         static BatteryProfile defaults(Battery type) {
             BatteryProfile profile = new BatteryProfile();
@@ -130,13 +193,19 @@ final class PowerPolicy {
             BatteryProfile profile = defaults(type);
             if (!set) return profile;
             profile.custom = settings.flag(own + "custom", false);
-            if (profile.custom) {
-                profile.emptyMv = settings.number(own + "empty-mv", profile.emptyMv);
-                profile.fullMv = settings.number(own + "full-mv", profile.fullMv);
-                if (profile.problem() != null) profile.custom = false;
-                if (!profile.custom) { profile.emptyMv = defaults(type).emptyMv; profile.fullMv = defaults(type).fullMv; }
-            }
             profile.linear = settings.flag(own + "linear", false);
+            if (profile.custom) {
+                int[] values = parsePoints(settings.text(own + "points", ""));
+                if (values == null) values = legacyPoints(type, settings.number(own + "empty-mv", profile.emptyMv),
+                        settings.number(own + "full-mv", profile.fullMv), profile.linear);
+                profile.usePoints(values);
+                if (profile.problem() != null) {
+                    profile.custom = false;
+                    profile.points = null;
+                    profile.emptyMv = defaults(type).emptyMv;
+                    profile.fullMv = defaults(type).fullMv;
+                }
+            }
             profile.appCalc = settings.flag(own + "app-calc", false);
             profile.offsetMv = Math.max(-500, Math.min(500, settings.number(own + "offset-mv", 0)));
             return profile;
@@ -153,6 +222,7 @@ final class PowerPolicy {
             editor.number(own + "empty-mv", emptyMv);
             editor.number(own + "full-mv", fullMv);
             editor.flag(own + "linear", linear);
+            editor.text(own + "points", custom && points != null ? pointsText(points) : "");
             editor.flag(own + "app-calc", appCalc);
             editor.number(own + "offset-mv", offsetMv);
         }
@@ -168,12 +238,14 @@ final class PowerPolicy {
                 return Text.get(R.string.plan_battery_range,
                         type.lowest(), type.highest(), shortName(type));
             if (full - empty < 0.3 - 1e-9) return Text.get(R.string.plan_battery_gap, 100, 0);
+            if (points != null) for (int i = 1; i < points.length; i++)
+                if (points[i] <= points[i - 1]) return Text.get(R.string.plan_battery_points_order, i * 5, (i - 1) * 5);
             return null;
         }
 
         /** Compact text of everything that changes the result, to compare a form with what is saved. */
         String signature() {
-            return type.name() + (custom ? "|" + emptyMv + "|" + fullMv + "|" + (linear ? "L" : "C") : "|default") + "|" + (appCalc ? "app" : "fw") + "|" + offsetMv;
+            return type.name() + (custom ? "|" + (points != null ? pointsText(points) : emptyMv + "|" + fullMv + "|" + (linear ? "L" : "C")) : "|default") + "|" + (appCalc ? "app" : "fw") + "|" + offsetMv;
         }
 
         /** The reading with the correction applied. */
@@ -185,6 +257,16 @@ final class PowerPolicy {
             double volts = corrected(measured), empty = emptyVolts(), full = fullVolts();
             if (volts <= empty) return 0;
             if (volts >= full) return 100;
+            if (custom && points != null) {
+                for (int i = 1; i < POINTS; i++) {
+                    double top = points[i] / 1000d;
+                    if (volts <= top) {
+                        double bottom = points[i - 1] / 1000d;
+                        return (int) Math.round((i - 1) * 5 + (volts - bottom) / (top - bottom) * 5);
+                    }
+                }
+                return 100;
+            }
             double low = type.curve(empty), high = type.curve(full);
             if (linear || high - low < 1) return (int) Math.round((volts - empty) / (full - empty) * 100);
             return (int) Math.round(Math.max(0, Math.min(100, (type.curve(volts) - low) / (high - low) * 100)));
@@ -193,7 +275,10 @@ final class PowerPolicy {
         /** Voltage (as the radio reports it, before the correction) that this profile shows as {@code target} percent. */
         double voltageFor(int target) {
             double empty = emptyVolts(), full = fullVolts(), volts;
-            if (linear) volts = empty + (full - empty) * target / 100d;
+            if (custom && points != null) {
+                int at = Math.max(0, Math.min(100, target)), i = Math.min(POINTS - 2, at / 5);
+                volts = (points[i] + (points[i + 1] - points[i]) * (at - i * 5) / 5d) / 1000d;
+            } else if (linear) volts = empty + (full - empty) * target / 100d;
             else {
                 double low = type.curve(empty), high = type.curve(full);
                 volts = type.voltageAt(low + (high - low) * target / 100d);

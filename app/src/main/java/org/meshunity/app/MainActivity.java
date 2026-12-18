@@ -655,8 +655,9 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
                         mesh.retryOpenReconnect(net);
                         say(getString(R.string.msg_reconnecting_to, net.title));
                     })
-                    .setNegativeButton(getString(R.string.action_not_now), (dialog, which) -> mesh.dismissOpenFailure(net))
-                    .setOnCancelListener(dialog -> mesh.dismissOpenFailure(net))
+                    // "Agora não" (or closing the dialog) gives up on this radio until the app starts again.
+                    .setNegativeButton(getString(R.string.action_not_now), (dialog, which) -> { mesh.dismissOpenFailure(net); mesh.cancelReconnect(net); })
+                    .setOnCancelListener(dialog -> { mesh.dismissOpenFailure(net); mesh.cancelReconnect(net); })
                     .show();
             return;
         }
@@ -12290,6 +12291,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
             if (value == storedRegion || allowed) regionValues.add(value);
         }
         if (!regionValues.contains(0)) regionValues.add(0, 0);
+        if (!onBrazilAnz && !regionValues.contains(storedRegion) && LoraPlans.hasBand(storedRegion)) regionValues.add(storedRegion);
         String[] regionNames = new String[regionValues.size()];
         for (int i = 0; i < regionNames.length; i++) {
             LoraPlans.Region r = LoraPlans.region(regionValues.get(i));
@@ -14224,16 +14226,49 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         battery.addView(range);
         LinearLayout customBox = new LinearLayout(this);
         customBox.setOrientation(LinearLayout.VERTICAL);
-        caption(customBox, getString(R.string.energy_empty_caption));
-        EditText emptyField = voltsField(getString(R.string.energy_empty_hint), saved.emptyVolts());
-        customBox.addView(emptyField);
-        caption(customBox, getString(R.string.energy_full_caption));
-        EditText fullField = voltsField(getString(R.string.energy_full_hint), saved.fullVolts());
-        customBox.addView(fullField);
-        caption(customBox, getString(R.string.energy_shape_caption));
-        android.widget.Spinner shape = spinner(getString(R.string.energy_shape), new String[]{getString(R.string.energy_shape_curve), getString(R.string.energy_shape_linear)}, saved.linear ? 1 : 0);
-        customBox.addView(shape);
-        customBox.addView(label(getString(R.string.energy_shape_note), 12, DIM, false));
+        // Equalizer: the voltage of each 5 %, dragged on its bar or nudged 10 mV at a time.
+        caption(customBox, getString(R.string.energy_curve_caption));
+        BatteryCurveView curve = new BatteryCurveView(this, ACCENT, PANEL, DIM, LINE);
+        java.util.function.ToIntFunction<PowerPolicy.Battery> lowMv = chem -> (int) Math.round(chem.lowest() * 1000);
+        java.util.function.ToIntFunction<PowerPolicy.Battery> highMv = chem -> (int) Math.round(chem.highest() * 1000);
+        curve.set(saved.custom && saved.points != null ? saved.points : PowerPolicy.BatteryProfile.curvePoints(saved.type),
+                lowMv.applyAsInt(saved.type), highMv.applyAsInt(saved.type));
+        customBox.addView(curve, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout nudge = new LinearLayout(this);
+        nudge.setOrientation(LinearLayout.HORIZONTAL);
+        nudge.setGravity(Gravity.CENTER_VERTICAL);
+        TextView pointText = label("", 15, ACCENT, true);
+        pointText.setGravity(Gravity.CENTER);
+        Runnable showPoint = () -> pointText.setText(getString(R.string.energy_curve_point, curve.selected() * 5,
+                curve.points()[curve.selected()] / 1000d));
+        Button down = action("−", false, () -> curve.nudge(-1));
+        Button up = action("+", false, () -> curve.nudge(1));
+        down.setContentDescription(getString(R.string.energy_curve_down));
+        up.setContentDescription(getString(R.string.energy_curve_up));
+        down.setTextSize(22);
+        up.setTextSize(22);
+        nudge.addView(down, new LinearLayout.LayoutParams(dp(64), dp(48)));
+        nudge.addView(pointText, new LinearLayout.LayoutParams(0, -2, 1));
+        nudge.addView(up, new LinearLayout.LayoutParams(dp(64), dp(48)));
+        LinearLayout.LayoutParams nudgeLp = new LinearLayout.LayoutParams(-1, -2);
+        nudgeLp.topMargin = dp(6);
+        customBox.addView(nudge, nudgeLp);
+        curve.setListener(showPoint::run);
+        showPoint.run();
+        LinearLayout shapes = row();
+        weight(shapes, action(getString(R.string.energy_shape_curve_short), false, () -> {
+            PowerPolicy.Battery chem = types[type.getSelectedItemPosition()];
+            curve.set(PowerPolicy.BatteryProfile.curvePoints(chem), lowMv.applyAsInt(chem), highMv.applyAsInt(chem));
+            showPoint.run();
+        }));
+        weight(shapes, action(getString(R.string.energy_shape_linear_short), false, () -> {
+            PowerPolicy.Battery chem = types[type.getSelectedItemPosition()];
+            int[] now = curve.points();
+            curve.set(PowerPolicy.BatteryProfile.linePoints(now[0], now[now.length - 1]), lowMv.applyAsInt(chem), highMv.applyAsInt(chem));
+            showPoint.run();
+        }));
+        customBox.addView(shapes);
+        customBox.addView(label(getString(R.string.energy_curve_note), 12, DIM, false));
         battery.addView(customBox);
 
         android.widget.Spinner source = null;
@@ -14252,7 +14287,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         battery.addView(offsetField);
         Button calibrate = action(getString(R.string.energy_calibrate), false, () -> {
             RadioSession now = radio(net);
-            PowerPolicy.BatteryProfile form = batteryForm(types, type, range, emptyField, fullField, shape, sourceChoice, offsetField, saved);
+            PowerPolicy.BatteryProfile form = batteryForm(types, type, range, curve, sourceChoice, offsetField, saved);
             if (now == null || now.voltage == null) { say(getString(R.string.energy_no_voltage)); return; }
             Double average = now.voltages.average(System.currentTimeMillis());
             double measured = average != null ? average : now.voltage;
@@ -14279,14 +14314,13 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         battery.addView(label(getString(canShutdown ? R.string.energy_limits_note_shutdown
                 : net == Wire.Network.MESHCORE ? R.string.energy_limits_note_mc : R.string.energy_limits_note), 12, DIM, false));
         Sync sync = new Sync(null)
-                .bind(() -> batteryForm(types, type, range, emptyField, fullField, shape, sourceChoice, offsetField, saved).signature(),
+                .bind(() -> batteryForm(types, type, range, curve, sourceChoice, offsetField, saved).signature(),
                         r -> stored.get().signature())
                 .bind(minimum::getProgress, r -> prefs.getInt(p + "battery-min", 15))
                 .bind(maximum::getProgress, r -> prefs.getInt(p + "battery-max", 100) - 50);
         if (canShutdown) sync.box(shutdown, r -> prefs.getBoolean(p + "battery-shutdown", false));
         applyButton(battery, screen, sync::inSync, apply -> {
-            PowerPolicy.BatteryProfile form = batteryForm(types, type, range, emptyField, fullField, shape, sourceChoice, offsetField, saved);
-            if (form.custom && (form.emptyMv < 0 || form.fullMv < 0)) { say(getString(R.string.energy_type_both_example)); return; }
+            PowerPolicy.BatteryProfile form = batteryForm(types, type, range, curve, sourceChoice, offsetField, saved);
             String problem = form.custom ? form.problem() : null;
             if (problem != null) { say(problem); return; }
             SharedPreferences.Editor edit = prefs.edit();
@@ -14313,17 +14347,18 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
                             .setMessage(getString(R.string.energy_use_default_range,
                                     PowerPolicy.BatteryProfile.shortName(now), now.empty(), now.full()))
                             .setPositiveButton(getString(R.string.energy_use_default), (d, w) -> {
-                                emptyField.setText(String.format(Locale.getDefault(), "%.2f", now.empty()));
-                                fullField.setText(String.format(Locale.getDefault(), "%.2f", now.full()));
+                                curve.set(PowerPolicy.BatteryProfile.curvePoints(now), lowMv.applyAsInt(now), highMv.applyAsInt(now));
+                                showPoint.run();
                             })
-                            .setNegativeButton(getString(R.string.energy_keep_mine), null).show();
+                            .setNegativeButton(getString(R.string.energy_keep_mine), (d, w) ->
+                                    curve.set(curve.points(), lowMv.applyAsInt(now), highMv.applyAsInt(now))).show();
                 } else {
-                    emptyField.setText(String.format(Locale.getDefault(), "%.2f", now.empty()));
-                    fullField.setText(String.format(Locale.getDefault(), "%.2f", now.full()));
+                    curve.set(PowerPolicy.BatteryProfile.curvePoints(now), lowMv.applyAsInt(now), highMv.applyAsInt(now));
+                    showPoint.run();
                 }
             }
-            PowerPolicy.BatteryProfile form = batteryForm(types, type, range, emptyField, fullField, shape, sourceChoice, offsetField, saved);
-            String problem = form.custom ? (form.emptyMv < 0 || form.fullMv < 0 ? getString(R.string.energy_type_both) : form.problem()) : null;
+            PowerPolicy.BatteryProfile form = batteryForm(types, type, range, curve, sourceChoice, offsetField, saved);
+            String problem = form.custom ? form.problem() : null;
             StringBuilder text = new StringBuilder(getString(R.string.energy_range_used,
                     form.emptyVolts(), form.fullVolts()));
             RadioSession live = radio(net);
@@ -14367,15 +14402,11 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
 
     /** The battery profile the Bateria screen's fields describe. */
     private static PowerPolicy.BatteryProfile batteryForm(PowerPolicy.Battery[] types, android.widget.Spinner type, android.widget.Spinner range,
-                                                          EditText empty, EditText full, android.widget.Spinner shape,
-                                                          android.widget.Spinner source, EditText offset, PowerPolicy.BatteryProfile saved) {
+                                                          BatteryCurveView curve, android.widget.Spinner source, EditText offset,
+                                                          PowerPolicy.BatteryProfile saved) {
         PowerPolicy.BatteryProfile form = PowerPolicy.BatteryProfile.defaults(types[type.getSelectedItemPosition()]);
         form.custom = range.getSelectedItemPosition() == 1;
-        if (form.custom) {
-            form.emptyMv = millivolts(empty, -1);
-            form.fullMv = millivolts(full, -1);
-        }
-        form.linear = form.custom && shape.getSelectedItemPosition() == 1;
+        if (form.custom) form.usePoints(curve.points());
         form.appCalc = source == null ? saved.appCalc : source.getSelectedItemPosition() == 1;
         form.offsetMv = Math.max(-500, Math.min(500, millivolts(offset, 0)));
         return form;

@@ -2151,7 +2151,7 @@
     <string name="setup_tap_my_location">Tap My location to update</string>
     <string name="setup_radios_connected">%1$d of 2 radios connected</string>
     <string name="setup_reconnect_failed">Could not reconnect</string>
-    <string name="setup_reconnect_message">%1$s radio%2$s.\n\n%3$s\n\nThe app keeps trying in the background.</string>
+    <string name="setup_reconnect_message">%1$s radio%2$s.\n\n%3$s\n\nThe app keeps trying in the background. “Not now” stops the attempts until the app is opened again.</string>
     <string name="setup_support_liking">Enjoying Mesh Unity?</string>
     <string name="setup_support_pix">Support with Pix</string>
     <string name="setup_support_cd">Enjoying Mesh Unity? Support with Pix. Tap to see the project\'s Pix</string>
@@ -2367,6 +2367,15 @@
     <string name="energy_shape_curve">Chemistry curve (recommended)</string>
     <string name="energy_shape_linear">Linear</string>
     <string name="energy_shape_note">The chemistry curve follows the cell\'s real discharge, rescaled to your range. Linear is a straight line: on LiPo it shows too much charge in the middle and drops fast at the end.</string>
+    <string name="energy_curve_caption">Charge curve: tap a bar and slide its point</string>
+    <string name="energy_curve_cd">Battery charge curve: voltage of each 5 %</string>
+    <string name="energy_curve_point">%1$d %% · %2$.2f V</string>
+    <string name="energy_curve_down">Lower by 0.01 V</string>
+    <string name="energy_curve_up">Raise by 0.01 V</string>
+    <string name="energy_shape_curve_short">Chemistry curve</string>
+    <string name="energy_shape_linear_short">Linear</string>
+    <string name="energy_curve_note">Each bar is a percentage, 0 to 100 % in steps of 5; its point is the voltage at which the battery is at that percentage. The − and + buttons change 0.01 V. A point always stays above the previous one. “Chemistry curve” starts again from the cell\'s real discharge; “Linear” joins 0 % and 100 % with a straight line.</string>
+    <string name="plan_battery_points_order">The voltage of %1$d %% must be higher than the one of %2$d %%.</string>
     <string name="energy_source">Percentage source</string>
     <string name="energy_source_firmware">Reported by the firmware</string>
     <string name="energy_source_app">Calculated by the app (uses the range above)</string>

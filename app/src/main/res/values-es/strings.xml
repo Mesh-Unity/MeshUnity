@@ -2148,7 +2148,7 @@
     <string name="setup_tap_my_location">Toca Mi ubicación para actualizar</string>
     <string name="setup_radios_connected">%1$d de 2 radios conectadas</string>
     <string name="setup_reconnect_failed">No se pudo reconectar</string>
-    <string name="setup_reconnect_message">Radio %1$s%2$s.\n\n%3$s\n\nLa app sigue intentándolo en segundo plano.</string>
+    <string name="setup_reconnect_message">Radio %1$s%2$s.\n\n%3$s\n\nLa app sigue intentándolo en segundo plano. «Ahora no» detiene los intentos hasta la próxima vez que se abra la app.</string>
     <string name="setup_support_liking">¿Te gusta Mesh Unity?</string>
     <string name="setup_support_pix">Apoya con Pix</string>
     <string name="setup_support_cd">¿Te gusta Mesh Unity? Apoya con Pix. Toca para ver el Pix del proyecto</string>
@@ -2364,6 +2364,15 @@
     <string name="energy_shape_curve">Curva de la tecnología (recomendado)</string>
     <string name="energy_shape_linear">Lineal</string>
     <string name="energy_shape_note">La curva de la tecnología sigue la descarga real de la celda, reescalada a su rango. La lineal es una recta: en LiPo muestra demasiada carga en el medio y cae rápido al final.</string>
+    <string name="energy_curve_caption">Curva de carga: toca una barra y desliza el punto</string>
+    <string name="energy_curve_cd">Curva de carga de la batería: tensión de cada 5 %</string>
+    <string name="energy_curve_point">%1$d %% · %2$.2f V</string>
+    <string name="energy_curve_down">Bajar 0,01 V</string>
+    <string name="energy_curve_up">Subir 0,01 V</string>
+    <string name="energy_shape_curve_short">Curva de la tecnología</string>
+    <string name="energy_shape_linear_short">Lineal</string>
+    <string name="energy_curve_note">Cada barra es un porcentaje, de 0 a 100 % de 5 en 5; el punto es la tensión en que la batería está en ese porcentaje. Los botones − y + cambian 0,01 V. Un punto queda siempre por encima del anterior. «Curva de la tecnología» vuelve a la descarga real de la celda; «Lineal» une 0 % y 100 % con una recta.</string>
+    <string name="plan_battery_points_order">La tensión de %1$d %% debe ser mayor que la de %2$d %%.</string>
     <string name="energy_source">Origen del porcentaje</string>
     <string name="energy_source_firmware">Informado por el firmware</string>
     <string name="energy_source_app">Calculado por la app (usa el rango de arriba)</string>

@@ -68,6 +68,7 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
@@ -109,7 +110,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
     private static final int CONTACT_IMAGE = 25, CONTACT_CAMERA = 26, EXPORT_CONTACTS = 27, EXPORT_CHAT = 28;
     private static final int IMPORT_CONTACTS = 30, IMPORT_CHAT = 31;
     private static final int SAVE_PRIVATE_KEY = 32, MAP_LOCATION_PERMISSION = 33, NOTIFICATION_PERMISSION = 34;
-    private static final int LYRA_FILE = 35, MIMI_FILE = 46, GPS_PERMISSION = 36, SAVE_MESSAGE = 37, SHARE_LOCATION_PERMISSION = 38;
+    private static final int LYRA_FILE = 35, MIMI_FILE = 46, KEY_FILE = 47, GPS_PERMISSION = 36, SAVE_MESSAGE = 37, SHARE_LOCATION_PERMISSION = 38;
     private final Set<String> selectedMessages = new java.util.LinkedHashSet<>();
     private final Map<String, Store.Chat> visibleChats = new java.util.LinkedHashMap<>();
     private boolean selectingMessages;
@@ -10747,6 +10748,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         if (request == MIMI_FILE) { importModel(uri, true); return; }
         if (request == BACKUP_EXPORT) { exportBackup(uri); return; }
         if (request == BACKUP_IMPORT) { restoreBackup(uri); return; }
+        if (request == KEY_FILE) { readKeyFile(uri); return; }
 
         if (request == COT_FILE && cotNode != null) {
             Store.Node snapshot = cotNode;
@@ -15387,8 +15389,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         entries.row(R.drawable.ic_download, storage && sealedCopy ? TEXT : RECORDING, getString(R.string.app_phone_data), !storage ? getString(R.string.app_no_storage_tap)
                 : !sealedCopy ? getString(R.string.app_copy_off_no_password)
                 : mirrored > 0 ? getString(R.string.app_mirror_auto_at, shortDate(mirrored)) : getString(R.string.app_mirror_auto), true, this::storageScreen);
-        entries.row(R.drawable.ic_upload, TEXT, getString(R.string.app_backup), getString(R.string.app_backup_summary), true, this::backupScreen);
-        entries.row(R.drawable.ic_download, TEXT, getString(R.string.app_restore_backup), getString(R.string.app_restore_backup_summary), true, this::chooseRestore);
+        entries.row(R.drawable.ic_upload, TEXT, getString(R.string.backup_restore), getString(R.string.backup_restore_summary), true, this::backupRestoreScreen);
         for (Wire.Network net : Wire.Network.values()) {
             entries.row(R.drawable.ic_database, TEXT, getString(R.string.app_clear_nodes_of, net.title), getString(R.string.app_clear_nodes_summary, net.title), true, () -> clearNodeDatabase(net, false));
         }
@@ -16007,6 +16008,164 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
         list.addView(label(getString(R.string.app_permissions_denied_twice), 12, DIM, false));
     }
 
+    // ---- Backup e restauração: the app's backup and each radio's private key ----
+
+    /** The field of the open Importar chave privada dialog, filled by a key file chosen from it. */
+    private EditText keyField;
+
+    private void backupRestoreScreen() {
+        Screen screen = screen(getString(R.string.backup_restore));
+        LinearLayout app = section(screen, getString(R.string.backup_app_section));
+        settingRow(app, null, R.drawable.ic_upload, TEXT, getString(R.string.app_backup), getString(R.string.app_backup_summary), true, () -> backupScreen(null));
+        settingRow(app, null, R.drawable.ic_download, TEXT, getString(R.string.app_restore_backup), getString(R.string.app_restore_backup_summary), true, this::chooseRestore);
+        settingRow(app, null, R.drawable.ic_shield, TEXT, getString(R.string.app_phone_data), getString(R.string.backup_auto_copy_summary), true, this::storageScreen);
+        for (Wire.Network net : Wire.Network.values()) {
+            RadioSession radio = radio(net);
+            boolean on = radio != null && radio.ready;
+            if (!on && !radioUsed(net)) continue;
+            LinearLayout box = section(screen, getString(R.string.backup_radio_section, net.title,
+                    getString(on ? R.string.backup_connected : R.string.backup_disconnected)));
+            settingRow(box, null, R.drawable.ic_upload, TEXT, getString(R.string.backup_export_key), getString(R.string.backup_export_key_summary), on, () -> {
+                RadioSession now = radio(net);
+                if (now == null || !now.ready) { say(getString(R.string.backup_connect_first, net.title)); return; }
+                revealPrivateKey(now);
+            });
+            settingRow(box, null, R.drawable.ic_download, TEXT, getString(R.string.backup_import_key), getString(R.string.backup_import_key_summary), on,
+                    () -> importKeyDialog(net));
+            String preset = net == Wire.Network.MESHTASTIC ? BackupJson.PRESETS_MT : BackupJson.PRESETS_MC;
+            settingRow(box, null, R.drawable.ic_tune, TEXT, getString(R.string.backup_preset_title), getString(R.string.backup_preset_summary), true,
+                    () -> { screen.dialog.dismiss(); backupScreen(preset); });
+        }
+        LinearLayout note = section(screen, getString(R.string.backup_keys_section));
+        note.addView(label(getString(R.string.contact_private_key_warning), 12, DIM, false));
+        note.addView(label(getString(R.string.app_backup_never), 12, DIM, false));
+    }
+
+    /** Hex (the file Exportar chave privada saves) or base64, as the Meshtastic apps show it; null when it isn't one. */
+    static byte[] parsePrivateKey(String text, Wire.Network net) {
+        int size = net == Wire.Network.MESHCORE ? 64 : 32;
+        String value = text == null ? "" : text.replaceAll("\\s+", "");
+        if (value.regionMatches(true, 0, "base64:", 0, 7)) value = value.substring(7);
+        else if (value.regionMatches(true, 0, "0x", 0, 2)) value = value.substring(2);
+        byte[] key = null;
+        if (value.length() == size * 2) {
+            try { key = Wire.fromHex(value); } catch (IllegalArgumentException notHex) { key = null; }
+        }
+        if (key == null) {
+            try { key = android.util.Base64.decode(value, android.util.Base64.DEFAULT); }
+            catch (IllegalArgumentException notBase64) { return null; }
+        }
+        if (key == null || key.length != size) return null;
+        boolean zero = true;
+        for (byte b : key) if (b != 0) { zero = false; break; }
+        if (zero) return null;
+        // MeshCore keeps the Ed25519 scalar already clamped (orlp ed25519): a seed or a stray value isn't its key.
+        if (net == Wire.Network.MESHCORE && ((key[0] & 7) != 0 || (key[31] & 0xc0) != 0x40)) return null;
+        return key;
+    }
+
+    private static String keyStart(byte[] pub) { return Wire.hex(pub, 0, 4); }
+
+    private void importKeyDialog(Wire.Network net) {
+        RadioSession radio = radio(net);
+        if (radio == null || !radio.ready) { say(getString(R.string.backup_connect_first, net.title)); return; }
+        LinearLayout fields = formFields();
+        fields.addView(label(getString(net == Wire.Network.MESHCORE ? R.string.backup_key_format_mc : R.string.backup_key_format_mt), 13, DIM, false));
+        EditText input = field(getString(R.string.backup_key_hint), "");
+        input.setSingleLine(false);
+        input.setMinLines(3);
+        input.setTextSize(13);
+        input.setTypeface(Typeface.MONOSPACE);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        fields.addView(input);
+        addOption(fields, action(getString(R.string.backup_paste), false, () -> {
+            ClipboardManager board = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            ClipData clip = board == null ? null : board.getPrimaryClip();
+            CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(this);
+            if (text != null) input.setText(text);
+        }));
+        addOption(fields, action(getString(R.string.backup_open_file), false, () -> {
+            keyField = input;
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), KEY_FILE);
+            } catch (RuntimeException unavailable) { keyField = null; say(getString(R.string.backup_file_unreadable)); }
+        }));
+        TextView preview = label(getString(R.string.backup_key_current, radio.publicKey.length == 32 ? keyStart(radio.publicKey) : "—"), 13, TEXT, false);
+        fields.addView(preview);
+        fields.addView(label(getString(net == Wire.Network.MESHCORE ? R.string.backup_key_warning_mc : R.string.backup_key_warning_mt), 12, RECORDING, false));
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                RadioSession now = radio(net);
+                String current = getString(R.string.backup_key_current, now != null && now.publicKey.length == 32 ? keyStart(now.publicKey) : "—");
+                byte[] key = parsePrivateKey(s.toString(), net);
+                if (key == null) {
+                    preview.setText(s.length() == 0 ? current : getString(R.string.backup_key_invalid, net.title) + "\n" + current);
+                    return;
+                }
+                byte[] pub = OpenDirect.publicOf(key, net == Wire.Network.MESHCORE);
+                java.util.Arrays.fill(key, (byte) 0);
+                boolean same = now != null && OpenDirect.samePublic(now.publicKey, pub);
+                preview.setText(getString(R.string.backup_key_new, keyStart(pub)) + "\n" + (same ? getString(R.string.backup_key_same) : current));
+            }
+        });
+        AlertDialog dialog = new FitDialog(this).setTitle(getString(R.string.backup_import_title, net.title)).setView(scroll(fields))
+                .setNegativeButton(getString(R.string.action_cancel), null)
+                .setPositiveButton(getString(R.string.backup_write_key), null).create();
+        if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(gone -> { if (keyField == input) keyField = null; input.setText(""); });
+        dialog.setOnShowListener(shown -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(click -> {
+            byte[] key = parsePrivateKey(input.getText().toString(), net);
+            if (key == null) { say(getString(R.string.backup_key_invalid, net.title)); return; }
+            RadioSession now = radio(net);
+            if (now == null || !now.ready) { java.util.Arrays.fill(key, (byte) 0); say(getString(R.string.backup_connect_first, net.title)); return; }
+            byte[] pub = OpenDirect.publicOf(key, net == Wire.Network.MESHCORE);
+            if (OpenDirect.samePublic(now.publicKey, pub)) { java.util.Arrays.fill(key, (byte) 0); say(getString(R.string.backup_key_same)); return; }
+            dialog.dismiss();
+            now.importPrivateKey(key, pub, result -> {
+                java.util.Arrays.fill(key, (byte) 0);
+                if (result == RadioSession.KEY_WRITTEN) {
+                    say(getString(R.string.backup_key_written));
+                    long until = SystemClock.elapsedRealtime() + 120_000;
+                    handler.postDelayed(() -> checkImportedKey(net, pub, until), 4000);
+                } else say(getString(result == RadioSession.KEY_DISABLED ? R.string.backup_key_disabled : R.string.backup_key_refused));
+            });
+        }));
+        dialog.show();
+    }
+
+    /** After the write the radio restarts and reconnects: the new public key it reports confirms the import. */
+    private void checkImportedKey(Wire.Network net, byte[] pub, long until) {
+        if (isDestroyed()) return;
+        RadioSession radio = radio(net);
+        if (radio != null && radio.ready && OpenDirect.samePublic(radio.publicKey, pub)) {
+            say(getString(R.string.backup_key_confirmed, net.title));
+            return;
+        }
+        if (SystemClock.elapsedRealtime() > until) { say(getString(R.string.backup_key_unconfirmed)); return; }
+        handler.postDelayed(() -> checkImportedKey(net, pub, until), 3000);
+    }
+
+    private void readKeyFile(Uri uri) {
+        EditText target = keyField;
+        keyField = null;
+        if (target == null) return;
+        byte[] data = new byte[4096];
+        int length = 0;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new IOException();
+            for (int n; length < data.length && (n = in.read(data, length, data.length - length)) > 0; ) length += n;
+            target.setText(new String(data, 0, length, java.nio.charset.StandardCharsets.UTF_8).trim());
+        } catch (IOException | RuntimeException unreadable) {
+            say(getString(R.string.backup_file_unreadable));
+        } finally {
+            java.util.Arrays.fill(data, (byte) 0);
+        }
+    }
+
     // ---- Backup by category ----
 
     private static final String[] BACKUP_KEYS = {BackupJson.SETTINGS, BackupJson.PRESETS_MT, BackupJson.PRESETS_MC, BackupJson.CONTACTS, BackupJson.MESSAGES, BackupJson.GROUPS};
@@ -16022,7 +16181,10 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
     private char[] backupPassword;
     private Seal.Key restoreKey;
 
-    private void backupScreen() {
+    private void backupScreen() { backupScreen(null); }
+
+    /** {@code only}: the one category ticked at first (a radio's preset, from Backup e restauração); null ticks all. */
+    private void backupScreen(String only) {
         Screen screen = screen(getString(R.string.app_backup));
         LinearLayout box = section(screen, getString(R.string.app_backup_what));
         List<CheckBox> boxes = new ArrayList<>();
@@ -16031,7 +16193,7 @@ public final class MainActivity extends Activity implements FitDialog.Palette {
                     : BACKUP_KEYS[i].equals(BackupJson.PRESETS_MC) ? Wire.Network.MESHCORE : null;
             // A radio's preset is offered only for a radio this phone has used; with both, the user picks one or both.
             if (radioKey != null && !radioUsed(radioKey)) { boxes.add(check("", false)); continue; }
-            CheckBox item = check(getString(BACKUP_TITLES[i]), true);
+            CheckBox item = check(getString(BACKUP_TITLES[i]), only == null || only.equals(BACKUP_KEYS[i]));
             box.addView(item);
             TextView detail = label(getString(BACKUP_DETAILS[i]), 12, DIM, false);
             detail.setPadding(dp(32), 0, 0, dp(6));

@@ -19,6 +19,7 @@ final class ProtocolTest {
         lyraAcrossNetworks();
         codec2AcrossNetworks();
         mimiAcrossNetworks();
+        importedKeys();
         imagesAcrossNetworks();
         parityRecovery();
         reliableMessaging();
@@ -30,7 +31,7 @@ final class ProtocolTest {
         sealedFiles();
         keyAgreementAndPublicChannels();
         HostSessionTest.run();
-        System.out.println("20 suites OK: contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, Mimi, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, network bridge, usage history, password-sealed files, constant-time X25519 and public channels, message paths and telemetry");
+        System.out.println("21 suites OK: radio private key import, contact links, voice delivery, BLE profiles, transport, Voicetastic v3, dual-network audio, AudioDec, Codec2, Mimi, images, FEC, receipts and closed groups (invites, v2 encryption, roles), radio settings and energy, airtime and network conformance, network bridge, usage history, password-sealed files, constant-time X25519 and public channels, message paths and telemetry");
     }
 
     /** Backups and the phone copy sealed with a password: round trip, wrong password, tampering and cut files. */
@@ -450,6 +451,25 @@ final class ProtocolTest {
         }
         reject(() -> Codec2Clip.encode(5, 3200, new byte[70]), "unknown Codec2 mode refused");
     }
+    /** Backup e restauração: the public key the app expects after writing a private key to each radio. */
+    private static void importedKeys() throws Exception {
+        // RFC 7748 6.1: Alice's X25519 key, as Meshtastic keeps it.
+        byte[] mt = Wire.fromHex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+        check(Wire.hex(OpenDirect.publicOf(mt, false), 0, 32).equalsIgnoreCase("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"),
+                "Meshtastic public key from its private key");
+        // RFC 8032 7.1 test 1: MeshCore keeps SHA-512 of the seed, clamped (orlp ed25519).
+        byte[] expanded = java.security.MessageDigest.getInstance("SHA-512")
+                .digest(Wire.fromHex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"));
+        expanded[0] &= (byte) 248;
+        expanded[31] &= 63;
+        expanded[31] |= 64;
+        byte[] ed = Wire.fromHex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
+        check(OpenDirect.samePublic(OpenDirect.publicOf(expanded, true), ed), "MeshCore public key from its private key");
+        byte[] other = ed.clone();
+        other[3] ^= 1;
+        check(!OpenDirect.samePublic(OpenDirect.publicOf(expanded, true), other), "another MeshCore key differs");
+    }
+
     private static void mimiAcrossNetworks() throws Exception {
         int[] frame = {0, 2047, 1, 1024, 777, 5, 2046, 1365};
         check(Arrays.equals(MimiClip.unpack(MimiClip.pack(frame)), frame) && MimiClip.pack(frame).length == 11, "Mimi frame: 8 codes of 11 bits in 11 bytes");

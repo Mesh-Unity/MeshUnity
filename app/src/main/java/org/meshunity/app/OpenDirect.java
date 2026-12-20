@@ -144,6 +144,28 @@ final class OpenDirect {
         return BigInteger.ONE.add(value).multiply(denominator.modInverse(P)).mod(P);
     }
 
+    /**
+     * Public key of a radio's private key. Meshtastic keeps an X25519 key: its public key is X25519 with u = 9.
+     * MeshCore keeps an Ed25519 key (the 32-byte clamped scalar first): the same ladder gives u of scalar x B, and
+     * y = (u - 1) / (u + 1) is the Ed25519 public key but for the sign bit of x, left 0 (see {@link #samePublic}).
+     */
+    static byte[] publicOf(byte[] scalar, boolean edwards) {
+        byte[] nine = new byte[32];
+        nine[0] = 9;
+        byte[] u = x25519(Arrays.copyOf(scalar, 32), nine);
+        if (!edwards) return u;
+        BigInteger value = littleEndian(u).mod(P);
+        BigInteger y = value.subtract(BigInteger.ONE).mod(P).multiply(value.add(BigInteger.ONE).modInverse(P)).mod(P);
+        return toLittleEndian(y);
+    }
+
+    /** Same public key, the sign bit of the last byte aside (unknown for a key from {@link #publicOf} on Edwards). */
+    static boolean samePublic(byte[] a, byte[] b) {
+        if (a == null || b == null || a.length != 32 || b.length != 32) return false;
+        for (int i = 0; i < 31; i++) if (a[i] != b[i]) return false;
+        return (a[31] & 0x7f) == (b[31] & 0x7f);
+    }
+
     /** X25519 with the peer's u coordinate (public, from {@link #montgomery}); see {@link #x25519(byte[], byte[])}. */
     static byte[] x25519(byte[] scalar, BigInteger u) { return x25519(scalar, toLittleEndian(u)); }
 

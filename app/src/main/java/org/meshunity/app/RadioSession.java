@@ -398,6 +398,33 @@ final class RadioSession implements RadioLink.Listener {
         if (link != null) link.close();
     }
 
+    static final int KEY_WRITTEN = 0, KEY_REFUSED = 1, KEY_DISABLED = 2;
+
+    /**
+     * Writes a private key to the radio, which becomes another node. MeshCore: CMD_IMPORT_PRIVATE_KEY with the 64-byte
+     * Ed25519 key, then a restart so the new identity is used and announced. Meshtastic: Config.security with the
+     * 32-byte X25519 private key and its public key; the firmware restarts to apply it.
+     */
+    void importPrivateKey(byte[] key, byte[] pub, Consumer<Integer> result) {
+        if (!ready || stopped) { result.accept(KEY_REFUSED); return; }
+        if (network == Wire.Network.MESHCORE) {
+            if (key.length != 64) { result.accept(KEY_REFUSED); return; }
+            byte[] frame = new byte[65];
+            frame[0] = 24;
+            System.arraycopy(key, 0, frame, 1, 64);
+            enqueue(frame, 0, (ok, token, delay) -> {
+                Arrays.fill(frame, (byte) 0);
+                if (!ok) { result.accept(lastError < 0 ? KEY_DISABLED : KEY_REFUSED); return; }
+                result.accept(KEY_WRITTEN);
+                rebootMeshCore(restarted -> { });
+            });
+            return;
+        }
+        if (key.length != 32 || pub.length != 32) { result.accept(KEY_REFUSED); return; }
+        Wire.Proto changes = new Wire.Proto().blob(1, pub).blob(2, key);
+        setMeshtastic(34, 8, mtConfig, changes, new int[]{1, 2}, false, ok -> result.accept(ok ? KEY_WRITTEN : KEY_REFUSED));
+    }
+
     void readPrivateKey(Consumer<byte[]> result) {
         if (!ready || stopped || readingPrivateKey) { result.accept(null); return; }
         if (network == Wire.Network.MESHTASTIC) {
@@ -1912,6 +1939,8 @@ final class RadioSession implements RadioLink.Listener {
             sink.contactsRead(this);
         }
         if (code == 1) lastError = bytes.length >= 2 ? Wire.u(bytes[1]) : 0;
+        // RESP_CODE_DISABLED: the firmware was built without the command (private key import or export).
+        if (code == 15) lastError = -1;
         if (code == 29 && network == Wire.Network.MESHCORE) cliReply = Wire.stringAt(bytes, 1, bytes.length).trim();
         if (pending != null && (code == 1 || code == 15)) {
             complete(false, 0, 0);

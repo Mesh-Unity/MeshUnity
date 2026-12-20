@@ -2,6 +2,12 @@
 
 A partir da Build 88, cada versão leva o número da build, que é o mesmo versionCode do Android: Build 89, Build 90 e assim por diante. Essa regra vale até a versão 1.0. As entradas anteriores mantêm o nome que tinham.
 
+## Build 120
+
+- **Backup e restauração em um lugar só:** em Ajustes › Aplicativo, a nova tela Backup e restauração reúne o backup do app (fazer, restaurar e a cópia protegida no celular) e, para cada rádio já usado (Meshtastic e MeshCore), exportar a chave privada, importar a chave privada e o preset do rádio.
+- **Importar chave privada para o rádio:** cole a chave ou abra o arquivo salvo por "Exportar chave privada". O MeshCore aceita 64 bytes (128 caracteres hex); o Meshtastic, 32 bytes em hex ou base64. Antes de gravar, o app mostra a nova chave pública ao lado da atual e avisa o que muda. Depois o rádio reinicia, e o app confere se a chave pública nova é a esperada. Se o firmware MeshCore tiver sido compilado sem importação de chave, o app avisa.
+- **Versão estável:** inclui a voz Mimi da Build 119, que segue experimental; o pacote `mimi.zip` está no release da Build 119.
+
 ## Build 119 (Experimental)
 
 - **Voz Mimi, experimental:** novo codec de voz por IA, o Mimi da Kyutai, a 1,1 kbps e 24 kHz. Manda cerca de 20 % menos bytes que o Codec2 1300, com voz bem mais natural. Instale o pacote `mimi.zip` (cerca de 163 MB, anexo a este release) em Ajustes › Áudio e imagens LoRa › Instalar Mimi (experimental); depois ele aparece como quarta opção no gravador. Quem recebe precisa do Mesh Unity Build 119 ou mais novo e do mesmo pacote; versões anteriores ignoram essas mensagens.
